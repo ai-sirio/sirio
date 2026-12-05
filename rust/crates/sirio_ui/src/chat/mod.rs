@@ -6188,6 +6188,8 @@ impl Chat {
         self.turn_message_ids = kept_ids;
         if self.entries.len() != old_count {
             self.limit_card_rows_removed(&removed);
+            // The jump count's place is a row number too: rows before it that went move it back.
+            self.left_tail_at = jump::shift_place(self.left_tail_at, &removed);
             // The selection's ends name their entries (`TranscriptSelection`), which this renumbers.
             self.transcript_selection = None;
             self.folded_turns.clear();
@@ -8486,6 +8488,8 @@ impl Chat {
         }
         self.entries.remove(index);
         self.turn_message_ids.remove(index);
+        // The jump count's place is a row number too: a row before it that went moves it back.
+        self.left_tail_at = jump::shift_place(self.left_tail_at, &[index]);
         // The selection's ends name their entries (`TranscriptSelection`), which this renumbers.
         self.transcript_selection = None;
         self.list_state.splice(index..index + 1, 0);

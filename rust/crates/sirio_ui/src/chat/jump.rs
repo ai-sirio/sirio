@@ -15,6 +15,14 @@ pub(super) fn reconcile(left: Option<usize>, following: bool, len: usize) -> Opt
     Some(left.map_or(len, |at| at.min(len)))
 }
 
+/// Where the place is once the rows at `removed` (their numbers before the removal, ascending) are
+/// gone from the transcript: it moves back by the removed rows before it, so the rows that arrived
+/// after the reader left stay counted. A row removed at the place or after it moves nothing: what
+/// stood after it takes its number.
+pub(super) fn shift_place(left: Option<usize>, removed: &[usize]) -> Option<usize> {
+    left.map(|place| place - removed.iter().filter(|&&index| index < place).count())
+}
+
 /// The replies at row `left` or after: what the button says came in while the reader was away.
 /// Tool rows, thoughts, notices and the reader's own messages are not replies, and a reply that
 /// began before the reader left is not new, however much of it streamed since.
@@ -125,5 +133,34 @@ mod tests {
     #[test]
     fn a_transcript_that_shrank_clamps_the_place() {
         assert_eq!(reconcile(Some(9), false, 4), Some(4));
+    }
+
+    #[test]
+    fn rows_removed_before_the_place_move_it_back_by_their_number() {
+        assert_eq!(shift_place(Some(5), &[1, 3]), Some(3));
+        assert_eq!(shift_place(Some(5), &[0, 1, 2, 3, 4]), Some(0));
+    }
+
+    #[test]
+    fn a_row_removed_at_the_place_moves_nothing() {
+        // The row that stood after it takes its number: it came in after the reader left.
+        assert_eq!(shift_place(Some(5), &[5]), Some(5));
+    }
+
+    #[test]
+    fn rows_removed_after_the_place_move_nothing() {
+        assert_eq!(shift_place(Some(5), &[6, 9]), Some(5));
+        // Before, at and after together: only the one before counts.
+        assert_eq!(shift_place(Some(5), &[2, 5, 8]), Some(4));
+    }
+
+    #[test]
+    fn no_rows_removed_leaves_the_place_as_it_was() {
+        assert_eq!(shift_place(Some(4), &[]), Some(4));
+    }
+
+    #[test]
+    fn a_reader_who_has_not_left_has_no_place_to_move() {
+        assert_eq!(shift_place(None, &[0, 1]), None);
     }
 }
