@@ -7,10 +7,11 @@ set -eEuo pipefail
 # `opencode` (Scripts/Tests/stubs/richer/opencode, rust/crates/sirio_ui/tests/fixtures/chat_fixture.py in its
 # `richer` mode), driven over the debug control socket and read through the debug readouts of
 # `surface.chat.read` (`live`, `shownBytes`, `transcriptText`, `transcriptTextRows`, `held`, `heldLine`,
-# `daySeparators`, an error row's `errorKind` and `retry`, a `limitCard` row's `phase`, a user row's `at` and a
-# thought's `durationMs`), the debug `surface.chat.transcript` action `retry`, and real X input for the two
-# things the socket has no verb for: the transcript menu's Select All and Copy (read back through the display's
-# real clipboard) and the queue's remove button. Each Sirio gets its own HOME, XDG tree, database, socket and
+# `daySeparators`, an error row's `errorKind` and `retry`, a `limitCard` row's `phase`, a user row's `at` and `name`, an
+# assistant row's `at` and `model`, a thought's `durationMs`, the jump button's `jumpFresh` and the chat's `nameRead`), the
+# debug `surface.chat.transcript` action `retry`, and real X input for the things the socket has no verb for: the
+# transcript menu's Select All and Copy (read back through the display's real clipboard), the queue's remove button and
+# the ⋯ menu's Chat History, with the row of its popover. Each Sirio gets its own HOME, XDG tree, database, socket and
 # host root, under `env -i`; the user's ~/.config/mise/config.toml must not change.
 #
 # Scenarios (each starts a fresh Sirio; the names are the ones --only takes):
@@ -64,6 +65,25 @@ set -eEuo pipefail
 #                      an undated turn has none and no `at`, a new turn has `at` now
 #   thought_end        the CLI closes its thinking block and then waits 2 s before the text: `durationMs` is the
 #                      block's, under 1 s, once the thought has settled and the text has not arrived
+#   headers            what a message's header says, and the jump button's count, in worlds of their own. World `headers`
+#                      (the harness repository's user.name is Tester): after a 40 KiB `showcase` turn (the transcript must
+#                      overflow the window to leave its tail), `two replies hold` (two replies in one turn, both messages
+#                      naming claude-haiku-5-5, a tool call and a thought between them) is held at its gate while the
+#                      transcript is scrolled to its top: `jumpFresh` is 0, and 2 once the gate is released (the two
+#                      replies, not the tool row or the thought); at the tail it is absent, and away again, with nothing
+#                      arriving, it is 0 (the scroll to the tail is repeated once: the place the reader left is forgotten
+#                      by the next render that finds the list following, and a scroll away before any render keeps it);
+#                      frames jump-count and jump-latest. Both replies' `model` is claude-haiku-5-5 and their `at` is
+#                      inside the turn; the user row's `name` is Tester (read once `nameRead` is 1) and it has `at`
+#                      (frame user-header); `no model` (a message with no model key) has no `model`, so the turn before
+#                      did not leak its; after a restart all three rows hold the same `model` and `at`. Then, with the
+#                      replies counted again, a marker turn is appended to the open chat's saved transcript and the ⋯
+#                      menu is opened by a click, Chat History chosen with Up and Enter and its row clicked (frame
+#                      history-open): the marker turn is in the chat, and scrolled away again at once `jumpFresh` is 0 (the place
+#                      held in the replaced transcript is not carried over) and, back at the tail, absent. World `headers-acp` (SIRIO_FIXTURE_MODELS=1): an
+#                      OpenCode reply's `model` is Sonnet, the catalogue's name for the selection. World `headers-you`
+#                      (no user.name in the repository, GIT_CONFIG_NOSYSTEM=1): `name` is You once `nameRead` is 1. World
+#                      `headers-global` (a ~/.gitconfig of the world with [user] name = Grace Lin): `name` is Grace Lin
 #
 # Every check prints `OK: <scenario>: <what>`; a failed one prints `FAIL: <scenario>: <why>`, its scenario ends
 # there and the run goes on with the next one. The run prints CHAT RICHER MESSAGES E2E OK (<n> checks) and exits 0
@@ -95,7 +115,7 @@ while [ $# -gt 0 ]; do
     --out-dir) OUT_DIR="${2:?--out-dir needs a directory}"; shift 2 ;;
     --display) DISPLAY_TARGET="${2:?--display needs :N}"; shift 2 ;;
     --only) ONLY="${2:?--only needs scenario names}"; shift 2 ;;
-    -h|--help) sed -n '3,84p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '3,104p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done

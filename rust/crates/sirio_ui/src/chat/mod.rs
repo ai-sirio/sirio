@@ -778,6 +778,10 @@ pub struct ChatControlSnapshot {
     /// while the button is not drawn because the list follows its tail.
     #[cfg(debug_assertions)]
     pub jump_fresh: Option<usize>,
+    /// Debug builds only: whether the chat's one read of the user's git name has returned, with a
+    /// name or without one (`Chat::name_read`).
+    #[cfg(debug_assertions)]
+    pub name_read: bool,
     /// The effort level in force, by its wire value: what the chip names and the list
     /// marks. `None` when the session advertised no effort, or no level is reported.
     pub effort: Option<String>,
@@ -2192,6 +2196,11 @@ pub struct Chat {
     /// messages calls them. `None` until it is read, and for good when git has none to give;
     /// `user_display_name` is the one place that falls back.
     user_name: Option<String>,
+    /// Debug builds only: whether the read of `user_name` has returned, with a name or without
+    /// one. Until it has, "You" on a user row is only what the row shows while git has not
+    /// answered, and a readout of the name judges nothing.
+    #[cfg(debug_assertions)]
+    name_read: bool,
     agent_cwd: PathBuf,
     /// The column docked beside the transcript.
     session_panel: session_panel::SessionPanel,
@@ -2811,13 +2820,17 @@ impl Chat {
                     .background_executor()
                     .spawn(async move { sirio_git::user_name(&name_dir) })
                     .await;
-                // Nothing to redraw for a name git does not have.
-                if let Some(name) = name {
-                    let _ = this.update(cx, |chat, cx| {
+                let _ = this.update(cx, |chat, cx| {
+                    #[cfg(debug_assertions)]
+                    {
+                        chat.name_read = true;
+                    }
+                    // Nothing to redraw for a name git does not have.
+                    if let Some(name) = name {
                         chat.user_name = Some(name);
                         cx.notify();
-                    });
-                }
+                    }
+                });
             })
             .detach();
         }
@@ -2828,6 +2841,8 @@ impl Chat {
             agent_id: None,
             agent_name: None,
             user_name: None,
+            #[cfg(debug_assertions)]
+            name_read: false,
             agent_cwd: cwd,
             session_panel: session_panel::SessionPanel::new(),
             widgets: widget_slot::Widgets::default(),
@@ -5593,6 +5608,8 @@ impl Chat {
                 .copied(),
             #[cfg(debug_assertions)]
             jump_fresh: (!self.list_state.is_following_tail()).then(|| self.fresh_since_left()),
+            #[cfg(debug_assertions)]
+            name_read: self.name_read,
             effort: self
                 .effort
                 .as_ref()

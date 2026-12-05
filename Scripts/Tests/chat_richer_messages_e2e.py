@@ -8,6 +8,7 @@ A scenario is a function that raises `Fail` at its first failed check; the run r
 import json
 import os
 import re
+import subprocess
 import sys
 import sqlite3
 import time
@@ -1082,6 +1083,250 @@ def scenario_thought_end(scn):
         w.capture("thought-settled")
     finally:
         teardown(w)
+
+
+HEADERS_MODEL = "claude-haiku-5-5"  # the fixture's TRACE_MODEL: what its messages name in their `message_start`
+HISTORY_MARKER = "a question from the saved transcript"
+# Where a real click lands on the History popover's one row, from the ⋯ button's left edge and its vertical centre: the
+# popover hangs above the button and grows rightward from its left edge, and its row (the only one: the open chat is
+# the worktree's one session) is centred 31 px above the button's centre (measured on the `history-open` frame).
+HISTORY_ROW_DX, HISTORY_ROW_DY = 120, -31
+
+
+def row_named(r, text):
+    """The row whose text is `text`: a scenario that cannot find it has nothing to judge."""
+    found = row_with_text(r, text)
+    if found is None:
+        raise Fail(f"no row with the text {text!r} ({brief(r)})")
+    return found[1]
+
+
+def wait_name_read(w):
+    """Waits until the chat's one background read of the git user.name has returned (with a name or without), so that a
+    `name` read after it is the read's outcome and not what the row shows until git has answered."""
+    return w.wait("the git name read has finished", lambda r: r.get("nameRead") == "1", timeout=30)
+
+
+def unset_repo_name(world):
+    """The repository's own user.name goes (the harness gives every repo one), so only the global files can name the user."""
+    subprocess.run(["git", "config", "--unset", "user.name"], cwd=world.repo, check=True)
+
+
+def hold_and_leave_the_tail(w, gate):
+    """Sends `two replies hold` for the `gate`th time in this world, scrolls the transcript away from its tail while the
+    turn waits at its gate, lets a frame draw (the place the reader left is taken by a frame; the button's number counts
+    from it) and releases the gate. Returns (the read that found the button drawn, the read after the turn's end, which
+    holds `gate` rows of the second reply)."""
+    w.send("two replies hold")
+    w.wait("the held turn is streaming", lambda r: r["status"] == "streaming", timeout=30)
+    scroll(w, -10_000_000)
+    away = w.wait("the jump button is drawn", lambda r: "jumpFresh" in r, timeout=15)
+    time.sleep(1.0)
+    w.release_gate(gate)
+    ended = w.wait("the held turn ends", lambda r: r["status"] == "completed"
+                   and sum(1 for _, row in assistant_rows(r) if row["text"] == "second reply") >= gate, timeout=30)
+    return away, ended
+
+
+def open_history_row(scn, w):
+    """Opens the chat's History popover with real input (the control socket has no verb for it): a click on ⋯, then Up (the
+    menu's mark starts on its first row, Follow, and Up wraps to the last, Chat History) and Enter, and returns the read
+    that has the popover open. The menu's rows are checked first: a wrong row (New Conversation sits beside History) would
+    clear the transcript."""
+    row = w.read()["composerRow"]
+    if row.get("overflowButton") is None:
+        raise Fail(f"the overflow button was not measured: {row}")
+    bx, by, bw, bh = row["overflowButton"]
+    press(w.window, bx + bw / 2, by + bh / 2, hold=0.1, settle=0.1)
+    opened = w.wait("the overflow menu is open", lambda r: r["composerRow"].get("picker") == "overflow" and r["composerRow"].get("menu"),
+                    timeout=15)
+    ids = [item["id"] for item in opened["composerRow"]["menu"]]
+    scn.need(ids == ["follow", "new-conversation", "history"],
+             "the overflow menu of a full row lists Follow, New Conversation and Chat History, in that order (Up from the first lands on the last)",
+             f"{ids}", read=opened)
+    x("key", "Up")
+    time.sleep(0.3)
+    x("key", "Return")
+    return w.wait("the history popover is open", lambda r: r["composerRow"].get("picker") == "history", timeout=15)
+
+
+@scenario
+def scenario_headers(scn):
+    w = World(scn, "headers")
+    acp = World(scn, "headers-acp", extra_env={"SIRIO_FIXTURE_MODELS": "1"})
+    you = World(scn, "headers-you", extra_env={"GIT_CONFIG_NOSYSTEM": "1"})
+    glob = World(scn, "headers-global", extra_env={"GIT_CONFIG_NOSYSTEM": "1"})
+    try:
+        w.start()
+        w.open_chat("claude")
+        # A long reply first, so that the transcript overflows the window: with a transcript of a few short rows the list
+        # cannot leave its tail and the jump button never appears.
+        w.send("showcase")
+        w.wait("the showcase turn ends", lambda r: r["status"] == "completed" and len(assistant_rows(r)) == 1, timeout=60)
+        asked = time.time()
+        # -- the jump button counts the replies that began while the reader was away
+        w.send("two replies hold")
+        w.wait("the held turn is streaming", lambda r: r["status"] == "streaming", timeout=30)
+        scroll(w, -10_000_000)
+        away = w.wait("the jump button is drawn", lambda r: "jumpFresh" in r, timeout=15)
+        scn.need(away["jumpFresh"] == "0", "scrolled away from the tail with nothing new, the jump button is drawn and says Latest (jumpFresh 0)",
+                 f"jumpFresh={away['jumpFresh']!r}", detail={"jumpFresh": away["jumpFresh"], "status": away["status"]}, read=away)
+        time.sleep(1.0)  # a frame draws: the place the reader left is taken by a frame
+        w.release_gate(1)
+        ended = w.wait("the held turn ends", lambda r: r["status"] == "completed" and row_with_text(r, "second reply") is not None, timeout=30)
+        scn.need(ended.get("jumpFresh") == "2", "the two replies that arrived while the reader was away are the button's number (jumpFresh 2): a tool row and a thought are not counted",
+                 f"jumpFresh={ended.get('jumpFresh')!r}", detail={"jumpFresh": ended.get("jumpFresh")}, read=ended)
+        w.capture("jump-count")
+        # Back at the newest row the button goes; away again with nothing arriving, it says Latest.
+        scroll(w, 10_000_000)
+        tail = w.wait("the list is back at its tail", lambda r: "jumpFresh" not in r, timeout=15)
+        scn.need("jumpFresh" not in tail, "back at the newest row the jump button is not drawn (jumpFresh absent)",
+                 f"keys with jump: {[key for key in tail if key.startswith('jump')]}", read=tail)
+        # The list re-follows its tail when it is laid out; the place the reader left is forgotten by the next render of the chat
+        # that finds it following. The debug verb ends in a notify, so a repeated scroll at the tail is such a render, and nothing
+        # else would draw one here: scrolling away again at once would find the old place still held and count from it.
+        scroll(w, 10_000_000)
+        time.sleep(1.0)
+        scroll(w, -10_000_000)
+        again = w.wait("the jump button is drawn again", lambda r: "jumpFresh" in r, timeout=15)
+        scn.need(again["jumpFresh"] == "0", "scrolled away a second time with nothing new, the count starts again from 0 (the earlier place was forgotten at the tail)",
+                 f"jumpFresh={again['jumpFresh']!r}", detail={"jumpFresh": again["jumpFresh"]}, read=again)
+        w.capture("jump-latest")
+        scroll(w, 10_000_000)
+        w.wait("the list is back at its tail", lambda r: "jumpFresh" not in r, timeout=15)
+        scroll(w, 10_000_000)  # a render at the tail draws the button away: the frame below would show it still, a render behind
+        # -- the replies' headers: the model the agent said, and when
+        r = w.read()
+        read_at = time.time()
+        replies = {text: row_named(r, text) for text in ("first reply", "second reply")}
+        models = {text: row.get("model") for text, row in replies.items()}
+        scn.need(all(model == HEADERS_MODEL for model in models.values()),
+                 "both replies name the model their message said (claude-haiku-5-5), not the selection",
+                 f"{models}", detail={"models": models}, read=r)
+        stamps = {text: int(row["at"]) if "at" in row else None for text, row in replies.items()}
+        scn.need(all(at is not None and asked - 2 <= at <= read_at + 2 for at in stamps.values()),
+                 "both replies carry `at` inside the turn (between 2 s before it was asked and 2 s after this read)",
+                 f"{stamps} against {int(asked)}..{int(read_at)}", detail={"at": stamps, "askedAt": int(asked), "readAt": int(read_at)}, read=r)
+        # -- the user's own row
+        named = wait_name_read(w)
+        user = row_named(named, "two replies hold")
+        scn.need(user.get("name") == "Tester" and "at" in user,
+                 "your row names you by the git user.name of the chat's folder (the repository's own, Tester) and carries `at`",
+                 f"name={user.get('name')!r} at={user.get('at')!r} nameRead={named.get('nameRead')!r}",
+                 detail={"name": user.get("name"), "at": user.get("at"), "nameRead": named.get("nameRead")}, read=named)
+        w.capture("user-header")
+        # -- a reply whose message names no model has none to show: the earlier turn's did not leak into it
+        w.send("no model")
+        r = w.wait("the unnamed turn ends", lambda r: r["status"] == "completed" and row_with_text(r, "unnamed reply") is not None, timeout=30)
+        unnamed = row_named(r, "unnamed reply")
+        scn.need("model" not in unnamed and "at" in unnamed,
+                 "a reply whose message names no model has no `model` key (the selection is the placeholder default) but has `at`: the earlier turn's model did not leak",
+                 f"model={unnamed.get('model')!r} at={unnamed.get('at')!r}", detail={"model": unnamed.get("model"), "at": unnamed.get("at")}, read=r)
+        # -- a restart keeps both
+        before = {text: (row_named(r, text).get("model"), row_named(r, text).get("at"))
+                  for text in ("first reply", "second reply", "unnamed reply")}
+        w.keep_artifacts()
+        w.quit()
+        w.start()
+        w.reopen_chat()
+        r = w.read()
+        after = {text: (row_named(r, text).get("model"), row_named(r, text).get("at"))
+                 for text in ("first reply", "second reply", "unnamed reply")}
+        scn.need(after == before and after["unnamed reply"][0] is None and after["first reply"][0] == HEADERS_MODEL,
+                 "after a restart the restored replies have the same model and `at` as before it, and the unnamed one still has no model",
+                 f"{after} against {before}", detail={"before": before, "after": after}, read=r)
+        # -- a transcript opened from History replaces the one the reader scrolled away from: nothing of it is counted
+        away, ended = hold_and_leave_the_tail(w, 2)
+        scn.need(away["jumpFresh"] == "0" and ended.get("jumpFresh") == "2",
+                 "after the restart the button counts again: 0 when scrolled away, 2 once the next turn's two replies arrived",
+                 f"jumpFresh {away['jumpFresh']!r} then {ended.get('jumpFresh')!r}",
+                 detail={"jumpFreshAway": away["jumpFresh"], "jumpFreshEnded": ended.get("jumpFresh")}, read=ended)
+        db = sqlite3.connect(w.dir / "session.sqlite", timeout=10)
+        try:
+            tabs = db.execute("SELECT DISTINCT tab.id FROM tab JOIN chat_turn ON chat_turn.tab_id = tab.id "
+                              "WHERE tab.kind = 'chat' AND tab.closed_at IS NULL").fetchall()
+            scn.need(len(tabs) == 1, "the database holds exactly one live chat session with turns (the one open)", f"{tabs}")
+            tab = tabs[0][0]
+            ordinal = db.execute("SELECT COALESCE(MAX(ordinal), -1) + 1 FROM chat_turn WHERE tab_id = ?", (tab,)).fetchone()[0]
+            payload = json.dumps({"entries": [{"UserMessage": {"text": HISTORY_MARKER}}, {"AssistantMessage": {"text": "its answer"}},
+                                              {"TurnFooter": {"text": "12:00"}}]})
+            db.execute("INSERT INTO chat_turn (tab_id, ordinal, payload, updated_at) VALUES (?, ?, ?, ?)",
+                       (tab, ordinal, payload.encode(), int(time.time() * 1000)))
+            db.commit()
+        finally:
+            db.close()
+        popover = open_history_row(scn, w)
+        w.capture("history-open")
+        row = popover["composerRow"]
+        bx, by, bw, bh = row["overflowButton"]
+        click = (bx + HISTORY_ROW_DX, by + bh / 2 + HISTORY_ROW_DY)
+        press(w.window, *click, hold=0.1, settle=0.1)
+        replaced = w.wait("the saved transcript is open: its marker turn is in the chat", lambda r: HISTORY_MARKER in user_texts(r), timeout=15)
+        scn.need(HISTORY_MARKER in user_texts(replaced), "the row's click opened the saved transcript in the chat: the marker turn only that copy holds is there",
+                 f"user rows {user_texts(replaced)[-3:]}", read=replaced)
+        # Scrolled away again at once, before any frame has drawn the reopened transcript at its tail: the count starts from the
+        # transcript that was opened, not from the place the reader left in the one it replaced.
+        scroll(w, -10_000_000)
+        w.wait("the jump button is drawn after the reopen", lambda r: "jumpFresh" in r, timeout=10)
+        time.sleep(0.5)
+        again = w.read()
+        scn.need(again.get("jumpFresh") == "0",
+                 "scrolled away again right after a transcript was opened from History, the count starts from 0: the place held in the transcript it replaced is not carried over",
+                 f"jumpFresh={again.get('jumpFresh')!r} (the held place would count the replies after it)",
+                 detail={"jumpFresh": again.get("jumpFresh")}, read=again)
+        scroll(w, 10_000_000)
+        w.wait("the list is back at its tail", lambda r: "jumpFresh" not in r, timeout=15)
+        scroll(w, 10_000_000)
+        time.sleep(1.0)  # frames draw: the place the reader left is taken, or forgotten, by a frame
+        opened = w.read()
+        scn.need(opened.get("jumpFresh") in (None, "0"),
+                 "a transcript opened from History is not counted: the button is gone or says Latest (the 2 replies of the transcript that was replaced are not new)",
+                 f"jumpFresh={opened.get('jumpFresh')!r} (it was 2 before)",
+                 detail={"jumpFresh": opened.get("jumpFresh"), "lastUserRows": user_texts(opened)[-3:], "overflowButton": row["overflowButton"],
+                         "clickedAt": click}, read=opened)
+        w.keep_artifacts()
+        w.quit()
+
+        # -- a model chosen in the catalogue, by its name (ACP, whose selection is a real model)
+        acp.start()
+        acp.open_chat("opencode")
+        acp.send("hello")
+        r = acp.wait("the opencode turn ends", lambda r: r["status"] == "completed" and row_with_text(r, "reply ok") is not None, timeout=30)
+        reply = row_named(r, "reply ok")
+        scn.need(reply.get("model") == "Sonnet",
+                 "an ACP reply names the selected model by its catalogue name (Sonnet) when the agent says none",
+                 f"model={reply.get('model')!r}", detail={"model": reply.get("model")}, read=r)
+        acp.keep_artifacts()
+        acp.quit()
+
+        # -- no name anywhere: "You"
+        unset_repo_name(you)
+        you.start()
+        you.open_chat("claude")
+        you.send("hello")
+        wait_name_read(you)
+        r = you.wait("the turn ends", lambda r: r["status"] == "completed" and row_with_text(r, "hello") is not None, timeout=30)
+        user = row_named(r, "hello")
+        scn.need(user.get("name") == "You" and r.get("nameRead") == "1",
+                 "with no user.name in the repository, the global files or the system's, your row says You once the read has returned",
+                 f"name={user.get('name')!r} nameRead={r.get('nameRead')!r}", detail={"name": user.get("name"), "nameRead": r.get("nameRead")}, read=r)
+        you.keep_artifacts()
+        you.quit()
+
+        # -- the global configuration names the user
+        unset_repo_name(glob)
+        (glob.dir / "home" / ".gitconfig").write_text("[user]\n\tname = Grace Lin\n", encoding="utf-8")
+        glob.start()
+        glob.open_chat("claude")
+        glob.send("hello")
+        wait_name_read(glob)
+        r = glob.wait("the turn ends", lambda r: r["status"] == "completed" and row_with_text(r, "hello") is not None, timeout=30)
+        user = row_named(r, "hello")
+        scn.need(user.get("name") == "Grace Lin",
+                 "with no user.name in the repository, the global git configuration names you",
+                 f"name={user.get('name')!r}", detail={"name": user.get("name")}, read=r)
+    finally:
+        teardown([w, acp, you, glob])
 
 
 if __name__ == "__main__":

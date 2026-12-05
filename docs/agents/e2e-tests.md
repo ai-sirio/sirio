@@ -695,11 +695,12 @@ Scripts/Tests/test-ely-chat-ui-e2e.py --out-dir DIR --state-only   # -> prints "
 # ($SIRIO_STUB_LOG, `kind<TAB>pid<TAB>text`, one per world); `<prompt> hold` waits for the file `gate.<n>`. It reads
 # `surface.chat.read`'s debug readouts (a reply's `live` and `shownBytes`, `transcriptText`, `transcriptTextRows`,
 # `held`, `heldLine`, `daySeparators`, an error row's `errorKind` and `retry`, a `limitCard` row's `phase` and
-# `resetsAt`, a user row's `at`, a thought's `durationMs`) and drives the debug `surface.chat.transcript` action
-# `retry`; real X input (xdotool) does the two things the socket has no verb for, the transcript menu's Select All
-# and Copy (read back through the display's real clipboard, GTK) and the queue's remove button (placed from
-# `composerRow`). Each scenario is a fresh Sirio under `env -i` with its own HOME, XDG tree, database, socket and
-# host root; ~/.config/mise/config.toml must not change.
+# `resetsAt`, a user row's `at` and `name`, an assistant row's `at` and `model`, a thought's `durationMs`, the jump
+# button's `jumpFresh` and the chat's `nameRead`) and drives the debug `surface.chat.transcript` action `retry`; real X
+# input (xdotool) does the things the socket has no verb for, the transcript menu's Select All and Copy (read back
+# through the display's real clipboard, GTK), the queue's remove button and the ⋯ menu's Chat History with the row of
+# its popover (the button and the ⋯ placed from `composerRow`). Each scenario is a fresh Sirio under `env -i` with its own HOME, XDG
+# tree, database, socket and host root; ~/.config/mise/config.toml must not change.
 #   stream             a 40 KiB reply (SHOWCASE, then parts that freeze) in 200 chunks 20 ms apart: while live,
 #                      0 < shownBytes < len(text), it only grows and is still behind past 12 KiB (which needs 5 KiB of
 #                      the reply frozen as it arrived: one with nothing frozen hands over to plain drawing once its
@@ -750,6 +751,25 @@ Scripts/Tests/test-ely-chat-ui-e2e.py --out-dir DIR --state-only   # -> prints "
 #                      relaunch, midnight-proof), an undated turn has none and no `at` key
 #   thought_end        the CLI closes its thinking block, then waits 2 s: `durationMs` is the block's (under 1 s)
 #                      once the thought has settled and before the text arrives, and it does not move
+#   headers            what a message's header says, and the jump button's count, in worlds of their own. World `headers`
+#                      (the harness repository's user.name is Tester): after a 40 KiB `showcase` turn (the transcript must
+#                      overflow the window to leave its tail), `two replies hold` (two replies in one turn, both messages
+#                      naming claude-haiku-5-5, a tool call and a thought between them) is held at its gate while the
+#                      transcript is scrolled to its top: `jumpFresh` is 0, and 2 once the gate is released (the two
+#                      replies, not the tool row or the thought); at the tail it is absent, and away again, with nothing
+#                      arriving, it is 0 (the scroll to the tail is repeated once: the place the reader left is forgotten
+#                      by the next render that finds the list following, and a scroll away before any render keeps it);
+#                      frames jump-count and jump-latest. Both replies' `model` is claude-haiku-5-5 and their `at` is
+#                      inside the turn; the user row's `name` is Tester (read once `nameRead` is 1) and it has `at`
+#                      (frame user-header); `no model` (a message with no model key) has no `model`, so the turn before
+#                      did not leak its; after a restart all three rows hold the same `model` and `at`. Then, with the
+#                      replies counted again, a marker turn is appended to the open chat's saved transcript and the ⋯
+#                      menu is opened by a click, Chat History chosen with Up and Enter and its row clicked (frame
+#                      history-open): the marker turn is in the chat, and scrolled away again at once `jumpFresh` is 0 (the place
+#                      held in the replaced transcript is not carried over) and, back at the tail, absent. World `headers-acp` (SIRIO_FIXTURE_MODELS=1): an
+#                      OpenCode reply's `model` is Sonnet, the catalogue's name for the selection. World `headers-you`
+#                      (no user.name in the repository, GIT_CONFIG_NOSYSTEM=1): `name` is You once `nameRead` is 1. World
+#                      `headers-global` (a ~/.gitconfig of the world with [user] name = Grace Lin): `name` is Grace Lin
 # A check prints `OK: <scenario>: <what>`, a failed one `FAIL: <scenario>: <why>` and the run goes on with the next
 # scenario; the run prints the OK line only if every check of every scenario passed. The Xvfb is the script's own,
 # started and stopped on :140 to :159 (--display :N); --out-dir DIR (default artifacts/chat-richer/e2e) keeps
@@ -760,7 +780,7 @@ Scripts/Tests/test-ely-chat-ui-e2e.py --out-dir DIR --state-only   # -> prints "
 # The `World` that starts a Sirio and the helpers around it live in Scripts/Tests/chat_e2e_harness.py, which the message
 # actions E2E below imports too.
 Scripts/Tests/test-chat-richer-messages-e2e.sh   # -> prints "CHAT RICHER MESSAGES E2E OK (<n> checks)"
-Scripts/Tests/test-chat-richer-messages-e2e.sh --only limit,thought_end   # -> prints "CHAT RICHER MESSAGES E2E PARTIAL (2 of 9 scenarios: limit, thought_end; <n> checks)"
+Scripts/Tests/test-chat-richer-messages-e2e.sh --only limit,thought_end   # -> prints "CHAT RICHER MESSAGES E2E PARTIAL (2 of 10 scenarios: limit, thought_end; <n> checks)"
 
 # The chat's message actions (spec 2026-11-23-ely-chat-message-actions-design.md §7): Copy, Continue and Quote on chat
 # messages, and Claude's Stop labelled `cancelled`, in a real, isolated debug Sirio on a private Xvfb, against the stubs of the

@@ -17,6 +17,9 @@
 #                      is answered at once in the captured shape (no text, `terminal_reason: aborted_streaming`)
 #   slow late          `slow`, but the answer to a Stop waits for the file $SIRIO_FIXTURE_GATE.late: the stopped
 #                      turn's late end, held back while another prompt is sent
+#   two replies        two replies in one turn, both messages naming the model (claude-haiku-5-5): `first reply`, a tool call, a
+#                      thought, then `second reply`; `two replies hold` waits for its gate before it streams anything
+#   no model           one reply, `unnamed reply`, whose message_start and assistant line carry no `model` key
 #   think slow         a thinking block that closes, a 2 s wait, then the text
 #   die                streams a partial reply and exits; the next `die` answers `recovered`
 #   limit rejected     a rejected rate-limit event (resetsAt from $SIRIO_FIXTURE_LIMIT_FILE) and a failed turn;

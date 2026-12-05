@@ -779,9 +779,11 @@ def requesting():
           "session_id": SESSION_ID, "uuid": trace_uuid()})
 
 
-def message_start(message_id):
+def message_start(message_id, model=TRACE_MODEL):
+    """The `message_start` of a model call. `model=None` leaves the key out, as a stream that does not name its model."""
+    named = {"model": model} if model is not None else {}
     trace_stream({"type": "message_start", "message": {
-        "model": TRACE_MODEL, "id": message_id, "type": "message", "role": "assistant",
+        **named, "id": message_id, "type": "message", "role": "assistant",
         "content": [], "stop_reason": None,
         "usage": {"input_tokens": 2, "cache_creation_input_tokens": 0,
                   "cache_read_input_tokens": 1200, "output_tokens": 6},
@@ -800,12 +802,13 @@ def tool_use(tool_use_id, name, tool_input):
             "caller": {"type": "direct"}}
 
 
-def trace_assistant(message_id, block, parent=None, agent_id=None):
+def trace_assistant(message_id, block, parent=None, agent_id=None, model=TRACE_MODEL):
     """One content block of a model call. A subagent's line names its parent
-    call and its agent; the main thread's names neither."""
+    call and its agent; the main thread's names neither. `model=None` leaves the model out."""
+    named = {"model": model} if model is not None else {}
     line = {
         "type": "assistant",
-        "message": {"model": TRACE_MODEL, "id": message_id, "type": "message", "role": "assistant",
+        "message": {**named, "id": message_id, "type": "message", "role": "assistant",
                     "content": [block], "stop_reason": None,
                     "usage": {"input_tokens": 2, "cache_creation_input_tokens": 0,
                               "cache_read_input_tokens": 1200, "output_tokens": 8}},
@@ -3077,6 +3080,39 @@ def richer_reply(message_id, body):
         result()
 
 
+def richer_two_replies():
+    """Two replies of one turn, as the headers E2E reads them: `msg_a` says `first reply` and calls a tool, then `msg_b`
+    thinks and says `second reply`. Both messages name the model (`TRACE_MODEL`) in their `message_start`."""
+    richer_open_text("msg_a")
+    richer_delta("first reply")
+    richer_block(0, "content_block_stop")
+    trace_assistant("msg_a", {"type": "text", "text": "first reply"})
+    trace_assistant("msg_a", tool_use("toolu_headers", "Bash", {"command": "ls", "description": "List the files"}))
+    message_end("tool_use", 60)
+    trace_result_line("toolu_headers", "README.md")
+    message_start("msg_b")
+    richer_block(0, "content_block_start", content_block={"type": "thinking", "thinking": "", "signature": ""})
+    richer_block(0, "content_block_delta", delta={"type": "thinking_delta", "thinking": "weighing it up"})
+    richer_block(0, "content_block_stop")
+    richer_block(1, "content_block_start", content_block={"type": "text", "text": ""})
+    richer_delta("second reply", 1)
+    richer_block(1, "content_block_stop")
+    trace_assistant("msg_b", {"type": "text", "text": "second reply"})
+    message_end()
+    result()
+
+
+def richer_no_model():
+    """A reply whose `message_start` and `assistant` line carry no `model` key: its header can only name the selection."""
+    message_start("msg_unnamed", model=None)
+    richer_block(0, "content_block_start", content_block={"type": "text", "text": ""})
+    richer_delta("unnamed reply")
+    richer_block(0, "content_block_stop")
+    trace_assistant("msg_unnamed", {"type": "text", "text": "unnamed reply"}, model=None)
+    message_end()
+    result()
+
+
 def richer_limit_epoch():
     path = os.environ.get("SIRIO_FIXTURE_LIMIT_FILE")
     with open(path, encoding="utf-8") as handle:
@@ -3116,6 +3152,14 @@ def richer_turn(prompt):
             richer_interrupted()
             return
         result()
+    elif base == "two replies":
+        # `two replies hold` waits for its gate before it streams anything.
+        if hold and not richer_gate(number):
+            richer_interrupted()
+            return
+        richer_two_replies()
+    elif base == "no model":
+        richer_no_model()
     elif base == "fail":
         if number == 1:
             richer_open_text("msg_fail")

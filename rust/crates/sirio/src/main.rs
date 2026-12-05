@@ -25904,6 +25904,12 @@ impl SirioWorkspace {
             if let Some(fresh) = snapshot.jump_fresh {
                 fields.push(("jumpFresh".to_string(), fresh.to_string()));
             }
+            // `1` once the chat's background read of the user's git name has returned, with a name
+            // or without one: before it, a user row's `name` is only the fallback.
+            fields.push((
+                "nameRead".to_string(),
+                if snapshot.name_read { "1" } else { "0" }.to_string(),
+            ));
         }
         fields
     }

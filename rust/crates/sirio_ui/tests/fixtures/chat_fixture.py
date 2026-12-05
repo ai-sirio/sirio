@@ -60,6 +60,8 @@ Modes (argv[1], optional argv[2] is a scratch directory):
                      `slow`         streams a piece every 0.2 s until `session/cancel`, then answers stopReason
                                     `cancelled` (the log gets a `cancel` line);
                      anything else  answers `reply ok`.
+                   With SIRIO_FIXTURE_MODELS=1 in its environment, `session/new` carries the `composer` selectors
+                   (the model selector, `sonnet` selected, named `Sonnet`), which is how a reply's header names a model.
                    A prompt that opens with a quote block (`> ` lines and an empty line, what Quote puts at its
                    head) picks its turn by the text after the block; the log keeps the whole text, and the
                    prompt's `blocks` (each block's type and, for a link, its uri or name).
@@ -890,6 +892,8 @@ def main():
                 elif mode == "effort-pi":
                     result["modes"] = pi_modes()
                 response(request["id"], result)
+            elif mode == "richer" and os.environ.get("SIRIO_FIXTURE_MODELS") == "1":
+                response(request["id"], {"sessionId": SESSION_ID, "configOptions": composer_config_options()})
             else:
                 response(request["id"], {"sessionId": SESSION_ID})
             if mode in COMPOSER_LIKE:
