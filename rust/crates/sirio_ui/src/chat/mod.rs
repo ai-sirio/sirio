@@ -2363,8 +2363,15 @@ pub struct Chat {
     selected_model: Option<String>,
     /// The model the agent said answers the message it is on (`ChatEvent::ReplyModel`): each
     /// reply that message opens takes it for its header. It is the turn's: every turn's end
-    /// clears it, so a reply whose message names no model falls back to `selected_model`.
+    /// clears it, so a reply whose message names no model falls back to the selection
+    /// (`sent_model`, else `selected_model`).
     said_model: Option<String>,
+    /// The model selected when the turn's prompt was sent (`submit_prompt`; a queued prompt, when
+    /// it is sent): a reply whose message names no model falls back to it, so a model picked while
+    /// the turn runs does not relabel the rest of it. Cleared with `said_model` at every turn's
+    /// end. A turn the CLI started with no send of ours, or a send made before any model was
+    /// selected, has none: its replies fall back to the live selection.
+    sent_model: Option<String>,
     model_picker_open: bool,
     /// Scroll position of the model picker's result list, kept across
     /// re-renders the way `settings.rs`'s `detail_scroll` is.
@@ -2926,6 +2933,7 @@ impl Chat {
             model_config_id: None,
             selected_model: None,
             said_model: None,
+            sent_model: None,
             model_picker_open: false,
             model_picker_scroll: ScrollHandle::new(),
             picker_cursor: None,
@@ -4091,14 +4099,17 @@ impl Chat {
                             &mut self.file_link_memo,
                         ),
                     };
-                    // The model the agent said answers this message, else the one selected; a
+                    // The model the agent said answers this message, else the one selected when
+                    // the prompt was sent (the live selection for a turn we did not send); a
                     // later reply of the same turn carries its own (`said_model` is kept until
                     // the turn ends).
                     let meta = ReplyMeta {
                         at: Some(chrono::Local::now()),
                         model: reply_model(
                             self.said_model.as_deref(),
-                            self.selected_model.as_deref(),
+                            self.sent_model
+                                .as_deref()
+                                .or(self.selected_model.as_deref()),
                             &self.available_models,
                         ),
                     };
@@ -4688,7 +4699,7 @@ impl Chat {
                     kind,
                 });
                 self.streaming = false;
-                self.said_model = None;
+                self.forget_turn_models();
             }
             sirio_chat::ChatEvent::Timeout {
                 operation,
@@ -4714,7 +4725,7 @@ impl Chat {
                     kind: ErrorKind::Connection,
                 });
                 self.streaming = false;
-                self.said_model = None;
+                self.forget_turn_models();
             }
             sirio_chat::ChatEvent::OtherSessionUpdate { ref kind }
                 if kind == "SessionIdentified" =>
@@ -4854,6 +4865,13 @@ impl Chat {
         cx.notify();
     }
 
+    /// What a turn's replies take for their headers goes with the turn, however it ends (finished,
+    /// failed, stopped, the agent lost): the next turn's replies must not wear this one's model.
+    fn forget_turn_models(&mut self) {
+        self.said_model = None;
+        self.sent_model = None;
+    }
+
     /// What a turn's end does, whether the agent finished it (`TurnEnded`) or failed it
     /// (`TurnFailed`): settles the live reply and thought, states why the turn stopped and
     /// persists the transcript. What follows is not shared: a finished turn sends the next
@@ -4885,7 +4903,7 @@ impl Chat {
         self.surface_mcp_warnings();
         self.push_entry(Entry::TurnFooter(label));
         self.streaming = false;
-        self.said_model = None;
+        self.forget_turn_models();
         self.reload_idle(cx);
         self.has_completed_turn = true;
         self.persist_settled_transcript();
@@ -6970,7 +6988,7 @@ impl Chat {
         self.reset_composer_popups();
         self.overflow_open = false;
         self.streaming = false;
-        self.said_model = None;
+        self.forget_turn_models();
         // The old conversation's prompt and hold are not the new one's: a resend must never reach it.
         self.last_prompt = None;
         self.continue_reason = None;
@@ -7180,6 +7198,8 @@ impl Chat {
             None => text.clone(),
         };
         self.last_prompt = Some(last);
+        // The model selected now answers this turn, whatever is picked while it runs.
+        self.sent_model = self.selected_model.clone();
         // Any prompt is the user's move after a failure: the queue waits on this turn instead.
         self.queue_held = false;
         // The next turn is under way: the one that stopped short is no longer the last.
@@ -7214,7 +7234,7 @@ impl Chat {
                 kind: ErrorKind::Connection,
             });
             self.streaming = false;
-            self.said_model = None;
+            self.forget_turn_models();
         }
         cx.notify();
     }
@@ -7769,7 +7789,7 @@ impl Chat {
                 let _ = client.cancel();
             }
             self.streaming = false;
-            self.said_model = None;
+            self.forget_turn_models();
             // The agent has yet to answer the cancelled prompt: its end is not a failure of ours.
             self.stop_end_pending = true;
             // The user ended this turn: a later death must not send it again.
@@ -7915,7 +7935,7 @@ impl Chat {
                         chat.connecting = false;
                         chat.client = None;
                         chat.streaming = false;
-                        chat.said_model = None;
+                        chat.forget_turn_models();
                         // The launch Retry waited on failed: its error row has a Retry of its own.
                         chat.after_connect = None;
                         if let Some(text) = chat.pending_send.take() {
@@ -7975,7 +7995,7 @@ impl Chat {
             kind: ErrorKind::Disconnected,
         });
         self.streaming = false;
-        self.said_model = None;
+        self.forget_turn_models();
         cx.notify();
     }
 

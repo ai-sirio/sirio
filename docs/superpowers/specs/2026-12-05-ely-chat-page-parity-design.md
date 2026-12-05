@@ -108,10 +108,13 @@ The model, approach C:
    `assistant` line's `message.model` when no stream events came. The Claude event fold in
    `sirio_chat/src/claude/events.rs` carries it to the UI with the reply it opened (a subagent's messages are already
    filtered out there). An empty or missing name counts as not said.
-2. **Otherwise, the model selected in the chat** when the reply's entry is created: the name of the
-   `available_models` option whose id is `selected_model`, or the selected id itself when the catalogue has no such
-   option (my call: the id is still what was selected). The value is fixed when the entry is created; a catalogue
-   that arrives or changes later does not rewrite it.
+2. **Otherwise, the model selected in the chat** when the turn's prompt was sent (a queued prompt: when it is
+   sent), so that a model picked while the turn runs does not relabel the rest of it: the name of the
+   `available_models` option whose id is that selection, or the selected id itself when the catalogue has no such
+   option (my call: the id is still what was selected). A turn the CLI started with no send of ours has no such
+   moment, nor has a send made before any model was selected: their replies take the selection when the reply's
+   entry is created. The value is fixed when the entry is created; a catalogue that arrives or changes later does
+   not rewrite it.
 3. **Otherwise nothing.** No selected model, or a selected value that is the agent's own placeholder for "no
    override", shows no model. A placeholder is an id equal to `default` in any case (Claude's catalogue) or an
    option whose name begins with "Default" (my call, so that an ACP catalogue's no-override entry, should one exist,
