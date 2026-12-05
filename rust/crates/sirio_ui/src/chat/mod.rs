@@ -774,10 +774,15 @@ pub struct ChatControlSnapshot {
     /// and cannot be measured on its own: it is the last part of this box, at its right edge.
     #[cfg(debug_assertions)]
     pub composer_quote_bounds: Option<[f32; 4]>,
-    /// Debug builds only: the number the jump-to-latest button shows (`0` reads "Latest"), `None`
-    /// while the button is not drawn because the list follows its tail.
+    /// Debug builds only: the number the last frame drew on the jump-to-latest button (`0` reads
+    /// "Latest"), `None` when it drew none: the reader was at the newest row.
     #[cfg(debug_assertions)]
     pub jump_fresh: Option<usize>,
+    /// Debug builds only: whether the list follows its tail now, which gpui settles at a frame's
+    /// layout, after the render that decided the button: a scroll that landed on the newest row
+    /// has been laid out once this is true.
+    #[cfg(debug_assertions)]
+    pub tail_following: bool,
     /// Debug builds only: whether the chat's one read of the user's git name has returned, with a
     /// name or without one (`Chat::name_read`).
     #[cfg(debug_assertions)]
@@ -2416,8 +2421,13 @@ pub struct Chat {
     list_state: ListState,
     /// How many rows the transcript held when the reader scrolled away from its tail: the
     /// replies from this row on are what the jump-to-latest button counts. `None` while the
-    /// list follows its tail. Kept by `Render for Chat` (see `jump::reconcile`).
+    /// reader is at the newest row (`Chat::at_newest_row`). Kept by `Render for Chat` (see
+    /// `jump::reconcile`).
     left_tail_at: Option<usize>,
+    /// Debug builds only: the number the last frame drew on the jump-to-latest button, `None` when
+    /// it drew none. Set where the button is, or is not, drawn.
+    #[cfg(debug_assertions)]
+    jump_drawn: Cell<Option<usize>>,
     /// The transcript scrollbar's grab state (Sirio's own bar over the list).
     transcript_bar: list_scroll::ListScrollbarState,
     transcript_selection: Option<TranscriptSelection>,
@@ -2725,26 +2735,12 @@ impl Chat {
         // `RefCell` is still mutably borrowed inside `scroll()`, so calling
         // `set_follow_mode` (which borrows it again) from here directly
         // would double-borrow and panic.
-        //
-        // The follow state alone is not enough: gpui re-follows lazily at layout and tells no one,
-        // so the "Latest" button and the jump count's place would outlive the scroll that
-        // brought the reader back. When the handler is the one that re-follows, it also forgets
-        // the place and notifies the chat, once, for the render that draws the button away;
-        // every other scroll event leaves the chat alone. The place is forgotten here and not
-        // left to that render: a scroll away again before the frame is drawn would find it held
-        // and count from it.
         let scroll_list_state = list_state.clone();
-        let scroll_chat = cx.weak_entity();
         list_state.set_scroll_handler(move |_event, _window, cx| {
             let list_state = scroll_list_state.clone();
-            let chat = scroll_chat.clone();
-            cx.defer(move |cx| {
-                if list_scroll::refollow_tail(&list_state) {
-                    // A chat dropped since the scroll has nothing to redraw.
-                    let _ = chat.update(cx, |chat, cx| {
-                        chat.forget_left_place();
-                        cx.notify();
-                    });
+            cx.defer(move |_cx| {
+                if list_state.is_scrolled_to_end() == Some(true) {
+                    list_state.set_follow_mode(FollowMode::Tail);
                 }
             });
         });
@@ -2946,6 +2942,8 @@ impl Chat {
             context_usage: None,
             list_state,
             left_tail_at: None,
+            #[cfg(debug_assertions)]
+            jump_drawn: Cell::new(None),
             transcript_bar: list_scroll::ListScrollbarState::new(crate::motion::Painter::of(cx)),
             transcript_selection: None,
             transcript_dragging: false,
@@ -5621,7 +5619,9 @@ impl Chat {
                 .get(&(message_actions::COMPOSER_QUOTE, "composerQuote"))
                 .copied(),
             #[cfg(debug_assertions)]
-            jump_fresh: (!self.list_state.is_following_tail()).then(|| self.fresh_since_left()),
+            jump_fresh: self.jump_drawn.get(),
+            #[cfg(debug_assertions)]
+            tail_following: self.list_state.is_following_tail(),
             #[cfg(debug_assertions)]
             name_read: self.name_read,
             effort: self
@@ -5701,11 +5701,6 @@ impl Chat {
                     self.list_state.scroll_to(gpui::ListOffset::default());
                 } else {
                     self.list_state.scroll_by(px(pixels));
-                }
-                // The real wheel's handler re-follows in a deferred effect; this verb has no
-                // event to hang one on, so it does the same step itself before its notify.
-                if list_scroll::refollow_tail(&self.list_state) {
-                    self.forget_left_place();
                 }
                 cx.notify();
             }
@@ -9592,15 +9587,9 @@ impl Render for Chat {
         sirio_perf::event("Chat.entries", self.entries.len() as u64);
         // Where the reader left the tail, for the jump button's count. Only a field is updated:
         // no notify and no frame requested, so a chat nobody touches costs nothing more. A count
-        // that changes is drawn with the rows that change it. A list at its scroll end counts as
-        // following: gpui engages the tail only at the layout after this render, so a wheel that
-        // lands on the newest row would otherwise leave the place held until a later frame.
-        self.left_tail_at = jump::reconcile(
-            self.left_tail_at,
-            self.list_state.is_following_tail()
-                || list_scroll::sits_at_scroll_end(&self.list_state),
-            self.entries.len(),
-        );
+        // that changes is drawn with the rows that change it.
+        self.left_tail_at =
+            jump::reconcile(self.left_tail_at, self.at_newest_row(), self.entries.len());
         // A drag that ended with no drop and no release reaching the composer (a
         // capture listener swallowed the release, or a button other than Left came
         // up, which clears the drag) would leave the field pinned.

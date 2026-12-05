@@ -8,7 +8,7 @@ set -eEuo pipefail
 # `richer` mode), driven over the debug control socket and read through the debug readouts of
 # `surface.chat.read` (`live`, `shownBytes`, `transcriptText`, `transcriptTextRows`, `held`, `heldLine`,
 # `daySeparators`, an error row's `errorKind` and `retry`, a `limitCard` row's `phase`, a user row's `at` and `name`, an
-# assistant row's `at` and `model`, a thought's `durationMs`, the jump button's `jumpFresh` and the chat's `nameRead`), the
+# assistant row's `at` and `model`, a thought's `durationMs`, the jump button's `jumpFresh` (the number the last frame drew), the list's `tailFollowing` and the chat's `nameRead`), the
 # debug `surface.chat.transcript` action `retry`, and real X input for the things the socket has no verb for: the
 # transcript menu's Select All and Copy (read back through the display's real clipboard), the queue's remove button and
 # the ⋯ menu's Chat History, with the row of its popover. Each Sirio gets its own HOME, XDG tree, database, socket and
@@ -79,14 +79,15 @@ set -eEuo pipefail
 #                      replies counted again, a marker turn is appended to the open chat's saved transcript and the ⋯
 #                      menu is opened by a click, Chat History chosen with Up and Enter and its row clicked (frame
 #                      history-open): the marker turn is in the chat, and scrolled away again at once `jumpFresh` is 0 (the place
-#                      held in the replaced transcript is not carried over) and, back at the tail, absent. World `headers-acp` (SIRIO_FIXTURE_MODELS=1): an
+#                      held in the replaced transcript is not carried over). World `headers-acp` (SIRIO_FIXTURE_MODELS=1): an
 #                      OpenCode reply's `model` is Sonnet, the catalogue's name for the selection. World `headers-you`
 #                      (no user.name in the repository, GIT_CONFIG_NOSYSTEM=1): `name` is You once `nameRead` is 1. World
 #                      `headers-global` (a ~/.gitconfig of the world with [user] name = Grace Lin): `name` is Grace Lin. World
-#                      `headers-wheel` (restarted after its `showcase` turn, so the transcript's rows were never drawn by the
-#                      process and gpui cannot say whether the list is at its end): a real X wheel over the transcript (xdotool
-#                      buttons 4 and 5, no `scrollBy`): up from the tail while `two replies hold` is held (`jumpFresh` 0, and 2
-#                      once released), down one notch at a time until `jumpFresh` is absent, up again: `jumpFresh` is 0
+#                      `headers-wheel` (the first world: restarted after its `showcase` turn, so the transcript's rows were
+#                      never drawn by the process and gpui cannot say whether the list is at its end): a real X wheel over the
+#                      transcript (xdotool buttons 4 and 5, no `scrollBy`): up from the tail while `two replies hold` is held
+#                      (`jumpFresh` 0, and 2 once released), down one notch at a time until `tailFollowing` is 1, and no notch
+#                      after it: the last frame drew no button (`jumpFresh` absent, frame wheel-at-end), up again: `jumpFresh` is 0
 #
 # Every check prints `OK: <scenario>: <what>`; a failed one prints `FAIL: <scenario>: <why>`, its scenario ends
 # there and the run goes on with the next one. The run prints CHAT RICHER MESSAGES E2E OK (<n> checks) and exits 0
@@ -118,7 +119,7 @@ while [ $# -gt 0 ]; do
     --out-dir) OUT_DIR="${2:?--out-dir needs a directory}"; shift 2 ;;
     --display) DISPLAY_TARGET="${2:?--display needs :N}"; shift 2 ;;
     --only) ONLY="${2:?--only needs scenario names}"; shift 2 ;;
-    -h|--help) sed -n '3,107p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '3,108p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done

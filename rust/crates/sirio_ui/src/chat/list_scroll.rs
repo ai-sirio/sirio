@@ -26,9 +26,19 @@ use gpui::{
 
 use super::Chat;
 
+/// Whether the list's offset is at its scroll maximum, by the numbers the transcript's scrollbar
+/// reads: gpui's own rule for engaging the tail again (within a pixel of the maximum, with
+/// something to scroll). It holds for a list whose rows were never drawn, where
+/// `is_scrolled_to_end` answers `None`. The list element sets no padding of its own, so the
+/// scrollbar's maximum is gpui's scroll maximum.
+pub(super) fn sits_at_scroll_end(list: &ListState) -> bool {
+    let max = list.max_offset_for_scrollbar().y;
+    max > px(0.0) && -list.scroll_px_offset_for_scrollbar().y >= max - px(1.0)
+}
+
 impl Chat {
     /// The "jump to latest" affordance, for a list: nothing while the
-    /// transcript follows its tail, a disc floating over the list's bottom
+    /// reader is at the newest row (`Chat::at_newest_row`), a disc floating over the list's bottom
     /// edge once the reader scrolls away. Laid inside the transcript
     /// container (which is `relative`), so it is centred on the prose column
     /// rather than the pane.
@@ -41,9 +51,12 @@ impl Chat {
         _bezel_theme: &bezel_theme::Theme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if self.list_state.is_following_tail() {
+        let fresh = (!self.at_newest_row()).then(|| self.fresh_since_left());
+        #[cfg(debug_assertions)]
+        self.jump_drawn.set(fresh);
+        let Some(fresh) = fresh else {
             return Empty.into_any_element();
-        }
+        };
         div()
             .absolute()
             .left_0()
@@ -59,7 +72,7 @@ impl Chat {
                     .child(self.disc_probe())
                     .child(ely_gpui_component::chat::ScrollToBottomButton::new(
                         "chat-latest-action",
-                        self.fresh_since_left(),
+                        fresh,
                         {
                             let chat = cx.entity();
                             move |_, cx| {
@@ -134,47 +147,6 @@ impl ListScrollbarState {
         let offset = scroll::offset_for_thumb(pointer - grab, viewport, max_offset, size);
         list.set_offset_from_scrollbar(point(px(0.0), offset));
         self.painter.notify(cx);
-    }
-}
-
-/// Follow the tail again once a scroll has brought the list to its last row, and say whether
-/// it did: `true` only for the call that changed the follow state, so a caller that must redraw
-/// notifies on that and not on every scroll event.
-///
-/// gpui re-follows lazily, at the next layout, and tells no one: a reader who scrolls back to
-/// the newest row would keep the "Latest" button, and the place the jump count counts from,
-/// until some other render of the chat. Following at once flips what `is_following_tail` reads;
-/// on `true` the caller forgets the place the jump count counts from
-/// (`Chat::forget_left_place`) and notifies, the render that draws the button away. A list that has not been laid out, or whose content fits the viewport, has
-/// no end to be at: nothing changes.
-pub(super) fn refollow_tail(list: &ListState) -> bool {
-    if list.is_following_tail() || !at_the_end(list) {
-        return false;
-    }
-    list.set_follow_mode(FollowMode::Tail);
-    true
-}
-
-/// Whether the list's offset is at its scroll maximum, by the numbers the transcript's scrollbar
-/// reads: gpui's own rule for engaging the tail again (within a pixel of the maximum, with
-/// something to scroll). gpui applies that rule at the layout that follows a frame's render,
-/// with no notify, so the render that comes right after a scroll lands on the newest row still
-/// finds the list "not following"; these numbers are what that render can see. They hold for a
-/// list whose rows were never drawn, where `is_scrolled_to_end` answers `None`.
-pub(super) fn sits_at_scroll_end(list: &ListState) -> bool {
-    let max = list.max_offset_for_scrollbar().y;
-    max > px(0.0) && -list.scroll_px_offset_for_scrollbar().y >= max - px(1.0)
-}
-
-/// Whether the list sits at its last row. gpui answers by pixels, but only for a list whose every
-/// row has been measured and that overflows its viewport; a transcript whose long rows kept
-/// the rows above them from ever being drawn answers `None`. A scroll that asked for more than
-/// the list holds below the view leaves it anchored past its last row, which is also where
-/// gpui's own layout re-follows, and that answers the rest.
-fn at_the_end(list: &ListState) -> bool {
-    match list.is_scrolled_to_end() {
-        Some(at_the_end) => at_the_end,
-        None => list.item_count() > 0 && list.logical_scroll_top().item_ix >= list.item_count(),
     }
 }
 

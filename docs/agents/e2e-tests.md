@@ -696,7 +696,7 @@ Scripts/Tests/test-ely-chat-ui-e2e.py --out-dir DIR --state-only   # -> prints "
 # `surface.chat.read`'s debug readouts (a reply's `live` and `shownBytes`, `transcriptText`, `transcriptTextRows`,
 # `held`, `heldLine`, `daySeparators`, an error row's `errorKind` and `retry`, a `limitCard` row's `phase` and
 # `resetsAt`, a user row's `at` and `name`, an assistant row's `at` and `model`, a thought's `durationMs`, the jump
-# button's `jumpFresh` and the chat's `nameRead`) and drives the debug `surface.chat.transcript` action `retry`; real X
+# button's `jumpFresh` (the number the last frame drew), the list's `tailFollowing` and the chat's `nameRead`) and drives the debug `surface.chat.transcript` action `retry`; real X
 # input (xdotool) does the things the socket has no verb for, the transcript menu's Select All and Copy (read back
 # through the display's real clipboard, GTK), the queue's remove button and the ⋯ menu's Chat History with the row of
 # its popover (the button and the ⋯ placed from `composerRow`). Each scenario is a fresh Sirio under `env -i` with its own HOME, XDG
@@ -765,14 +765,15 @@ Scripts/Tests/test-ely-chat-ui-e2e.py --out-dir DIR --state-only   # -> prints "
 #                      replies counted again, a marker turn is appended to the open chat's saved transcript and the ⋯
 #                      menu is opened by a click, Chat History chosen with Up and Enter and its row clicked (frame
 #                      history-open): the marker turn is in the chat, and scrolled away again at once `jumpFresh` is 0 (the place
-#                      held in the replaced transcript is not carried over) and, back at the tail, absent. World `headers-acp` (SIRIO_FIXTURE_MODELS=1): an
+#                      held in the replaced transcript is not carried over). World `headers-acp` (SIRIO_FIXTURE_MODELS=1): an
 #                      OpenCode reply's `model` is Sonnet, the catalogue's name for the selection. World `headers-you`
 #                      (no user.name in the repository, GIT_CONFIG_NOSYSTEM=1): `name` is You once `nameRead` is 1. World
 #                      `headers-global` (a ~/.gitconfig of the world with [user] name = Grace Lin): `name` is Grace Lin. World
-#                      `headers-wheel` (restarted after its `showcase` turn, so the transcript's rows were never drawn by the
-#                      process and gpui cannot say whether the list is at its end): a real X wheel over the transcript (xdotool
-#                      buttons 4 and 5, no `scrollBy`): up from the tail while `two replies hold` is held (`jumpFresh` 0, and 2
-#                      once released), down one notch at a time until `jumpFresh` is absent, up again: `jumpFresh` is 0
+#                      `headers-wheel` (the first world: restarted after its `showcase` turn, so the transcript's rows were
+#                      never drawn by the process and gpui cannot say whether the list is at its end): a real X wheel over the
+#                      transcript (xdotool buttons 4 and 5, no `scrollBy`): up from the tail while `two replies hold` is held
+#                      (`jumpFresh` 0, and 2 once released), down one notch at a time until `tailFollowing` is 1, and no notch
+#                      after it: the last frame drew no button (`jumpFresh` absent, frame wheel-at-end), up again: `jumpFresh` is 0
 # A check prints `OK: <scenario>: <what>`, a failed one `FAIL: <scenario>: <why>` and the run goes on with the next
 # scenario; the run prints the OK line only if every check of every scenario passed. The Xvfb is the script's own,
 # started and stopped on :140 to :159 (--display :N); --out-dir DIR (default artifacts/chat-richer/e2e) keeps

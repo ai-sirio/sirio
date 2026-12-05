@@ -1130,9 +1130,10 @@ def hold_and_leave_the_tail(w, gate):
     away = w.wait("the jump button is drawn", lambda r: "jumpFresh" in r, timeout=15)
     time.sleep(1.0)
     w.release_gate(gate)
-    ended = w.wait("the held turn ends", lambda r: r["status"] == "completed"
-                   and sum(1 for _, row in assistant_rows(r) if row["text"] == "second reply") >= gate, timeout=30)
-    return away, ended
+    w.wait("the held turn ends", lambda r: r["status"] == "completed"
+           and sum(1 for _, row in assistant_rows(r) if row["text"] == "second reply") >= gate, timeout=30)
+    time.sleep(0.5)  # the frame that draws the last reply: the readout is the last frame's
+    return away, w.read()
 
 
 def open_history_row(scn, w):
@@ -1165,6 +1166,59 @@ def scenario_headers(scn):
     glob = World(scn, "headers-global", extra_env={"GIT_CONFIG_NOSYSTEM": "1"})
     wheeled = World(scn, "headers-wheel")
     try:
+        # -- the same count with a real wheel and no scrollBy verb, on a restored transcript: the wheel up leaves the tail, the wheel
+        # down comes back to it, and the wheel up again must count from nothing. This world runs first, so that a failure here is the
+        # first one the scenario meets.
+        wheeled.start()
+        wheeled.open_chat("claude")
+        wheeled.send("showcase")
+        wheeled.wait("the showcase turn ends", lambda r: r["status"] == "completed" and len(assistant_rows(r)) == 1, timeout=60)
+        # Restored by a restart, the way a reader finds a saved chat: its rows were never drawn by this process, so gpui does not
+        # know their heights and cannot say whether the list is at its end.
+        wheeled.keep_artifacts()
+        wheeled.quit()
+        wheeled.start()
+        wheeled.reopen_chat()
+        wheeled.wait("the restored showcase is there", lambda r: len(assistant_rows(r)) == 1, timeout=30)
+        wheeled.send("two replies hold")
+        r = wheeled.wait("the held turn is streaming", lambda r: r["status"] == "streaming", timeout=30)
+        root, band = r["composerRow"]["root"], r["composerRow"]["band"]
+        point = (int(root[0] + root[2] / 2), int((root[1] + band[1]) / 2))
+        wheel_notches(wheeled, point, "4", 3)
+        away = wheeled.wait("the jump button is drawn after a wheel up", lambda r: "jumpFresh" in r, timeout=15)
+        time.sleep(1.0)  # a frame draws: the place the reader left is taken by a frame
+        wheeled.release_gate(1)
+        wheeled.wait("the held turn ends", lambda r: r["status"] == "completed" and row_with_text(r, "second reply") is not None, timeout=30)
+        time.sleep(0.5)  # the frame that draws the last reply: the readout is the last frame's
+        ended = wheeled.read()
+        scn.need(away["jumpFresh"] == "0" and ended.get("jumpFresh") == "2",
+                 "with a real wheel up from the tail the button is drawn (0), and 2 once the held turn's two replies arrived",
+                 f"jumpFresh {away['jumpFresh']!r} then {ended.get('jumpFresh')!r} (pointer {point})",
+                 detail={"jumpFreshAway": away["jumpFresh"], "jumpFreshEnded": ended.get("jumpFresh"), "pointer": list(point),
+                         "root": root, "band": band}, read=ended)
+        # One notch at a time until gpui has laid the list out at the newest row (`tailFollowing`), and no notch after that one: a
+        # frame drawn by a later event would redraw the button and hide what the frame of the notch that arrived drew.
+        rounds, back = 0, ended
+        while back.get("tailFollowing") != "1" and rounds < 60:
+            wheel_notches(wheeled, point, "5", 1)
+            time.sleep(0.25)
+            back = wheeled.read()
+            rounds += 1
+        wheeled.capture("wheel-at-end")
+        scn.need(back.get("tailFollowing") == "1", "a real wheel down, one notch at a time, reached the newest row: gpui follows the tail again",
+                 f"tailFollowing={back.get('tailFollowing')!r} after {rounds} rounds of one notch", detail={"rounds": rounds}, read=back)
+        scn.need("jumpFresh" not in back, "at the newest row the last frame drew no jump button (jumpFresh absent; the frame wheel-at-end shows no disc)",
+                 f"jumpFresh={back.get('jumpFresh')!r} (the frame of the notch that arrived drew a button)", detail={"jumpFresh": back.get("jumpFresh"), "rounds": rounds}, read=back)
+        wheel_notches(wheeled, point, "4", 3)
+        wheeled.wait("the jump button is drawn again after a wheel up", lambda r: "jumpFresh" in r, timeout=15)
+        time.sleep(0.5)
+        again = wheeled.read()
+        scn.need(again.get("jumpFresh") == "0",
+                 "a real wheel up from the tail a second time with nothing new, the count starts again from 0 (the earlier place was forgotten at the tail)",
+                 f"jumpFresh={again.get('jumpFresh')!r}", detail={"jumpFresh": again.get("jumpFresh"), "rounds": rounds}, read=again)
+        wheeled.keep_artifacts()
+        wheeled.quit()
+
         w.start()
         w.open_chat("claude")
         # A long reply first, so that the transcript overflows the window: with a transcript of a few short rows the list
@@ -1181,7 +1235,9 @@ def scenario_headers(scn):
                  f"jumpFresh={away['jumpFresh']!r}", detail={"jumpFresh": away["jumpFresh"], "status": away["status"]}, read=away)
         time.sleep(1.0)  # a frame draws: the place the reader left is taken by a frame
         w.release_gate(1)
-        ended = w.wait("the held turn ends", lambda r: r["status"] == "completed" and row_with_text(r, "second reply") is not None, timeout=30)
+        w.wait("the held turn ends", lambda r: r["status"] == "completed" and row_with_text(r, "second reply") is not None, timeout=30)
+        time.sleep(0.5)  # the frame that draws the last reply: the readout is the last frame's
+        ended = w.read()
         scn.need(ended.get("jumpFresh") == "2", "the two replies that arrived while the reader was away are the button's number (jumpFresh 2): a tool row and a thought are not counted",
                  f"jumpFresh={ended.get('jumpFresh')!r}", detail={"jumpFresh": ended.get("jumpFresh")}, read=ended)
         w.capture("jump-count")
@@ -1278,61 +1334,8 @@ def scenario_headers(scn):
                  "scrolled away again right after a transcript was opened from History, the count starts from 0: the place held in the transcript it replaced is not carried over",
                  f"jumpFresh={again.get('jumpFresh')!r} (the held place would count the replies after it)",
                  detail={"jumpFresh": again.get("jumpFresh")}, read=again)
-        scroll(w, 10_000_000)
-        w.wait("the list is back at its tail", lambda r: "jumpFresh" not in r, timeout=15)
-        opened = w.read()
-        scn.need(opened.get("jumpFresh") in (None, "0"),
-                 "a transcript opened from History is not counted: the button is gone or says Latest (the 2 replies of the transcript that was replaced are not new)",
-                 f"jumpFresh={opened.get('jumpFresh')!r} (it was 2 before)",
-                 detail={"jumpFresh": opened.get("jumpFresh"), "lastUserRows": user_texts(opened)[-3:], "overflowButton": row["overflowButton"],
-                         "clickedAt": click}, read=opened)
         w.keep_artifacts()
         w.quit()
-
-        # -- the same count with a real wheel and no scrollBy verb, on a restored transcript: the wheel up leaves the tail, the wheel
-        # down comes back to it, and the wheel up again must count from nothing
-        wheeled.start()
-        wheeled.open_chat("claude")
-        wheeled.send("showcase")
-        wheeled.wait("the showcase turn ends", lambda r: r["status"] == "completed" and len(assistant_rows(r)) == 1, timeout=60)
-        # Restored by a restart, the way a reader finds a saved chat: its rows were never drawn by this process, so gpui does not
-        # know their heights and cannot say whether the list is at its end.
-        wheeled.keep_artifacts()
-        wheeled.quit()
-        wheeled.start()
-        wheeled.reopen_chat()
-        wheeled.wait("the restored showcase is there", lambda r: len(assistant_rows(r)) == 1, timeout=30)
-        wheeled.send("two replies hold")
-        r = wheeled.wait("the held turn is streaming", lambda r: r["status"] == "streaming", timeout=30)
-        root, band = r["composerRow"]["root"], r["composerRow"]["band"]
-        point = (int(root[0] + root[2] / 2), int((root[1] + band[1]) / 2))
-        wheel_notches(wheeled, point, "4", 3)
-        away = wheeled.wait("the jump button is drawn after a wheel up", lambda r: "jumpFresh" in r, timeout=15)
-        time.sleep(1.0)  # a frame draws: the place the reader left is taken by a frame
-        wheeled.release_gate(1)
-        ended = wheeled.wait("the held turn ends", lambda r: r["status"] == "completed" and row_with_text(r, "second reply") is not None, timeout=30)
-        scn.need(away["jumpFresh"] == "0" and ended.get("jumpFresh") == "2",
-                 "with a real wheel up from the tail the button is drawn (0), and 2 once the held turn's two replies arrived",
-                 f"jumpFresh {away['jumpFresh']!r} then {ended.get('jumpFresh')!r} (pointer {point})",
-                 detail={"jumpFreshAway": away["jumpFresh"], "jumpFreshEnded": ended.get("jumpFresh"), "pointer": list(point),
-                         "root": root, "band": band}, read=ended)
-        rounds, back = 0, ended
-        while "jumpFresh" in back and rounds < 60:
-            wheel_notches(wheeled, point, "5", 1)
-            time.sleep(0.25)
-            back = wheeled.read()
-            rounds += 1
-        scn.need("jumpFresh" not in back, "a real wheel down brought the list back to its tail: the button is not drawn (jumpFresh absent)",
-                 f"jumpFresh={back.get('jumpFresh')!r} after {rounds} rounds of one notch", detail={"rounds": rounds}, read=back)
-        wheel_notches(wheeled, point, "4", 3)
-        wheeled.wait("the jump button is drawn again after a wheel up", lambda r: "jumpFresh" in r, timeout=15)
-        time.sleep(0.5)
-        again = wheeled.read()
-        scn.need(again.get("jumpFresh") == "0",
-                 "a real wheel up from the tail a second time with nothing new, the count starts again from 0 (the earlier place was forgotten at the tail)",
-                 f"jumpFresh={again.get('jumpFresh')!r}", detail={"jumpFresh": again.get("jumpFresh"), "rounds": rounds}, read=again)
-        wheeled.keep_artifacts()
-        wheeled.quit()
 
         # -- a model chosen in the catalogue, by its name (ACP, whose selection is a real model)
         acp.start()

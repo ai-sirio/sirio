@@ -1,6 +1,6 @@
 //! The count on the jump-to-latest button: the replies that began while the reader was away.
 
-use super::{Chat, Entry};
+use super::{Chat, Entry, list_scroll};
 
 /// Where in the transcript the reader left its tail, given what the list says now.
 ///
@@ -27,11 +27,13 @@ pub(super) fn fresh_replies(entries: &[Entry], left: usize) -> usize {
 }
 
 impl Chat {
-    /// The reader's scroll brought the list back to the newest row and it follows its tail again:
-    /// the place left is forgotten now, by the rule a frame applies, and not at the next frame. A
-    /// scroll away before that frame would find the place held and count from it.
-    pub(super) fn forget_left_place(&mut self) {
-        self.left_tail_at = reconcile(self.left_tail_at, true, self.entries.len());
+    /// Whether the reader is at the newest row: the list follows its tail, or its offset is at
+    /// the scroll maximum. gpui engages the tail again at the layout after a frame's render and
+    /// tells no one, so the render that comes right after a scroll lands on the newest row still
+    /// reads "not following"; the second term is what that render can see. One rule for what a
+    /// frame draws: the jump button, the place its count counts from, and the readout of both.
+    pub(super) fn at_newest_row(&self) -> bool {
+        self.list_state.is_following_tail() || list_scroll::sits_at_scroll_end(&self.list_state)
     }
 
     /// The number the jump-to-latest button shows: the replies that began after the reader left
