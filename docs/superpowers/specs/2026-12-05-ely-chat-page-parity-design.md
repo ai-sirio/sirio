@@ -128,7 +128,9 @@ way. The conversions in `sirio_ui/src/chat/mod.rs` (`Entry` ↔ `ChatEntry`) car
 ### 5.4 Readouts for the end-to-end test
 
 `surface.chat.read` (debug readouts, as the richer-messages delivery added) gains: a user row's `name`, a reply's
-`model` and `at`, and the jump button's `fresh` and `label` (absent while the list follows its tail).
+`model` and `at`, and the jump button's count as `jumpFresh` (absent while the list follows its tail). The button's
+words are Ely's, drawn inside `ScrollToBottomButton`, so they are not read out: the captures show them (plan-time
+change: the spec first asked for a `label` readout too).
 
 ## 6. Approaches considered (the model)
 
@@ -155,8 +157,10 @@ End to end, in the shape the chat deliveries already use: extend `Scripts/Tests/
 - **Claude, nothing said, `default` selected:** `model` absent.
 - **ACP:** the stub's catalogue selects a named model; the reply's `model` is that name.
 - **Your name:** a world whose repository config has `user.name = Ada Park` reads `name` "Ada Park"; a world with no
-  `user.name` anywhere (`GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` pointed at empty files) reads "You"; a chat in a
-  folder that is not a repository, with a global `user.name = Grace Lin`, reads "Grace Lin".
+  `user.name` anywhere (`GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` pointed at empty files) reads "You"; a world whose
+  repository has no `user.name` and whose HOME's `.gitconfig` says `Grace Lin` reads "Grace Lin". (Plan-time change:
+  the harness opens chats only in its repository, so a folder that is not one rests on git's own lookup, which reads
+  the global file there too.)
 - **Count:** with the transcript scrolled to its top, a turn with two replies split by a tool call and a thought
   gives `fresh` 2 and "2 new messages"; pressing the button follows the tail again and the readout goes away;
   scrolling away with nothing arriving reads "Latest".
