@@ -131,6 +131,12 @@ pub(crate) struct Fold {
 /// (an exhausted retry) rather than a model.
 const SYNTHETIC_MODEL: &str = "<synthetic>";
 
+/// Whether a model name from a line is one that answered: not empty, and not the placeholder
+/// the CLI writes for text it made itself.
+fn names_an_answering_model(model: &str) -> bool {
+    !model.is_empty() && model != SYNTHETIC_MODEL
+}
+
 impl Fold {
     pub(crate) fn new() -> Self {
         Self::default()
@@ -258,12 +264,18 @@ impl Fold {
                     return Vec::new();
                 }
                 match event.lifecycle() {
-                    Some(MessageLifecycle::Start { id, .. }) => {
+                    Some(MessageLifecycle::Start { id, model, .. }) => {
                         if let Some(id) = &id {
                             self.streamed_ids.insert(id.clone());
                         }
                         self.open_message = Some(id);
                         self.open_blocks.clear();
+                        // A `message_start` carries no block or delta, so this is its whole
+                        // yield.
+                        return model
+                            .filter(|model| names_an_answering_model(model))
+                            .map(|model| vec![ChatEvent::ReplyModel(model)])
+                            .unwrap_or_default();
                     }
                     Some(MessageLifecycle::Stop) => {
                         self.open_message = None;
@@ -369,6 +381,15 @@ impl Fold {
                     }
                 }
                 if !synthetic && !drawn_by_stream {
+                    // Said before the text it names, the way a stream's `message_start` is.
+                    if let Some(model) = assistant
+                        .message
+                        .model
+                        .as_deref()
+                        .filter(|model| names_an_answering_model(model))
+                    {
+                        events.push(ChatEvent::ReplyModel(model.to_owned()));
+                    }
                     let body = assistant.text();
                     if !body.is_empty() {
                         events.push(ChatEvent::AgentMessageChunk(if self.last_row_was_chunk {
@@ -2042,7 +2063,10 @@ mod tests {
         );
         assert_eq!(
             fold.apply(parse(line)),
-            vec![ChatEvent::AgentMessageChunk("an answer no stream carried".into())]
+            vec![
+                ChatEvent::ReplyModel("claude-opus-5".into()),
+                ChatEvent::AgentMessageChunk("an answer no stream carried".into())
+            ]
         );
         assert!(fold.take_notices().is_empty());
     }
@@ -2505,5 +2529,115 @@ mod tests {
         assert_eq!(cancelled, ["toolu_open"]);
         fold.apply(result);
         assert!(mcp_updates(&mut fold).is_empty(), "a call is cancelled once");
+    }
+
+    /// A `message_start` as the CLI streams it. `model` of `None` leaves the key out.
+    fn message_start_line(id: &str, model: Option<&str>, parent: Option<&str>) -> CliMessage {
+        let mut message = json!({"id": id, "usage": {"input_tokens": 2}});
+        if let Some(model) = model {
+            message["model"] = json!(model);
+        }
+        parse(json!({
+            "type": "stream_event",
+            "event": {"type": "message_start", "message": message},
+            "parent_tool_use_id": parent
+        }))
+    }
+
+    fn text_delta_line(text: &str) -> CliMessage {
+        parse(json!({
+            "type": "stream_event",
+            "event": {"type": "content_block_delta",
+                      "delta": {"type": "text_delta", "text": text}},
+            "parent_tool_use_id": null
+        }))
+    }
+
+    fn whole_assistant_line(id: &str, model: &str, text: &str) -> CliMessage {
+        parse(json!({
+            "type": "assistant",
+            "message": {"id": id, "model": model,
+                        "content": [{"type": "text", "text": text}]},
+            "parent_tool_use_id": null
+        }))
+    }
+
+    #[test]
+    fn a_main_thread_message_start_names_its_model() {
+        let mut fold = Fold::new();
+        let mut events = fold.apply(message_start_line(
+            "msg_1",
+            Some("claude-test-model"),
+            None,
+        ));
+        events.extend(fold.apply(text_delta_line("Hello")));
+        assert_eq!(
+            events,
+            vec![
+                ChatEvent::ReplyModel("claude-test-model".into()),
+                ChatEvent::AgentMessageChunk("Hello".into()),
+            ],
+            "the model is said before the first word of the message it names"
+        );
+    }
+
+    #[test]
+    fn a_subagent_message_start_names_no_model() {
+        let mut fold = Fold::new();
+        let events = fold.apply(message_start_line(
+            "msg_1",
+            Some("claude-test-model"),
+            Some("toolu_agent"),
+        ));
+        assert!(
+            events.is_empty(),
+            "a subagent's model is not the main thread's: {events:?}"
+        );
+    }
+
+    #[test]
+    fn an_empty_or_synthetic_model_is_not_said() {
+        // A model the CLI never named, one it named as nothing, and the placeholder it
+        // writes for its own text: none is a model that answered.
+        for model in [None, Some(""), Some("<synthetic>")] {
+            let mut fold = Fold::new();
+            let events = fold.apply(message_start_line("msg_1", model, None));
+            assert!(
+                !events
+                    .iter()
+                    .any(|event| matches!(event, ChatEvent::ReplyModel(_))),
+                "{model:?}: {events:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_whole_assistant_line_says_its_model_before_its_text() {
+        let mut fold = Fold::new();
+        let events = fold.apply(whole_assistant_line("msg_9", "claude-test-model", "Hi there"));
+        assert_eq!(
+            events,
+            vec![
+                ChatEvent::ReplyModel("claude-test-model".into()),
+                ChatEvent::AgentMessageChunk("Hi there".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_streamed_message_is_not_said_twice() {
+        let mut fold = Fold::new();
+        let mut events = fold.apply(message_start_line(
+            "msg_1",
+            Some("claude-test-model"),
+            None,
+        ));
+        events.extend(fold.apply(text_delta_line("Hello")));
+        events.extend(fold.apply(whole_assistant_line("msg_1", "claude-test-model", "Hello")));
+        let said = events
+            .iter()
+            .filter(|event| matches!(event, ChatEvent::ReplyModel(_)))
+            .count();
+        assert_eq!(said, 1, "the streamed message already said it: {events:?}");
     }
 }

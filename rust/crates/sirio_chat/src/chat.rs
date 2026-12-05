@@ -701,6 +701,7 @@ fn apply_event(state: &mut ChatState, event: ChatEvent) -> EventFold {
         | ChatEvent::BackgroundTask(_)
         | ChatEvent::SessionRenamed { .. }
         | ChatEvent::ThoughtEnded
+        | ChatEvent::ReplyModel(_)
         | ChatEvent::Trace(_) => EventFold::default(),
     }
 }

@@ -4553,6 +4553,8 @@ impl Chat {
             // block that streamed no text) this does nothing: settling is not an entry, so it
             // neither ends the turn nor the live reply.
             sirio_chat::ChatEvent::ThoughtEnded => self.settle_open_thought(),
+            // The model the agent says answers the message that starts now. Nothing draws it yet.
+            sirio_chat::ChatEvent::ReplyModel(_) => {}
             sirio_chat::ChatEvent::TransportError(message) => {
                 self.lose_client(cx);
                 // The CLI that said it was running is gone.

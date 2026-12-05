@@ -413,6 +413,10 @@ pub struct PermissionMcpServer {
 pub enum ChatEvent {
     /// A streamed assistant response chunk.
     AgentMessageChunk(String),
+    /// The model the agent says is answering the main-thread message that starts now.
+    /// Only the native Claude client emits it, and never with an empty name or the CLI's
+    /// `<synthetic>` placeholder. It arrives before the first chunk of the message it names.
+    ReplyModel(String),
     /// A streamed internal reasoning chunk.
     ThoughtChunk(String),
     /// A newly started tool call.
