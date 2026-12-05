@@ -2010,7 +2010,7 @@ fn chat_entry_row(entry: &sirio_persistence::ChatEntry) -> BTreeMap<String, Stri
             row.insert("kind".into(), "user".into());
             row.insert("text".into(), text.clone());
         }
-        sirio_persistence::ChatEntry::AssistantMessage { text } => {
+        sirio_persistence::ChatEntry::AssistantMessage { text, .. } => {
             row.insert("kind".into(), "assistant".into());
             row.insert("text".into(), text.clone());
         }

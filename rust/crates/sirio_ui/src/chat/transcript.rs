@@ -11,6 +11,7 @@ use chrono::{DateTime, Datelike, Local};
 use jiff::civil::Date;
 use sirio_theme::Theme;
 
+use super::reply_meta::header_stamp;
 use super::*;
 use ely_gpui_component::buttons::{Button, ButtonVariant};
 use ely_gpui_component::chat::{
@@ -250,8 +251,17 @@ impl Chat {
                     None => bubble,
                 }
             }
-            Entry::Assistant { text, document, .. } => {
+            Entry::Assistant {
+                text,
+                document,
+                meta,
+                ..
+            } => {
                 let hover_group = format!("assistant-response-{entry_index}");
+                // The model that answered and when the reply began, each only when known.
+                let header = MessageHeader::new((id.clone(), "header"), agent_name.to_owned())
+                    .when_some(meta.model.clone(), |header, model| header.model(model))
+                    .when_some(meta.at.and_then(header_stamp), |header, at| header.at(at));
                 // Under the reply, in the bubble's footer: a sibling of the selectable body.
                 let footer = match actions {
                     Some(message_actions::RowActions::Message {
@@ -292,10 +302,7 @@ impl Chat {
                                     ),
                                 ),
                             )
-                            .header(MessageHeader::new(
-                                (id.clone(), "header"),
-                                agent_name.to_owned(),
-                            ))
+                            .header(header)
                             .child(
                                 div()
                                     .debug_selector(move || {

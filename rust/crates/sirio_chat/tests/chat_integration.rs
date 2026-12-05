@@ -97,7 +97,7 @@ fn chat_session_streams_tool_permission_stops_and_restores() {
                 .turns
                 .iter()
                 .flat_map(|turn| turn.entries.iter())
-                .any(|entry| matches!(entry, sirio_persistence::ChatEntry::AssistantMessage { text } if text.starts_with("first ")))
+                .any(|entry| matches!(entry, sirio_persistence::ChatEntry::AssistantMessage { text, .. } if text.starts_with("first ")))
     });
     assert_eq!(streaming.status, ChatStatus::Streaming);
     let pending = wait_for(&session, |snapshot| {
@@ -164,7 +164,7 @@ fn chat_session_streams_tool_permission_stops_and_restores() {
         snapshot.status == ChatStatus::Streaming
             && snapshot.transcript.turns.iter().any(|turn| {
                 turn.entries.iter().any(|entry| {
-                    matches!(entry, sirio_persistence::ChatEntry::AssistantMessage { text } if text == "partial")
+                    matches!(entry, sirio_persistence::ChatEntry::AssistantMessage { text, .. } if text == "partial")
                 })
             })
     });
@@ -513,7 +513,7 @@ fn a_native_chat_session_streams_and_persists_like_an_acp_one() {
         .iter()
         .flat_map(|turn| turn.entries.iter())
         .filter_map(|entry| match entry {
-            sirio_persistence::ChatEntry::AssistantMessage { text } => Some(text.as_str()),
+            sirio_persistence::ChatEntry::AssistantMessage { text, .. } => Some(text.as_str()),
             _ => None,
         })
         .collect();

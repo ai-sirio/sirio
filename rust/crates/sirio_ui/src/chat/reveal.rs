@@ -326,6 +326,7 @@ impl Chat {
             text,
             document,
             stream: Some(stream),
+            ..
         }) = self.entries.get(entry)
         else {
             return None;

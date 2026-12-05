@@ -28,6 +28,7 @@ pub(super) fn chat_with<'a>(
                 text: (*reply).into(),
                 document: parse_chat_markdown(reply),
                 stream: None,
+                meta: ReplyMeta::default(),
             });
         }
     });
@@ -179,6 +180,7 @@ async fn a_finished_reply_equals_a_one_chunk_reply(cx: &mut TestAppContext) {
                     text,
                     document,
                     stream,
+                    ..
                 } => Some((text, document, stream)),
                 _ => None,
             })
@@ -235,6 +237,7 @@ async fn a_streamed_reply_is_the_linked_build_of_its_text_so_far(cx: &mut TestAp
                 text,
                 document,
                 stream,
+                ..
             }) = chat.entries.last()
             else {
                 panic!("the reply is the last row");
@@ -281,6 +284,7 @@ async fn a_chunk_after_stop_starts_no_stream(cx: &mut TestAppContext) {
             text,
             document,
             stream,
+            ..
         }) = chat.entries.last()
         else {
             panic!("the reply is the last row");
@@ -579,6 +583,7 @@ async fn a_drag_from_the_users_prose_into_a_reply_is_one_selection(cx: &mut Test
             text: "an answer that follows".into(),
             document: parse_chat_markdown("an answer that follows"),
             stream: None,
+            meta: ReplyMeta::default(),
         });
     });
     refresh_frame(cx);
