@@ -1182,11 +1182,8 @@ def scenario_headers(scn):
         tail = w.wait("the list is back at its tail", lambda r: "jumpFresh" not in r, timeout=15)
         scn.need("jumpFresh" not in tail, "back at the newest row the jump button is not drawn (jumpFresh absent)",
                  f"keys with jump: {[key for key in tail if key.startswith('jump')]}", read=tail)
-        # The list re-follows its tail when it is laid out; the place the reader left is forgotten by the next render of the chat
-        # that finds it following. The debug verb ends in a notify, so a repeated scroll at the tail is such a render, and nothing
-        # else would draw one here: scrolling away again at once would find the old place still held and count from it.
-        scroll(w, 10_000_000)
-        time.sleep(1.0)
+        # Away again at once, with nothing arriving: the scroll that brought the reader to the newest row forgot the place held
+        # from the first time, so the count starts over.
         scroll(w, -10_000_000)
         again = w.wait("the jump button is drawn again", lambda r: "jumpFresh" in r, timeout=15)
         scn.need(again["jumpFresh"] == "0", "scrolled away a second time with nothing new, the count starts again from 0 (the earlier place was forgotten at the tail)",
@@ -1194,7 +1191,6 @@ def scenario_headers(scn):
         w.capture("jump-latest")
         scroll(w, 10_000_000)
         w.wait("the list is back at its tail", lambda r: "jumpFresh" not in r, timeout=15)
-        scroll(w, 10_000_000)  # a render at the tail draws the button away: the frame below would show it still, a render behind
         # -- the replies' headers: the model the agent said, and when
         r = w.read()
         read_at = time.time()
@@ -1276,8 +1272,6 @@ def scenario_headers(scn):
                  detail={"jumpFresh": again.get("jumpFresh")}, read=again)
         scroll(w, 10_000_000)
         w.wait("the list is back at its tail", lambda r: "jumpFresh" not in r, timeout=15)
-        scroll(w, 10_000_000)
-        time.sleep(1.0)  # frames draw: the place the reader left is taken, or forgotten, by a frame
         opened = w.read()
         scn.need(opened.get("jumpFresh") in (None, "0"),
                  "a transcript opened from History is not counted: the button is gone or says Latest (the 2 replies of the transcript that was replaced are not new)",

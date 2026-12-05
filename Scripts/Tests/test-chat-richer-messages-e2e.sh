@@ -71,9 +71,8 @@ set -eEuo pipefail
 #                      naming claude-haiku-5-5, a tool call and a thought between them) is held at its gate while the
 #                      transcript is scrolled to its top: `jumpFresh` is 0, and 2 once the gate is released (the two
 #                      replies, not the tool row or the thought); at the tail it is absent, and away again, with nothing
-#                      arriving, it is 0 (the scroll to the tail is repeated once: the place the reader left is forgotten
-#                      by the next render that finds the list following, and a scroll away before any render keeps it);
-#                      frames jump-count and jump-latest. Both replies' `model` is claude-haiku-5-5 and their `at` is
+#                      arriving, it is 0 (the scroll that reached the newest row forgot the place, with no other frame in
+#                      between); frames jump-count and jump-latest. Both replies' `model` is claude-haiku-5-5 and their `at` is
 #                      inside the turn; the user row's `name` is Tester (read once `nameRead` is 1) and it has `at`
 #                      (frame user-header); `no model` (a message with no model key) has no `model`, so the turn before
 #                      did not leak its; after a restart all three rows hold the same `model` and `at`. Then, with the
@@ -115,7 +114,7 @@ while [ $# -gt 0 ]; do
     --out-dir) OUT_DIR="${2:?--out-dir needs a directory}"; shift 2 ;;
     --display) DISPLAY_TARGET="${2:?--display needs :N}"; shift 2 ;;
     --only) ONLY="${2:?--only needs scenario names}"; shift 2 ;;
-    -h|--help) sed -n '3,104p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '3,103p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done

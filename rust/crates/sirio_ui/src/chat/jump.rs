@@ -27,6 +27,13 @@ pub(super) fn fresh_replies(entries: &[Entry], left: usize) -> usize {
 }
 
 impl Chat {
+    /// The reader's scroll brought the list back to the newest row and it follows its tail again:
+    /// the place left is forgotten now, by the rule a frame applies, and not at the next frame. A
+    /// scroll away before that frame would find the place held and count from it.
+    pub(super) fn forget_left_place(&mut self) {
+        self.left_tail_at = reconcile(self.left_tail_at, true, self.entries.len());
+    }
+
     /// The number the jump-to-latest button shows: the replies that began after the reader left
     /// the tail. `left_tail_at` is kept by the last frame; a chat that never drew away from its
     /// tail has none, and counts nothing.

@@ -2725,12 +2725,26 @@ impl Chat {
         // `RefCell` is still mutably borrowed inside `scroll()`, so calling
         // `set_follow_mode` (which borrows it again) from here directly
         // would double-borrow and panic.
+        //
+        // The follow state alone is not enough: gpui re-follows lazily at layout and tells no one,
+        // so the "Latest" button and the jump count's place would outlive the scroll that
+        // brought the reader back. When the handler is the one that re-follows, it also forgets
+        // the place and notifies the chat, once, for the render that draws the button away;
+        // every other scroll event leaves the chat alone. The place is forgotten here and not
+        // left to that render: a scroll away again before the frame is drawn would find it held
+        // and count from it.
         let scroll_list_state = list_state.clone();
+        let scroll_chat = cx.weak_entity();
         list_state.set_scroll_handler(move |_event, _window, cx| {
             let list_state = scroll_list_state.clone();
-            cx.defer(move |_cx| {
-                if list_state.is_scrolled_to_end() == Some(true) {
-                    list_state.set_follow_mode(FollowMode::Tail);
+            let chat = scroll_chat.clone();
+            cx.defer(move |cx| {
+                if list_scroll::refollow_tail(&list_state) {
+                    // A chat dropped since the scroll has nothing to redraw.
+                    let _ = chat.update(cx, |chat, cx| {
+                        chat.forget_left_place();
+                        cx.notify();
+                    });
                 }
             });
         });
@@ -5687,6 +5701,11 @@ impl Chat {
                     self.list_state.scroll_to(gpui::ListOffset::default());
                 } else {
                     self.list_state.scroll_by(px(pixels));
+                }
+                // The real wheel's handler re-follows in a deferred effect; this verb has no
+                // event to hang one on, so it does the same step itself before its notify.
+                if list_scroll::refollow_tail(&self.list_state) {
+                    self.forget_left_place();
                 }
                 cx.notify();
             }

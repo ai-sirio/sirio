@@ -137,6 +137,36 @@ impl ListScrollbarState {
     }
 }
 
+/// Follow the tail again once a scroll has brought the list to its last row, and say whether
+/// it did: `true` only for the call that changed the follow state, so a caller that must redraw
+/// notifies on that and not on every scroll event.
+///
+/// gpui re-follows lazily, at the next layout, and tells no one: a reader who scrolls back to
+/// the newest row would keep the "Latest" button, and the place the jump count counts from,
+/// until some other render of the chat. Following at once flips what `is_following_tail` reads;
+/// on `true` the caller forgets the place the jump count counts from
+/// (`Chat::forget_left_place`) and notifies, the render that draws the button away. A list that has not been laid out, or whose content fits the viewport, has
+/// no end to be at: nothing changes.
+pub(super) fn refollow_tail(list: &ListState) -> bool {
+    if list.is_following_tail() || !at_the_end(list) {
+        return false;
+    }
+    list.set_follow_mode(FollowMode::Tail);
+    true
+}
+
+/// Whether the list sits at its last row. gpui answers by pixels, but only for a list whose every
+/// row has been measured and that overflows its viewport; a transcript whose long rows kept
+/// the rows above them from ever being drawn answers `None`. A scroll that asked for more than
+/// the list holds below the view leaves it anchored past its last row, which is also where
+/// gpui's own layout re-follows, and that answers the rest.
+fn at_the_end(list: &ListState) -> bool {
+    match list.is_scrolled_to_end() {
+        Some(at_the_end) => at_the_end,
+        None => list.item_count() > 0 && list.logical_scroll_top().item_ix >= list.item_count(),
+    }
+}
+
 /// The bar: an overlay strip along the right edge of whatever it is laid
 /// over, `top` below that container's top edge and exactly as tall as the
 /// list's viewport — the track *is* the viewport, in the coordinates
