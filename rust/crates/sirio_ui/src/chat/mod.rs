@@ -9592,10 +9592,13 @@ impl Render for Chat {
         sirio_perf::event("Chat.entries", self.entries.len() as u64);
         // Where the reader left the tail, for the jump button's count. Only a field is updated:
         // no notify and no frame requested, so a chat nobody touches costs nothing more. A count
-        // that changes is drawn with the rows that change it.
+        // that changes is drawn with the rows that change it. A list at its scroll end counts as
+        // following: gpui engages the tail only at the layout after this render, so a wheel that
+        // lands on the newest row would otherwise leave the place held until a later frame.
         self.left_tail_at = jump::reconcile(
             self.left_tail_at,
-            self.list_state.is_following_tail(),
+            self.list_state.is_following_tail()
+                || list_scroll::sits_at_scroll_end(&self.list_state),
             self.entries.len(),
         );
         // A drag that ended with no drop and no release reaching the composer (a

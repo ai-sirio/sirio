@@ -155,6 +155,17 @@ pub(super) fn refollow_tail(list: &ListState) -> bool {
     true
 }
 
+/// Whether the list's offset is at its scroll maximum, by the numbers the transcript's scrollbar
+/// reads: gpui's own rule for engaging the tail again (within a pixel of the maximum, with
+/// something to scroll). gpui applies that rule at the layout that follows a frame's render,
+/// with no notify, so the render that comes right after a scroll lands on the newest row still
+/// finds the list "not following"; these numbers are what that render can see. They hold for a
+/// list whose rows were never drawn, where `is_scrolled_to_end` answers `None`.
+pub(super) fn sits_at_scroll_end(list: &ListState) -> bool {
+    let max = list.max_offset_for_scrollbar().y;
+    max > px(0.0) && -list.scroll_px_offset_for_scrollbar().y >= max - px(1.0)
+}
+
 /// Whether the list sits at its last row. gpui answers by pixels, but only for a list whose every
 /// row has been measured and that overflows its viewport; a transcript whose long rows kept
 /// the rows above them from ever being drawn answers `None`. A scroll that asked for more than
