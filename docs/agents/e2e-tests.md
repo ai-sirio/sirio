@@ -768,7 +768,11 @@ Scripts/Tests/test-ely-chat-ui-e2e.py --out-dir DIR --state-only   # -> prints "
 #                      held in the replaced transcript is not carried over) and, back at the tail, absent. World `headers-acp` (SIRIO_FIXTURE_MODELS=1): an
 #                      OpenCode reply's `model` is Sonnet, the catalogue's name for the selection. World `headers-you`
 #                      (no user.name in the repository, GIT_CONFIG_NOSYSTEM=1): `name` is You once `nameRead` is 1. World
-#                      `headers-global` (a ~/.gitconfig of the world with [user] name = Grace Lin): `name` is Grace Lin
+#                      `headers-global` (a ~/.gitconfig of the world with [user] name = Grace Lin): `name` is Grace Lin. World
+#                      `headers-wheel` (restarted after its `showcase` turn, so the transcript's rows were never drawn by the
+#                      process and gpui cannot say whether the list is at its end): a real X wheel over the transcript (xdotool
+#                      buttons 4 and 5, no `scrollBy`): up from the tail while `two replies hold` is held (`jumpFresh` 0, and 2
+#                      once released), down one notch at a time until `jumpFresh` is absent, up again: `jumpFresh` is 0
 # A check prints `OK: <scenario>: <what>`, a failed one `FAIL: <scenario>: <why>` and the run goes on with the next
 # scenario; the run prints the OK line only if every check of every scenario passed. The Xvfb is the script's own,
 # started and stopped on :140 to :159 (--display :N); --out-dir DIR (default artifacts/chat-richer/e2e) keeps

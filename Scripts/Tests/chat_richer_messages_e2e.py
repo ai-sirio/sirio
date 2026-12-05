@@ -1112,6 +1112,13 @@ def unset_repo_name(world):
     subprocess.run(["git", "config", "--unset", "user.name"], cwd=world.repo, check=True)
 
 
+def wheel_notches(w, point, button, clicks):
+    """Real wheel notches over the transcript at `point` (X's buttons: 4 is one notch up, 5 one notch down), the way a hand
+    sends them: the app's scroll handler runs, not the debug verb."""
+    move(w.window, *point)
+    x("click", "--repeat", str(clicks), "--delay", "20", button, timeout=60)
+
+
 def hold_and_leave_the_tail(w, gate):
     """Sends `two replies hold` for the `gate`th time in this world, scrolls the transcript away from its tail while the
     turn waits at its gate, lets a frame draw (the place the reader left is taken by a frame; the button's number counts
@@ -1156,6 +1163,7 @@ def scenario_headers(scn):
     acp = World(scn, "headers-acp", extra_env={"SIRIO_FIXTURE_MODELS": "1"})
     you = World(scn, "headers-you", extra_env={"GIT_CONFIG_NOSYSTEM": "1"})
     glob = World(scn, "headers-global", extra_env={"GIT_CONFIG_NOSYSTEM": "1"})
+    wheeled = World(scn, "headers-wheel")
     try:
         w.start()
         w.open_chat("claude")
@@ -1281,6 +1289,51 @@ def scenario_headers(scn):
         w.keep_artifacts()
         w.quit()
 
+        # -- the same count with a real wheel and no scrollBy verb, on a restored transcript: the wheel up leaves the tail, the wheel
+        # down comes back to it, and the wheel up again must count from nothing
+        wheeled.start()
+        wheeled.open_chat("claude")
+        wheeled.send("showcase")
+        wheeled.wait("the showcase turn ends", lambda r: r["status"] == "completed" and len(assistant_rows(r)) == 1, timeout=60)
+        # Restored by a restart, the way a reader finds a saved chat: its rows were never drawn by this process, so gpui does not
+        # know their heights and cannot say whether the list is at its end.
+        wheeled.keep_artifacts()
+        wheeled.quit()
+        wheeled.start()
+        wheeled.reopen_chat()
+        wheeled.wait("the restored showcase is there", lambda r: len(assistant_rows(r)) == 1, timeout=30)
+        wheeled.send("two replies hold")
+        r = wheeled.wait("the held turn is streaming", lambda r: r["status"] == "streaming", timeout=30)
+        root, band = r["composerRow"]["root"], r["composerRow"]["band"]
+        point = (int(root[0] + root[2] / 2), int((root[1] + band[1]) / 2))
+        wheel_notches(wheeled, point, "4", 3)
+        away = wheeled.wait("the jump button is drawn after a wheel up", lambda r: "jumpFresh" in r, timeout=15)
+        time.sleep(1.0)  # a frame draws: the place the reader left is taken by a frame
+        wheeled.release_gate(1)
+        ended = wheeled.wait("the held turn ends", lambda r: r["status"] == "completed" and row_with_text(r, "second reply") is not None, timeout=30)
+        scn.need(away["jumpFresh"] == "0" and ended.get("jumpFresh") == "2",
+                 "with a real wheel up from the tail the button is drawn (0), and 2 once the held turn's two replies arrived",
+                 f"jumpFresh {away['jumpFresh']!r} then {ended.get('jumpFresh')!r} (pointer {point})",
+                 detail={"jumpFreshAway": away["jumpFresh"], "jumpFreshEnded": ended.get("jumpFresh"), "pointer": list(point),
+                         "root": root, "band": band}, read=ended)
+        rounds, back = 0, ended
+        while "jumpFresh" in back and rounds < 60:
+            wheel_notches(wheeled, point, "5", 1)
+            time.sleep(0.25)
+            back = wheeled.read()
+            rounds += 1
+        scn.need("jumpFresh" not in back, "a real wheel down brought the list back to its tail: the button is not drawn (jumpFresh absent)",
+                 f"jumpFresh={back.get('jumpFresh')!r} after {rounds} rounds of one notch", detail={"rounds": rounds}, read=back)
+        wheel_notches(wheeled, point, "4", 3)
+        wheeled.wait("the jump button is drawn again after a wheel up", lambda r: "jumpFresh" in r, timeout=15)
+        time.sleep(0.5)
+        again = wheeled.read()
+        scn.need(again.get("jumpFresh") == "0",
+                 "a real wheel up from the tail a second time with nothing new, the count starts again from 0 (the earlier place was forgotten at the tail)",
+                 f"jumpFresh={again.get('jumpFresh')!r}", detail={"jumpFresh": again.get("jumpFresh"), "rounds": rounds}, read=again)
+        wheeled.keep_artifacts()
+        wheeled.quit()
+
         # -- a model chosen in the catalogue, by its name (ACP, whose selection is a real model)
         acp.start()
         acp.open_chat("opencode")
@@ -1320,7 +1373,7 @@ def scenario_headers(scn):
                  "with no user.name in the repository, the global git configuration names you",
                  f"name={user.get('name')!r}", detail={"name": user.get("name")}, read=r)
     finally:
-        teardown([w, acp, you, glob])
+        teardown([w, acp, you, glob, wheeled])
 
 
 if __name__ == "__main__":
