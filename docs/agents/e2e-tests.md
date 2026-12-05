@@ -757,8 +757,8 @@ Scripts/Tests/test-ely-chat-ui-e2e.py --out-dir DIR --state-only   # -> prints "
 #                      naming claude-haiku-5-5, a tool call and a thought between them) is held at its gate while the
 #                      transcript is scrolled to its top: `jumpFresh` is 0, and 2 once the gate is released (the two
 #                      replies, not the tool row or the thought); at the tail it is absent, and away again, with nothing
-#                      arriving, it is 0 (the scroll that reached the newest row forgot the place, with no other frame in
-#                      between); frames jump-count and jump-latest. Both replies' `model` is claude-haiku-5-5 and their `at` is
+#                      arriving, it is 0 (the frame that finds the list at the newest row, following its tail or at its scroll
+#                      maximum, forgets the place); frames jump-count and jump-latest. Both replies' `model` is claude-haiku-5-5 and their `at` is
 #                      inside the turn; the user row's `name` is Tester (read once `nameRead` is 1) and it has `at`
 #                      (frame user-header); `no model` (a message with no model key) has no `model`, so the turn before
 #                      did not leak its; after a restart all three rows hold the same `model` and `at`. Then, with the

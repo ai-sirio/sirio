@@ -1246,8 +1246,8 @@ def scenario_headers(scn):
         tail = w.wait("the list is back at its tail", lambda r: "jumpFresh" not in r, timeout=15)
         scn.need("jumpFresh" not in tail, "back at the newest row the jump button is not drawn (jumpFresh absent)",
                  f"keys with jump: {[key for key in tail if key.startswith('jump')]}", read=tail)
-        # Away again at once, with nothing arriving: the scroll that brought the reader to the newest row forgot the place held
-        # from the first time, so the count starts over.
+        # Away again at once, with nothing arriving: the frame that found the list at the newest row (following its tail or at
+        # its scroll maximum) forgot the place held from the first time, so the count starts over.
         scroll(w, -10_000_000)
         again = w.wait("the jump button is drawn again", lambda r: "jumpFresh" in r, timeout=15)
         scn.need(again["jumpFresh"] == "0", "scrolled away a second time with nothing new, the count starts again from 0 (the earlier place was forgotten at the tail)",
