@@ -803,7 +803,8 @@ pub struct ChatControlSnapshot {
 /// What the debug control verb does to the transcript.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TranscriptAction {
-    /// Scrolls the list by this many pixels (`ListState::scroll_by`).
+    /// Scrolls the list by this many pixels (`ListState::scroll_by`). A scroll up that asks for
+    /// more than the measured rows hold above the view goes to the top of the transcript.
     ScrollBy(f32),
     /// Folds or unfolds the closed turn whose footer is at this entry index.
     ToggleTurn(usize),
@@ -2182,6 +2183,10 @@ pub struct Chat {
     transcript_generation: u64,
     agent_id: Option<String>,
     agent_name: Option<String>,
+    /// The user's git `user.name`, read once when the chat opens: what the header of their own
+    /// messages calls them. `None` until it is read, and for good when git has none to give;
+    /// `user_display_name` is the one place that falls back.
+    user_name: Option<String>,
     agent_cwd: PathBuf,
     /// The column docked beside the transcript.
     session_panel: session_panel::SessionPanel,
@@ -2621,6 +2626,11 @@ impl Chat {
             .unwrap_or_else(|| "Unknown agent".into())
     }
 
+    /// What the header of the user's own messages calls them: their git `user.name`, else "You".
+    fn user_display_name(&self) -> &str {
+        self.user_name.as_deref().unwrap_or("You")
+    }
+
     fn default_placeholder(&self) -> String {
         // The gallery's sentence with Sirio's tokens. The agent's name is
         // not spelled out here — the pill and the model chip in the toolbar
@@ -2779,12 +2789,36 @@ impl Chat {
             _ => None,
         };
         let continues_agent_session = resumed_session.is_some();
+        // The user's name, read once and off the draw path (git is a process): it lands in
+        // `user_name` and nowhere else, neither logged nor labelled. Not by a unit test's chat: the
+        // machine's own git configuration would decide what the suite draws, and with the read in
+        // place eight tests that start a real agent connection failed with "your test is not
+        // deterministic" (a wake from the agent's thread); without it they pass.
+        #[cfg(not(test))]
+        {
+            let name_dir = cwd.clone();
+            cx.spawn(async move |this, cx| {
+                let name = cx
+                    .background_executor()
+                    .spawn(async move { sirio_git::user_name(&name_dir) })
+                    .await;
+                // Nothing to redraw for a name git does not have.
+                if let Some(name) = name {
+                    let _ = this.update(cx, |chat, cx| {
+                        chat.user_name = Some(name);
+                        cx.notify();
+                    });
+                }
+            })
+            .detach();
+        }
         Self {
             client: None,
             agent_launch: launch,
             transcript_generation: 0,
             agent_id: None,
             agent_name: None,
+            user_name: None,
             agent_cwd: cwd,
             session_panel: session_panel::SessionPanel::new(),
             widgets: widget_slot::Widgets::default(),
@@ -5512,6 +5546,13 @@ impl Chat {
                     self.action_columns(index, &actions_frame, &turn_roles, &mut row);
                     #[cfg(debug_assertions)]
                     entry_time_columns(entry, &mut row);
+                    // A user row's `name`: the one its header draws.
+                    #[cfg(debug_assertions)]
+                    {
+                        if matches!(entry, Entry::User { .. }) {
+                            row.insert("name".into(), self.user_display_name().to_owned());
+                        }
+                    }
                     #[cfg(not(debug_assertions))]
                     let _ = index;
                     row
@@ -5608,7 +5649,16 @@ impl Chat {
                 if !pixels.is_finite() {
                     return Err("pixels is not a number".to_string());
                 }
-                self.list_state.scroll_by(px(pixels));
+                // gpui's `scroll_by` stops at the first row the list has measured: a row that was
+                // never drawn has no height yet, and a restored chat has only its last rows
+                // measured, so a scroll up past them would end on the first of them. A scroll that
+                // asks for more than the measured rows hold above the view goes to the very top.
+                let above = -f32::from(self.list_state.scroll_px_offset_for_scrollbar().y);
+                if pixels < 0.0 && -pixels >= above {
+                    self.list_state.scroll_to(gpui::ListOffset::default());
+                } else {
+                    self.list_state.scroll_by(px(pixels));
+                }
                 cx.notify();
             }
             TranscriptAction::ToggleTurn(turn) => {
@@ -9707,6 +9757,7 @@ div().size_full().min_h_0().relative().flex().flex_col().items_center()
     edit_summary: None, thought_streaming: this.thought_is_streaming(entry_index),
     thought_scroll: &this.thought_scroll, tool_output_scroll: &this.tool_output_scroll,
     day_heading: None, agent_id: this.agent_id.as_deref(), agent_name: &this.agent_badge_name(),
+    user_name: this.user_display_name(),
     drawn: None,
 }, &transcript_theme, &mut *window, &mut *cx)
                                                             },
@@ -9858,6 +9909,7 @@ div().size_full().min_h_0().relative().flex().flex_col().items_center()
     edit_summary: this.edit_summaries.get(&entry_index).cloned(), thought_streaming: this.thought_is_streaming(entry_index),
     thought_scroll: &this.thought_scroll, tool_output_scroll: &this.tool_output_scroll,
     day_heading, agent_id: this.agent_id.as_deref(), agent_name: &this.agent_badge_name(),
+    user_name: this.user_display_name(),
     drawn,
 }, &transcript_theme, &mut *window, &mut *cx)
                                         .into_any_element();

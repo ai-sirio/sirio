@@ -1233,7 +1233,7 @@ mod tests {
         });
         let row = a_live_line_longer_than_its_document(&chat, cx);
         let user = cx.debug_bounds("user-bubble-0").expect("the message is drawn");
-        drag(cx, gpui::point(user.right() - px(60.0), user.center().y), gpui::point(row.right() - px(10.0), row.center().y));
+        drag(cx, gpui::point(user.right() - px(80.0), user.bottom() - px(20.0)), gpui::point(row.right() - px(10.0), row.center().y));
         let copied = copy_keys(cx).expect("the drag selected something");
         let (message, reply) = copied.split_once("\n\n").expect("two rows");
         assert!(!message.is_empty() && "Please read the two links.".ends_with(message), "{copied:?}");
@@ -1283,7 +1283,7 @@ mod tests {
             });
             let row = a_live_line_longer_than_its_document(&chat, cx);
             let user = cx.debug_bounds("user-bubble-1").expect("the message is drawn");
-            drag(cx, gpui::point(user.right() - px(60.0), user.center().y), gpui::point(row.right() - px(10.0), row.center().y));
+            drag(cx, gpui::point(user.right() - px(80.0), user.bottom() - px(20.0)), gpui::point(row.right() - px(10.0), row.center().y));
             let copied = copy_keys(cx).expect("the drag selected something");
             assert!(copied.ends_with("\n\nSee [a][1] and [b][2]."), "{how}: {copied:?}");
 

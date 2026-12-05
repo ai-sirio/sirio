@@ -47,6 +47,7 @@ mod error;
 mod fetch;
 mod git;
 mod graph;
+mod identity;
 mod ignored;
 mod listed;
 mod log;
@@ -76,6 +77,7 @@ pub use fetch::{
 };
 pub use git::{GitCancellationToken, GitCommandResult, GitRunner, run_streaming};
 pub use graph::{GraphRow, LayoutChunk, LayoutCursor, extend_layout, layout};
+pub use identity::user_name;
 pub use ignored::{IgnoredPaths, ignored_paths, parse_ignored};
 pub use listed::{Listed, listed_files};
 pub use log::{CommitRecord, GitLog, LogFilter, looks_like_hash, parse_log};

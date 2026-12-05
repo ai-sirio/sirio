@@ -590,7 +590,9 @@ async fn a_drag_from_the_users_prose_into_a_reply_is_one_selection(cx: &mut Test
 
     let question = cx.debug_bounds("user-bubble-0").expect("the question is drawn");
     let reply = cx.debug_bounds("assistant-response-1").expect("the reply is drawn");
-    let from = point(question.right() - px(60.0), question.center().y);
+    // In the prose: the message's box also holds its header above and its avatar beside, so the
+    // box's centre and its edge are no longer where the text is.
+    let from = point(question.right() - px(80.0), question.bottom() - px(20.0));
     let to = point(reply.left() + px(60.0), reply.top() + px(8.0));
     cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());

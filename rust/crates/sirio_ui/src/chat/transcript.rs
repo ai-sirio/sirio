@@ -17,7 +17,7 @@ use ely_gpui_component::buttons::{Button, ButtonVariant};
 use ely_gpui_component::chat::{
     DateSeparator, MessageAvatar, MessageBubble, MessageFooter, MessageHeader, QuoteReply, Role,
 };
-use ely_gpui_component::theme::ControlSize;
+use ely_gpui_component::theme::{ActiveTheme as _, AvatarSize, ControlSize};
 
 /// The calendar day `at` falls on in the reader's zone, as the type Ely's separator takes.
 /// `None` for a day `jiff` cannot hold, which no turn has: such a turn gets no separator.
@@ -75,6 +75,9 @@ pub(super) struct TranscriptRowContext<'a> {
     pub day_heading: Option<Date>,
     pub agent_id: Option<&'a str>,
     pub agent_name: &'a str,
+    /// What the header and the avatar of the user's own messages call them: their git
+    /// `user.name`, else "You" (`Chat::user_display_name`).
+    pub user_name: &'a str,
     /// What a live reply draws on this frame instead of its `document`: the blocks its reveal has
     /// come to (`reveal.rs`). `None` draws the document.
     pub drawn: Option<MarkdownBlocks>,
@@ -111,6 +114,7 @@ impl Chat {
             day_heading,
             agent_id,
             agent_name,
+            user_name,
             drawn,
         } = row;
         let _perf = sirio_perf::span("Chat.render_entry", entry_index as u64);
@@ -141,7 +145,7 @@ impl Chat {
         );
         let is_notice = matches!(entry, Entry::Notice { .. });
         let body = match entry {
-            Entry::User { text, .. } => {
+            Entry::User { text, at } => {
                 // What Copy takes, built once and only for a row that has the action row: one
                 // copy of the whole text, made from the borrow.
                 let copy_text = matches!(actions, Some(message_actions::RowActions::Message { .. }))
@@ -191,20 +195,33 @@ impl Chat {
                         Some(&interaction),
                     )
                 });
+                // Who asked and when, each only when known: the name is always there, "You" when git
+                // has none.
+                let header = MessageHeader::new((id.clone(), "header"), user_name.to_owned())
+                    .when_some(at.and_then(header_stamp), |header, at| header.at(at));
                 let bubble = div()
                     .w_full()
                     .min_w_0()
                     .debug_selector(move || format!("user-bubble-{entry_index}"))
                     .child(
                         MessageBubble::new(Role::User)
+                            .avatar(MessageAvatar::new(
+                                (id.clone(), "avatar"),
+                                Role::User,
+                                user_name.to_owned(),
+                            ))
+                            .header(header)
                             .children(card)
                             .children(rest),
                     )
                     .into_any_element();
                 // The action row is the bubble's sibling, under it and to the right like the
                 // bubble: never inside the selectable text, and the bubble's own box stays the
-                // bubble's. The group holds both, so the pointer going from the text to the row
-                // keeps it shown.
+                // bubble's. Ely lays a user's message out as the bubble's column, a gap and the
+                // avatar, so the row takes the same three: its actions end at the column's right
+                // edge, not under the avatar. The group holds both, so the pointer going from the
+                // text to the row keeps it shown.
+                let avatar_slot = cx.theme().avatar_size(AvatarSize::Sm);
                 let bubble = match (actions, copy_text) {
                     (
                         Some(message_actions::RowActions::Message {
@@ -223,17 +240,24 @@ impl Chat {
                             .flex_col()
                             .gap_1()
                             .child(bubble)
-                            .child(div().w_full().flex().justify_end().child(
-                                message_actions::render_message_actions(
-                                    id.clone(),
-                                    entry_index,
-                                    copy_text,
-                                    shown,
-                                    continue_here,
-                                    entity.clone(),
-                                    hover_group.into(),
-                                ),
-                            ))
+                            .child(
+                                div()
+                                    .w_full()
+                                    .flex()
+                                    .gap_3()
+                                    .child(div().flex_1().min_w_0().flex().justify_end().child(
+                                        message_actions::render_message_actions(
+                                            id.clone(),
+                                            entry_index,
+                                            copy_text,
+                                            shown,
+                                            continue_here,
+                                            entity.clone(),
+                                            hover_group.into(),
+                                        ),
+                                    ))
+                                    .child(div().flex_none().w(avatar_slot)),
+                            )
                             .into_any_element()
                     }
                     _ => bubble,
