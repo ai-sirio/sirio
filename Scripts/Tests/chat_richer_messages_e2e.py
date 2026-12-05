@@ -17,9 +17,15 @@ from datetime import datetime, timedelta, timezone
 # `python3 -I` leaves the script's own directory off the path.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from chat_e2e_harness import (  # noqa: E402
-    ClipboardOwner, Fail, RpcError, World, alive, assistant_rows, brief, byte_len, clipboard_get, error_row, kill_stub,
+    ONLY, ClipboardOwner, Fail, RpcError, World, alive, assistant_rows, brief, byte_len, clipboard_get, error_row, kill_stub,
     last_reply, log, main, move, plain_by_row, press, row_with_text, rows_of, scenario, scroll, teardown, user_texts, x,
 )
+
+# SIRIO_RICHER_E2E_SKIP_WHEEL=1 leaves the `headers-wheel` world out of scenario `headers` (it needs --only: a run without that world is
+# not a full run). That world runs first and a scenario stops at its first red check, so a mutation proof that breaks its real-wheel
+# checks never reaches the verb-driven checks after it; with the world skipped, those are the ones that judge the mutation.
+SKIP_WHEEL = os.environ.get("SIRIO_RICHER_E2E_SKIP_WHEEL") == "1"
+
 
 def markers(text):
     """(byte offset of its end, marker) of every `part-NNN-end` in a reply's source."""
@@ -1158,66 +1164,76 @@ def open_history_row(scn, w):
     return w.wait("the history popover is open", lambda r: r["composerRow"].get("picker") == "history", timeout=15)
 
 
+def headers_wheel_world(scn, wheeled):
+    """The `headers-wheel` world: the same count as the verb-driven checks below, with a real wheel and no scrollBy verb, on a
+    restored transcript. It runs first, so that a failure here is the first one the scenario meets, and SIRIO_RICHER_E2E_SKIP_WHEEL=1
+    leaves it out (see the script's header)."""
+    # The wheel up leaves the tail, the wheel down comes back to it, and the wheel up again must count from nothing.
+    wheeled.start()
+    wheeled.open_chat("claude")
+    wheeled.send("showcase")
+    wheeled.wait("the showcase turn ends", lambda r: r["status"] == "completed" and len(assistant_rows(r)) == 1, timeout=60)
+    # Restored by a restart, the way a reader finds a saved chat: its rows were never drawn by this process, so gpui does not
+    # know their heights and cannot say whether the list is at its end.
+    wheeled.keep_artifacts()
+    wheeled.quit()
+    wheeled.start()
+    wheeled.reopen_chat()
+    wheeled.wait("the restored showcase is there", lambda r: len(assistant_rows(r)) == 1, timeout=30)
+    wheeled.send("two replies hold")
+    r = wheeled.wait("the held turn is streaming", lambda r: r["status"] == "streaming", timeout=30)
+    root, band = r["composerRow"]["root"], r["composerRow"]["band"]
+    point = (int(root[0] + root[2] / 2), int((root[1] + band[1]) / 2))
+    wheel_notches(wheeled, point, "4", 3)
+    away = wheeled.wait("the jump button is drawn after a wheel up", lambda r: "jumpFresh" in r, timeout=15)
+    time.sleep(1.0)  # a frame draws: the place the reader left is taken by a frame
+    wheeled.release_gate(1)
+    wheeled.wait("the held turn ends", lambda r: r["status"] == "completed" and row_with_text(r, "second reply") is not None, timeout=30)
+    time.sleep(0.5)  # the frame that draws the last reply: the readout is the last frame's
+    ended = wheeled.read()
+    scn.need(away["jumpFresh"] == "0" and ended.get("jumpFresh") == "2",
+             "with a real wheel up from the tail the button is drawn (0), and 2 once the held turn's two replies arrived",
+             f"jumpFresh {away['jumpFresh']!r} then {ended.get('jumpFresh')!r} (pointer {point})",
+             detail={"jumpFreshAway": away["jumpFresh"], "jumpFreshEnded": ended.get("jumpFresh"), "pointer": list(point),
+                     "root": root, "band": band}, read=ended)
+    # One notch at a time until gpui has laid the list out at the newest row (`tailFollowing`), and no notch after that one: a
+    # frame drawn by a later event would redraw the button and hide what the frame of the notch that arrived drew.
+    rounds, back = 0, ended
+    while back.get("tailFollowing") != "1" and rounds < 60:
+        wheel_notches(wheeled, point, "5", 1)
+        time.sleep(0.25)
+        back = wheeled.read()
+        rounds += 1
+    wheeled.capture("wheel-at-end")
+    scn.need(back.get("tailFollowing") == "1", "a real wheel down, one notch at a time, reached the newest row: gpui follows the tail again",
+             f"tailFollowing={back.get('tailFollowing')!r} after {rounds} rounds of one notch", detail={"rounds": rounds}, read=back)
+    scn.need("jumpFresh" not in back, "at the newest row the last frame drew no jump button (jumpFresh absent; the frame wheel-at-end shows no disc)",
+             f"jumpFresh={back.get('jumpFresh')!r} (the frame of the notch that arrived drew a button)", detail={"jumpFresh": back.get("jumpFresh"), "rounds": rounds}, read=back)
+    wheel_notches(wheeled, point, "4", 3)
+    wheeled.wait("the jump button is drawn again after a wheel up", lambda r: "jumpFresh" in r, timeout=15)
+    time.sleep(0.5)
+    again = wheeled.read()
+    scn.need(again.get("jumpFresh") == "0",
+             "a real wheel up from the tail a second time with nothing new, the count starts again from 0 (the earlier place was forgotten at the tail)",
+             f"jumpFresh={again.get('jumpFresh')!r}", detail={"jumpFresh": again.get("jumpFresh"), "rounds": rounds}, read=again)
+    wheeled.keep_artifacts()
+    wheeled.quit()
+
+
 @scenario
 def scenario_headers(scn):
+    if SKIP_WHEEL and not ONLY:
+        raise Fail("SIRIO_RICHER_E2E_SKIP_WHEEL=1 needs --only: a run without the wheel world is not a full run")
     w = World(scn, "headers")
     acp = World(scn, "headers-acp", extra_env={"SIRIO_FIXTURE_MODELS": "1"})
     you = World(scn, "headers-you", extra_env={"GIT_CONFIG_NOSYSTEM": "1"})
     glob = World(scn, "headers-global", extra_env={"GIT_CONFIG_NOSYSTEM": "1"})
-    wheeled = World(scn, "headers-wheel")
+    wheeled = None if SKIP_WHEEL else World(scn, "headers-wheel")
     try:
-        # -- the same count with a real wheel and no scrollBy verb, on a restored transcript: the wheel up leaves the tail, the wheel
-        # down comes back to it, and the wheel up again must count from nothing. This world runs first, so that a failure here is the
-        # first one the scenario meets.
-        wheeled.start()
-        wheeled.open_chat("claude")
-        wheeled.send("showcase")
-        wheeled.wait("the showcase turn ends", lambda r: r["status"] == "completed" and len(assistant_rows(r)) == 1, timeout=60)
-        # Restored by a restart, the way a reader finds a saved chat: its rows were never drawn by this process, so gpui does not
-        # know their heights and cannot say whether the list is at its end.
-        wheeled.keep_artifacts()
-        wheeled.quit()
-        wheeled.start()
-        wheeled.reopen_chat()
-        wheeled.wait("the restored showcase is there", lambda r: len(assistant_rows(r)) == 1, timeout=30)
-        wheeled.send("two replies hold")
-        r = wheeled.wait("the held turn is streaming", lambda r: r["status"] == "streaming", timeout=30)
-        root, band = r["composerRow"]["root"], r["composerRow"]["band"]
-        point = (int(root[0] + root[2] / 2), int((root[1] + band[1]) / 2))
-        wheel_notches(wheeled, point, "4", 3)
-        away = wheeled.wait("the jump button is drawn after a wheel up", lambda r: "jumpFresh" in r, timeout=15)
-        time.sleep(1.0)  # a frame draws: the place the reader left is taken by a frame
-        wheeled.release_gate(1)
-        wheeled.wait("the held turn ends", lambda r: r["status"] == "completed" and row_with_text(r, "second reply") is not None, timeout=30)
-        time.sleep(0.5)  # the frame that draws the last reply: the readout is the last frame's
-        ended = wheeled.read()
-        scn.need(away["jumpFresh"] == "0" and ended.get("jumpFresh") == "2",
-                 "with a real wheel up from the tail the button is drawn (0), and 2 once the held turn's two replies arrived",
-                 f"jumpFresh {away['jumpFresh']!r} then {ended.get('jumpFresh')!r} (pointer {point})",
-                 detail={"jumpFreshAway": away["jumpFresh"], "jumpFreshEnded": ended.get("jumpFresh"), "pointer": list(point),
-                         "root": root, "band": band}, read=ended)
-        # One notch at a time until gpui has laid the list out at the newest row (`tailFollowing`), and no notch after that one: a
-        # frame drawn by a later event would redraw the button and hide what the frame of the notch that arrived drew.
-        rounds, back = 0, ended
-        while back.get("tailFollowing") != "1" and rounds < 60:
-            wheel_notches(wheeled, point, "5", 1)
-            time.sleep(0.25)
-            back = wheeled.read()
-            rounds += 1
-        wheeled.capture("wheel-at-end")
-        scn.need(back.get("tailFollowing") == "1", "a real wheel down, one notch at a time, reached the newest row: gpui follows the tail again",
-                 f"tailFollowing={back.get('tailFollowing')!r} after {rounds} rounds of one notch", detail={"rounds": rounds}, read=back)
-        scn.need("jumpFresh" not in back, "at the newest row the last frame drew no jump button (jumpFresh absent; the frame wheel-at-end shows no disc)",
-                 f"jumpFresh={back.get('jumpFresh')!r} (the frame of the notch that arrived drew a button)", detail={"jumpFresh": back.get("jumpFresh"), "rounds": rounds}, read=back)
-        wheel_notches(wheeled, point, "4", 3)
-        wheeled.wait("the jump button is drawn again after a wheel up", lambda r: "jumpFresh" in r, timeout=15)
-        time.sleep(0.5)
-        again = wheeled.read()
-        scn.need(again.get("jumpFresh") == "0",
-                 "a real wheel up from the tail a second time with nothing new, the count starts again from 0 (the earlier place was forgotten at the tail)",
-                 f"jumpFresh={again.get('jumpFresh')!r}", detail={"jumpFresh": again.get("jumpFresh"), "rounds": rounds}, read=again)
-        wheeled.keep_artifacts()
-        wheeled.quit()
+        if wheeled is None:
+            log("step: SIRIO_RICHER_E2E_SKIP_WHEEL=1: the headers-wheel world is not run, its real-wheel checks are skipped")
+        else:
+            headers_wheel_world(scn, wheeled)
 
         w.start()
         w.open_chat("claude")
@@ -1409,7 +1425,7 @@ def scenario_headers(scn):
                  "with no user.name in the repository, the global git configuration names you",
                  f"name={user.get('name')!r}", detail={"name": user.get("name")}, read=r)
     finally:
-        teardown([w, acp, you, glob, wheeled])
+        teardown([world for world in (w, acp, you, glob, wheeled) if world is not None])
 
 
 if __name__ == "__main__":

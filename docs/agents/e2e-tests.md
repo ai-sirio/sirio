@@ -783,7 +783,10 @@ Scripts/Tests/test-ely-chat-ui-e2e.py --out-dir DIR --state-only   # -> prints "
 # transcript.log, checks.jsonl (each check with the newest readout of the chat when it was judged, `read`, and what it
 # measured, `detail`), scenarios/<name>.json (the same per scenario, with the series each read) and .stub.log, logs/ and
 # frames/*.png (PID-matched window captures); --only NAME[,NAME] runs some scenarios and prints "CHAT RICHER MESSAGES
-# E2E PARTIAL". Needs python3 with gi (GTK 3), xdotool, xwininfo, xprop, xdpyinfo, import, identify, Xvfb and lavapipe.
+# E2E PARTIAL"; with SIRIO_RICHER_E2E_SKIP_WHEEL=1 in the environment (and --only, which it needs: a run without that world is not a
+# full run) scenario `headers` leaves its `headers-wheel` world out and says so in the transcript, which is how a mutation proof
+# reaches the verb-driven jump checks (the wheel world runs first and the scenario stops at its first red check). Needs python3
+# with gi (GTK 3), xdotool, xwininfo, xprop, xdpyinfo, import, identify, Xvfb and lavapipe.
 # The `World` that starts a Sirio and the helpers around it live in Scripts/Tests/chat_e2e_harness.py, which the message
 # actions E2E below imports too.
 Scripts/Tests/test-chat-richer-messages-e2e.sh   # -> prints "CHAT RICHER MESSAGES E2E OK (<n> checks)"

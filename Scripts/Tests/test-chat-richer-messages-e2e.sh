@@ -105,6 +105,10 @@ set -eEuo pipefail
 # Usage: Scripts/Tests/test-chat-richer-messages-e2e.sh [--out-dir DIR] [--display :N] [--only NAME[,NAME...]]
 #   --display :N   the Xvfb this script starts and stops, on :140 to :159 (default :140), never $DISPLAY
 #   --only         runs some scenarios and prints CHAT RICHER MESSAGES E2E PARTIAL instead
+#   SIRIO_RICHER_E2E_SKIP_WHEEL=1   (an environment variable, with --only) leaves the `headers-wheel` world out of scenario
+#                  `headers`, for mutation proofs: that world runs first and a scenario stops at its first red check, so a
+#                  mutation that breaks its real-wheel checks never reaches the verb-driven checks after it; the transcript says
+#                  the world was skipped. Refused without --only: a run without the world is not a full run
 #
 # Needs: python3 with gi (GTK 3) for the clipboard, xdotool, xwininfo, xprop, xdpyinfo, import, identify, Xvfb,
 # Mesa's lavapipe, and the checkout's own build (this script runs `cargo build -p sirio --bin sirio` and
@@ -122,7 +126,7 @@ while [ $# -gt 0 ]; do
     --out-dir) OUT_DIR="${2:?--out-dir needs a directory}"; shift 2 ;;
     --display) DISPLAY_TARGET="${2:?--display needs :N}"; shift 2 ;;
     --only) ONLY="${2:?--only needs scenario names}"; shift 2 ;;
-    -h|--help) sed -n '3,111p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '3,115p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
