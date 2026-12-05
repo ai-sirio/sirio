@@ -707,6 +707,7 @@ impl Chat {
                 .map(|id| format!("model-selection-{id}"))
                 .unwrap_or_else(|| "model-selection-none".into());
             let model_tooltip = SharedString::from(format!("Model: {selected_model_name}"));
+            let model_frame = self.composer_row.clone();
             div()
                 .id("model-chip")
                 .debug_selector(|| "model-chip".into())
@@ -734,6 +735,15 @@ impl Chat {
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.toggle_model_picker(window, cx);
                 }))
+                // Measures the chip; paints nothing.
+                .child(
+                    canvas(
+                        move |bounds, _, _| model_frame.model_chip.set(Some(bounds)),
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .inset_0(),
+                )
                 .child(
                     div()
                         .id(model_selection_id.clone())

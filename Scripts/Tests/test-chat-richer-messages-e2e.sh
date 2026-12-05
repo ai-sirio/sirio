@@ -80,7 +80,10 @@ set -eEuo pipefail
 #                      menu is opened by a click, Chat History chosen with Up and Enter and its row clicked (frame
 #                      history-open): the marker turn is in the chat, and scrolled away again at once `jumpFresh` is 0 (the place
 #                      held in the replaced transcript is not carried over). World `headers-acp` (SIRIO_FIXTURE_MODELS=1): an
-#                      OpenCode reply's `model` is Sonnet, the catalogue's name for the selection. World `headers-you`
+#                      OpenCode reply's `model` is Sonnet, the catalogue's name for the selection; `switch hold` (a reply, a tool
+#                      call, a gate, a second reply) is held at its gate while a real click on the measured `modelChip`, then Down and
+#                      Enter, pick Opus: once released both replies still say Sonnet (the selection when the prompt was sent), and a
+#                      turn sent after the pick is answered under Opus. World `headers-you`
 #                      (no user.name in the repository, GIT_CONFIG_NOSYSTEM=1): `name` is You once `nameRead` is 1. World
 #                      `headers-global` (a ~/.gitconfig of the world with [user] name = Grace Lin): `name` is Grace Lin. World
 #                      `headers-wheel` (the first world: restarted after its `showcase` turn, so the transcript's rows were
@@ -119,7 +122,7 @@ while [ $# -gt 0 ]; do
     --out-dir) OUT_DIR="${2:?--out-dir needs a directory}"; shift 2 ;;
     --display) DISPLAY_TARGET="${2:?--display needs :N}"; shift 2 ;;
     --only) ONLY="${2:?--only needs scenario names}"; shift 2 ;;
-    -h|--help) sed -n '3,108p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '3,111p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done

@@ -59,6 +59,10 @@ Modes (argv[1], optional argv[2] is a scratch directory):
                                     not noticed);
                      `slow`         streams a piece every 0.2 s until `session/cancel`, then answers stopReason
                                     `cancelled` (the log gets a `cancel` line);
+                     `switch hold` streams `before the switch`, runs a tool call, waits for the file
+                                    $SIRIO_FIXTURE_GATE.<n> (n = how often the text was sent, as the claude stub's
+                                    `hold` turns do) and streams `after the switch`: two replies in one turn, with a
+                                    window between them for the chat's model to be changed;
                      anything else  answers `reply ok`.
                    With SIRIO_FIXTURE_MODELS=1 in its environment, `session/new` carries the `composer` selectors
                    (the model selector, `sonnet` selected, named `Sonnet`), which is how a reply's header names a model.
@@ -706,6 +710,17 @@ def richer_seen(text):
     return count
 
 
+def richer_gate(number):
+    """Waits (for up to two minutes) for the file $SIRIO_FIXTURE_GATE.<number>, which the E2E writes: a turn held half way.
+    Returns at once when the run names no gate."""
+    base = os.environ.get("SIRIO_FIXTURE_GATE")
+    if not base:
+        return
+    deadline = time.time() + 120
+    while time.time() < deadline and not os.path.exists(f"{base}.{number}"):
+        time.sleep(0.02)
+
+
 # -32000 is the wire code `sirio_acp` reads as "authentication required": a failed prompt must not use it.
 INTERNAL_ERROR = -32603
 RICHER_PARTIAL = ["I started on it. Here is **what I found** so far:\n\n", "- the first point\n- the second\n\n", "The next step is"]
@@ -811,6 +826,13 @@ def richer_prompt(request):
         response(request["id"], {"stopReason": "max_turn_requests"})
     elif base == "slow":
         richer_slow(request, text)
+    elif base == "switch hold":
+        message_chunk("before the switch")
+        tool_call("switch-tool", "a tool call between the two replies", "pending")
+        tool_call_update("switch-tool", "completed")
+        richer_gate(number)
+        message_chunk("after the switch")
+        response(request["id"], {"stopReason": "end_turn"})
     elif base == "cancel fail":
         for piece in RICHER_PARTIAL:
             message_chunk(piece)

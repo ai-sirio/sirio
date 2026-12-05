@@ -1346,6 +1346,39 @@ def scenario_headers(scn):
         scn.need(reply.get("model") == "Sonnet",
                  "an ACP reply names the selected model by its catalogue name (Sonnet) when the agent says none",
                  f"model={reply.get('model')!r}", detail={"model": reply.get("model")}, read=r)
+        # -- a model picked while a turn runs does not relabel the rest of it: the fragment that comes after the pick still names
+        # the model the prompt was sent with, and a turn sent after the pick is answered under the new one (so the pick landed)
+        acp.send("switch hold")
+        held = acp.wait("the first reply of the held turn is in", lambda r: r["status"] == "streaming"
+                        and row_with_text(r, "before the switch") is not None, timeout=30)
+        band = held["composerRow"]
+        chip = band.get("modelChip")
+        scn.need(band.get("layout") == "full" and chip is not None and chip[2] > 0,
+                 "the composer row is Full and its model chip is measured, so a real click reaches the chip while the turn streams",
+                 f"layout={band.get('layout')!r} modelChip={chip!r}", detail={"layout": band.get("layout"), "modelChip": chip}, read=held)
+        press(acp.window, chip[0] + chip[2] / 2, chip[1] + chip[3] / 2, hold=0.1, settle=0.1)
+        acp.wait("the model picker is open", lambda r: r["composerRow"].get("picker") == "model", timeout=15)
+        x("key", "Down")  # the list opens on the model in force (Sonnet); the next row is Opus
+        time.sleep(0.3)
+        x("key", "Return")
+        picked = acp.wait("the model picker has closed while the turn still streams",
+                          lambda r: r["composerRow"].get("picker") is None and r["status"] == "streaming", timeout=15)
+        scn.need(picked["status"] == "streaming" and row_with_text(picked, "after the switch") is None,
+                 "the model was picked in the middle of the turn: the picker closed with the turn streaming and its second reply not yet sent",
+                 f"status={picked['status']!r}", read=picked)
+        acp.release_gate(1)
+        finished = acp.wait("the held turn ends", lambda r: r["status"] == "completed" and row_with_text(r, "after the switch") is not None,
+                            timeout=30)
+        fragments = {text: row_named(finished, text).get("model") for text in ("before the switch", "after the switch")}
+        scn.need(fragments == {"before the switch": "Sonnet", "after the switch": "Sonnet"},
+                 "a model picked while the turn runs does not relabel it: the reply after the pick still names the model selected when the prompt was sent (Sonnet)",
+                 f"{fragments}", detail={"models": fragments}, read=finished)
+        acp.send("hello again")
+        after = acp.wait("the turn after the pick ends", lambda r: r["status"] == "completed" and len(assistant_rows(r)) == 4, timeout=30)
+        newest = last_reply(after)[1]
+        scn.need(newest["text"] == "reply ok" and newest.get("model") == "Opus",
+                 "a turn sent after the pick is answered under the new selection (Opus): the pick landed, so the check above was not vacuous",
+                 f"text={newest['text']!r} model={newest.get('model')!r}", detail={"model": newest.get("model")}, read=after)
         acp.keep_artifacts()
         acp.quit()
 

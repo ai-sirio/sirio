@@ -145,7 +145,7 @@ connection. On the 2.1.257 floor the row stays: it has both verbs and refuses on
 which is never sent. The floor has no capabilities, so `refuse_if_busy` is not sent there, and it ignores the
 hold and sends no `held` key, which reads as applied.
 `surface.chat.read` also carries `composerRow`, the composer band as a JSON string (`layout` `full`,
-`compact`, `narrow` or `minimal`, the `band`, `root`, `send`, `chips`, `overflowButton`, `field` (the text field's box, its vertical padding
+`compact`, `narrow` or `minimal`, the `band`, `root`, `send`, `chips`, `overflowButton`, `modelChip` (the model chip's box, last measured; kept when a later row draws no chip), `field` (the text field's box, its vertical padding
 included) and `edge` (the strip along the composer's top that a drag resizes by) boxes as `[x, y, w, h]`,
 `fieldRows` (the rows the field is drawn at, measured from the painted field), `maxRows` (the most rows it is drawn
 to grow to, at rest), `storedMaxRows` (the app-wide `chat.composerMaxRows` the chat holds, before the cap),

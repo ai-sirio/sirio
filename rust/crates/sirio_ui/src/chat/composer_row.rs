@@ -159,6 +159,9 @@ pub(crate) struct RowFrame {
     pub chips: Cell<Option<Bounds<Pixels>>>,
     /// The ⋯ trigger's bounds, as its probe last measured them.
     pub overflow_button: Cell<Option<Bounds<Pixels>>>,
+    /// The model chip's bounds, as its probe last measured them; kept when a later row draws
+    /// no chip (a badge or the ⋯ menu takes its place).
+    pub model_chip: Cell<Option<Bounds<Pixels>>>,
     /// The task chip's bounds, as its probe last measured them: a press on the chip
     /// is the press that toggles the popover, not one outside it.
     pub background_chip: Cell<Option<Bounds<Pixels>>>,
@@ -246,6 +249,8 @@ pub struct ComposerSnapshot {
     pub effort_label: Option<String>,
     /// The ⋯ trigger.
     pub overflow_button: Option<[f32; 4]>,
+    /// The model chip, where a row that drew one last measured it; `None` before such a row.
+    pub model_chip: Option<[f32; 4]>,
     /// The rows ⋯ drew, in order; `None` while it is closed.
     pub menu: Option<Vec<MenuRow>>,
     /// The composer picker that is open: `mode`, `model`, `effort`, `thinking`,
@@ -390,6 +395,7 @@ impl Chat {
             mode_danger: frame.mode_danger.get(),
             effort_label: frame.effort_label.borrow().clone(),
             overflow_button: boxed(frame.overflow_button.get()),
+            model_chip: boxed(frame.model_chip.get()),
             menu: frame.menu.borrow().clone(),
             picker: self.open_picker_name(),
             background_popover: self.background_popover_visible(),
