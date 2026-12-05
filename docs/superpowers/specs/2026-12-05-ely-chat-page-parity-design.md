@@ -1,6 +1,6 @@
 # The Ely chat page, complete: jump count, your name, and who answered
 
-Date: 2026-12-05. Status: draft, awaiting Enzo's approval. Branch: `feature/ely_migration`.
+Date: 2026-12-05. Status: approved by Enzo on 2026-12-05; implemented on this branch. Branch: `feature/ely_migration`.
 
 ## 1. Intent
 
