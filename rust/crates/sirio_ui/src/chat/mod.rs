@@ -61,6 +61,7 @@ mod controls;
 pub(crate) mod file_links;
 use file_links::file_link_target;
 mod history;
+mod jump;
 mod limit_card;
 mod limit_notice;
 pub(crate) mod list_scroll;
@@ -773,6 +774,10 @@ pub struct ChatControlSnapshot {
     /// and cannot be measured on its own: it is the last part of this box, at its right edge.
     #[cfg(debug_assertions)]
     pub composer_quote_bounds: Option<[f32; 4]>,
+    /// Debug builds only: the number the jump-to-latest button shows (`0` reads "Latest"), `None`
+    /// while the button is not drawn because the list follows its tail.
+    #[cfg(debug_assertions)]
+    pub jump_fresh: Option<usize>,
     /// The effort level in force, by its wire value: what the chip names and the list
     /// marks. `None` when the session advertised no effort, or no level is reported.
     pub effort: Option<String>,
@@ -2400,6 +2405,10 @@ pub struct Chat {
     transcript_focus: FocusHandle,
     context_usage: Option<ContextUsage>,
     list_state: ListState,
+    /// How many rows the transcript held when the reader scrolled away from its tail: the
+    /// replies from this row on are what the jump-to-latest button counts. `None` while the
+    /// list follows its tail. Kept by `Render for Chat` (see `jump::reconcile`).
+    left_tail_at: Option<usize>,
     /// The transcript scrollbar's grab state (Sirio's own bar over the list).
     transcript_bar: list_scroll::ListScrollbarState,
     transcript_selection: Option<TranscriptSelection>,
@@ -2907,6 +2916,7 @@ impl Chat {
             continues_agent_session,
             context_usage: None,
             list_state,
+            left_tail_at: None,
             transcript_bar: list_scroll::ListScrollbarState::new(crate::motion::Painter::of(cx)),
             transcript_selection: None,
             transcript_dragging: false,
@@ -5581,6 +5591,8 @@ impl Chat {
                 .borrow()
                 .get(&(message_actions::COMPOSER_QUOTE, "composerQuote"))
                 .copied(),
+            #[cfg(debug_assertions)]
+            jump_fresh: (!self.list_state.is_following_tail()).then(|| self.fresh_since_left()),
             effort: self
                 .effort
                 .as_ref()
@@ -5879,6 +5891,7 @@ impl Chat {
         // would be left to stop it.
         self.kill_shell_runs();
         self.entries.clear();
+        self.left_tail_at = None;
         self.limit_card = None;
         self.reveal = None;
         self.transcript_selection = None;
@@ -6903,6 +6916,7 @@ impl Chat {
         // The blocks go with the entries, and so do the commands behind them.
         self.kill_shell_runs();
         self.entries.clear();
+        self.left_tail_at = None;
         self.limit_card = None;
         self.reveal = None;
         self.turn_message_ids.clear();
@@ -9540,6 +9554,14 @@ impl Render for Chat {
             sirio_perf::event("motion.Chat.woken", cx.entity_id().as_u64());
         }
         sirio_perf::event("Chat.entries", self.entries.len() as u64);
+        // Where the reader left the tail, for the jump button's count. Only a field is updated:
+        // no notify and no frame requested, so a chat nobody touches costs nothing more. A count
+        // that changes is drawn with the rows that change it.
+        self.left_tail_at = jump::reconcile(
+            self.left_tail_at,
+            self.list_state.is_following_tail(),
+            self.entries.len(),
+        );
         // A drag that ended with no drop and no release reaching the composer (a
         // capture listener swallowed the release, or a button other than Left came
         // up, which clears the drag) would leave the field pinned.

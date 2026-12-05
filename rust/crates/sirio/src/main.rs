@@ -25900,6 +25900,10 @@ impl SirioWorkspace {
                     serde_json::to_string(&bounds).unwrap_or_default(),
                 ));
             }
+            // The number on the jump-to-latest button, absent while the button is not drawn.
+            if let Some(fresh) = snapshot.jump_fresh {
+                fields.push(("jumpFresh".to_string(), fresh.to_string()));
+            }
         }
         fields
     }

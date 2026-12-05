@@ -59,7 +59,7 @@ impl Chat {
                     .child(self.disc_probe())
                     .child(ely_gpui_component::chat::ScrollToBottomButton::new(
                         "chat-latest-action",
-                        0,
+                        self.fresh_since_left(),
                         {
                             let chat = cx.entity();
                             move |_, cx| {
