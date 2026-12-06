@@ -31,7 +31,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="assets/readme/hero.png" />
-    <img src="assets/readme/sirio-promo.gif" alt="A short tour of Sirio in five chapters: Sessions, one sidebar with every session and its live status; Chat, with any agent and its requests approved in place, here a Claude Code chat; Context, what fills the context and a trace of every call; Editor, files edited next to the agent with find in a file and its errors; and Change requests, a pull request read in Sirio and its fixes handed to an agent" width="960" />
+    <img src="assets/readme/sirio-promo.gif" alt="A short tour of Sirio in five chapters: Sessions, one sidebar with every session and its live status, an unread worktree and the bell; Chat, Pi and OpenCode in split terminals beside a Claude Code chat, then a chat that runs a ! shell command and another whose permission request waits above the composer; Context, what fills the context and a trace of every call; Editor, a file's errors next to the agent, find in a file, and an edit Claude Code proposes from the terminal; and Change requests, a pull request read in Sirio and its fixes handed to an agent" width="960" />
   </picture>
 </p>
 
@@ -49,7 +49,7 @@ Each project lists its git worktrees, one row per branch, sorted by who needs yo
 
 </td>
 <td width="50%">
-  <a href="https://sirioai.app/docs/workspace/sidebar"><picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/readme/feature-sidebar.png" /><img src="assets/readme/feature-sidebar.gif" alt="Sirio's window zooming onto the sidebar of the orbit project, with its worktrees feat/rate-limit, main and fix/login-redirect, each row carrying its agents and their status dots" width="100%" /></picture></a>
+  <a href="https://sirioai.app/docs/workspace/sidebar"><picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/readme/feature-sidebar.png" /><img src="assets/readme/feature-sidebar.gif" alt="Sirio's window zooming onto the sidebar of the orbit project, with its worktrees main, fix/login-redirect and feat/rate-limit, the agents open in main and feat/rate-limit, and the unread mark on feat/rate-limit" width="100%" /></picture></a>
 </td>
 </tr>
 <tr>
@@ -105,7 +105,7 @@ Click a `.md` link in the terminal, drag a file in, or press `Ctrl+O`: it opens 
 
 </td>
 <td width="50%">
-  <a href="https://sirioai.app/docs/editor/markdown-preview"><picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/readme/feature-markdown.png" /><img src="assets/readme/feature-markdown.gif" alt="Sirio's window zooming onto PLAN.md rendered in a tab, with its checklist and a flow diagram from token bucket to Retry-After" width="100%" /></picture></a>
+  <a href="https://sirioai.app/docs/editor/markdown-preview"><picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/readme/feature-markdown.png" /><img src="assets/readme/feature-markdown.gif" alt="Sirio's window zooming onto PLAN.md rendered in a tab, with its checklist and a flow diagram from Request to 429 + Retry-After" width="100%" /></picture></a>
 </td>
 </tr>
 <tr>
@@ -147,7 +147,7 @@ Your pull and merge requests from github.com, GitHub Enterprise Server, gitlab.c
 
 </td>
 <td width="50%">
-  <a href="https://sirioai.app/docs/workspace/pull-requests"><picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/readme/feature-pull-requests.png" /><img src="assets/readme/feature-pull-requests.gif" alt="Sirio's window zooming onto a pull request of ai-sirio/sirio-demo open on its Files tab, with the merge bar blocked by a failing check and a review thread on src/session.ts offering Resolve and Fix with agent" width="100%" /></picture></a>
+  <a href="https://sirioai.app/docs/workspace/pull-requests"><picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/readme/feature-pull-requests.png" /><img src="assets/readme/feature-pull-requests.gif" alt="Sirio's window zooming onto a pull request of ai-sirio/sirio-demo open on its Files tab, with the merge bar blocked by a failing check and a review thread on src/session.ts offering Reply and Fix with agent" width="100%" /></picture></a>
 </td>
 </tr>
 <tr>
