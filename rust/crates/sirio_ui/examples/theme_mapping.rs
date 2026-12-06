@@ -1,19 +1,20 @@
-//! Proves, for every colour, ink and radius the UI reads from bezel-theme, which Sirio token
-//! stands for it.
+//! Proves, for every colour, ink, radius and spacing step the UI reads from bezel-theme, which
+//! Sirio token stands for it.
 //!
 //! Reads a table (docs/testing/theme-single-source/mapping.tsv): one row per read, with the
-//! columns `read`, `sirio`, `kind` (`colour` or `radius`), `sites` and `status` (`match` or `pending`).
+//! columns `read`, `sirio`, `kind` (`colour`, `radius` or `length`), `sites` and `status` (`match` or
+//! `pending`).
 //! Each side of a row is evaluated in all 36 combinations (the 9 bases of `BaseColor::ALL` x dark and
 //! light x opaque and translucent) and compared as what reaches the screen: a colour as
-//! round(c x 255) on each sRGB channel and on alpha, a radius as the exact `f32`.
+//! round(c x 255) on each sRGB channel and on alpha, a radius or a length as the exact `f32`.
 //!
 //! The run is BROKEN, and exits non-zero, when any of these holds. Each is printed as it is found:
 //! - the two sides of a row differ in one combination (the row, the combination, both values);
 //! - a `read` name is not in this file's table (a mistyped bezel read proves nothing);
 //! - a `sirio` name is not in the table, unless the row is `pending` or the name starts with
 //!   `new:`: a token the migration has yet to add counts as pending, not as a failure;
-//! - a row has other than five columns, or a kind or status outside the two each allows;
-//! - the kind says colour and the read evaluates to a radius, or the other way round.
+//! - a row has other than five columns, or a kind or status outside those each allows;
+//! - the kind says one thing and a side evaluates to another (a colour for a radius, say).
 //!
 //! The bezel side is evaluated on `Theme::to_bezel_theme()` for fields and methods, and through
 //! the process-wide mirrors for what has no `cx`: the free `ink(alpha)` follows the appearance
@@ -21,10 +22,9 @@
 //! (never set by Sirio, so bezel's default, 8 px). The mirror is process-wide, so the run holds
 //! `bezel_theme::lock_appearance()` throughout and leaves it on Dark.
 //!
-//! The file view's palette has no bezel value to compare with, because `Theme::syntax_palette()`
-//! is itself the code the rows check. Its reference is `file_palette_reference`: the hues of
-//! `zed_syntax` and the four fields that follow the theme, transcribed from the tree this
-//! table was written on, so a later edit to the function cannot move what it is judged against.
+//! The file view's palette rows (`SyntaxPalette(file).<field>`) evaluate `Theme::syntax_palette()`
+//! on the bezel side, which is what the file view reads today. Their Sirio side,
+//! `syntax_colors.<field>`, does not exist yet, so they are pending.
 //!
 //! Evidence for docs/testing/theme-single-source/README.md.
 //!
@@ -34,7 +34,7 @@ use std::fmt;
 use std::process::ExitCode;
 
 use ely_gpui_component::theme::Palette;
-use gpui::{Hsla, WindowAppearance, rgb};
+use gpui::{Hsla, WindowAppearance};
 use sirio_theme::{BaseColor, Theme, ThemeMode};
 
 /// What a row says its two sides are.
@@ -42,6 +42,7 @@ use sirio_theme::{BaseColor, Theme, ThemeMode};
 enum Kind {
     Colour,
     Radius,
+    Length,
 }
 
 impl fmt::Display for Kind {
@@ -49,6 +50,7 @@ impl fmt::Display for Kind {
         f.write_str(match self {
             Kind::Colour => "colour",
             Kind::Radius => "radius",
+            Kind::Length => "length",
         })
     }
 }
@@ -58,6 +60,7 @@ impl fmt::Display for Kind {
 enum Value {
     Colour(Hsla),
     Radius(f32),
+    Length(f32),
 }
 
 impl Value {
@@ -65,10 +68,12 @@ impl Value {
         match self {
             Value::Colour(_) => Kind::Colour,
             Value::Radius(_) => Kind::Radius,
+            Value::Length(_) => Kind::Length,
         }
     }
 
-    /// What reaches the screen: 8-bit sRGB and alpha for a colour, the exact float for a radius.
+    /// What reaches the screen: 8-bit sRGB and alpha for a colour, the exact float for a radius or
+    /// a length.
     fn quantised(self) -> Quantised {
         match self {
             Value::Colour(colour) => {
@@ -81,7 +86,8 @@ impl Value {
                     channel(rgba.a),
                 ])
             }
-            Value::Radius(radius) => Quantised::Radius(radius),
+            Value::Radius(radius) => Quantised::Length(radius),
+            Value::Length(length) => Quantised::Length(length),
         }
     }
 }
@@ -89,14 +95,15 @@ impl Value {
 #[derive(Clone, Copy, PartialEq)]
 enum Quantised {
     Colour([u8; 4]),
-    Radius(f32),
+    /// A radius or a length: the exact float.
+    Length(f32),
 }
 
 impl fmt::Display for Quantised {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Quantised::Colour([r, g, b, a]) => write!(f, "#{r:02x}{g:02x}{b:02x}{a:02x}"),
-            Quantised::Radius(radius) => write!(f, "{radius:?}px"),
+            Quantised::Length(length) => write!(f, "{length:?}px"),
         }
     }
 }
@@ -200,37 +207,8 @@ bezel_colours!(
     ring,
 );
 
-/// The file view's palette before the migration: One Dark / One Light hues by role, as
-/// `zed_syntax` named them, and the four fields that take the theme's own colours.
-fn file_palette_reference(field: &str, combo: &Combo) -> Option<Hsla> {
-    let dark = combo.sirio.appearance == sirio_theme::Appearance::Dark;
-    let pick = |on_dark: u32, on_light: u32| Hsla::from(rgb(if dark { on_dark } else { on_light }));
-    let red = pick(0xE06C75, 0xE45649);
-    let orange = pick(0xD19A66, 0x986801);
-    let yellow = pick(0xE5C07B, 0xC18401);
-    let green = pick(0x98C379, 0x50A14F);
-    let cyan = pick(0x56B6C2, 0x0184BC);
-    let blue = pick(0x61AFEF, 0x4078F2);
-    let purple = pick(0xC678DD, 0xA626A4);
-    let comment = pick(0x5C6370, 0xA0A1A7);
-    let ely = &combo.sirio.colors.ely;
-    Some(match field {
-        "comment" => comment,
-        "keyword" | "macro_name" => purple,
-        "string" => green,
-        "string_special" | "escape" | "operator" => cyan,
-        "number" | "boolean" | "constant" | "attribute" | "label" => orange,
-        "type_name" | "type_builtin" | "constructor" => yellow,
-        "function" | "function_builtin" => blue,
-        "property" | "variable_special" | "tag" => red,
-        "variable" | "parameter" => ely.fg,
-        "punctuation" => ely.fg_subtle,
-        "invalid" => ely.danger,
-        _ => return None,
-    })
-}
-
-/// The radius helpers and constants of bezel's `Theme`, evaluated live.
+/// The radius helpers and constants of bezel's `Theme`, evaluated live. The helpers read bezel's
+/// stored base radius, which only bezel's own `Theme::install` sets: Sirio never calls it.
 fn bezel_radius(name: &str) -> Option<f32> {
     Some(match name {
         "BASE_RADIUS" => bezel_theme::Theme::BASE_RADIUS,
@@ -243,13 +221,24 @@ fn bezel_radius(name: &str) -> Option<f32> {
     })
 }
 
+/// The spacing steps of bezel's `Theme`.
+fn bezel_length(name: &str) -> Option<f32> {
+    Some(match name {
+        "SPACE_XS" => bezel_theme::Theme::SPACE_XS,
+        "SPACE_SM" => bezel_theme::Theme::SPACE_SM,
+        "SPACE_MD" => bezel_theme::Theme::SPACE_MD,
+        "SPACE_LG" => bezel_theme::Theme::SPACE_LG,
+        _ => return None,
+    })
+}
+
 /// A bezel read, evaluated in one combination. `None` is a name this table does not know.
 fn read_side(name: &str, combo: &Combo) -> Option<Value> {
     if let Some(field) = name.strip_prefix("Theme.syntax.") {
         return syntax_field(&combo.bezel.syntax, field).map(Value::Colour);
     }
     if let Some(field) = name.strip_prefix("SyntaxPalette(file).") {
-        return file_palette_reference(field, combo).map(Value::Colour);
+        return syntax_field(&combo.sirio.syntax_palette(), field).map(Value::Colour);
     }
     if let Some(alpha) = call_argument(name, "Theme.ink(") {
         return Some(Value::Colour(combo.bezel.ink(alpha?)));
@@ -260,10 +249,22 @@ fn read_side(name: &str, combo: &Combo) -> Option<Value> {
     if name == "Theme.card_glass_bg()" {
         return Some(Value::Colour(combo.bezel.card_glass_bg()));
     }
+    if name == "Theme.card_glass_bg()@macos" {
+        // The branch `card_glass_bg` takes where `is_glass()` holds, transcribed from
+        // rust/vendor/bezel_theme/src/theme/glass.rs:104-110: `self.surface.opacity(0.40)`. On macOS
+        // `is_glass()` holds in every combination, because bezel's frost alpha stays at
+        // `Theme::GLASS_ALPHA` (0.80 there, layout.rs:41) and only `Theme::install` changes it. The
+        // proof runs on Linux, where `card_glass_bg()` takes the other branch, so this one is
+        // written out instead of called.
+        return Some(Value::Colour(combo.bezel.surface.opacity(0.40)));
+    }
     if let Some(field) = name.strip_prefix("Theme.") {
         return bezel_colour(&combo.bezel, field).map(Value::Colour);
     }
-    bezel_radius(name).map(Value::Radius)
+    if let Some(radius) = bezel_radius(name) {
+        return Some(Value::Radius(radius));
+    }
+    bezel_length(name).map(Value::Length)
 }
 
 /// `Some(alpha)` for `<prefix><alpha>)`, `Some(None)` when the alpha is not a number, `None` when
@@ -308,9 +309,6 @@ fn sirio_side(name: &str, combo: &Combo) -> Option<Value> {
             }
             .as_f32(),
         ));
-    }
-    if let Some(field) = name.strip_prefix("syntax_palette.") {
-        return syntax_field(&theme.syntax_palette(), field).map(Value::Colour);
     }
     None
 }
@@ -359,9 +357,10 @@ fn parse(table: &str, failures: &mut Vec<String>) -> Vec<Row> {
         let kind = match kind {
             "colour" => Some(Kind::Colour),
             "radius" => Some(Kind::Radius),
+            "length" => Some(Kind::Length),
             other => {
                 failures.push(format!(
-                    "BROKEN line {line} {read}: kind '{other}' is not colour or radius"
+                    "BROKEN line {line} {read}: kind '{other}' is not colour, radius or length"
                 ));
                 None
             }
