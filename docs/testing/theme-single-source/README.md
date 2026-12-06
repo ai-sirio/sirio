@@ -109,13 +109,14 @@ build before the change and on the build after, and `--compare` must print `THEM
 |---|---|
 | `bin-before/` | `sirio`, `sirioctl`, `sirio-host` copied out of `rust/target/debug`, `COMMIT`, `SHA256SUMS` |
 | `before-a/`, `before-b/` | two captures of that copy: `<base>-<appearance>/<state>.png` (108 frames each), `transcript.log`, `logs/` |
-| `before-a-vs-before-b.txt` | the compare of the two with the masks: `THEME PIXELS MATCH (108 frames)`, then `comparison.txt` (24 masks) |
-| `before-a-vs-before-b-unmasked.txt` | the same compare with `--no-masks`: 40 differing frames, all of them in the regions the masks name |
-| `mutations/` | `mutate-compare.sh` and its `output.txt`: the compare on synthetic sets and on a real frame, eleven cases |
+| `before-a-vs-before-b.txt` | the compare of the two with the masks and their evidence: `THEME PIXELS MATCH (108 frames)`, then `comparison.txt` (13 masks, each with the frames where its region differs) |
+| `before-a-vs-before-b-unmasked.txt` | the same compare with `--no-masks`: 40 differing frames, every one of them a frame with a mask |
+| `mutations/` | `mutate-compare.sh` and its `output.txt` (fifteen cases of the compare on full copies of `before-a`), `partial-run-check.sh` and its `partial-run-output.txt` (a partial capture leaves the rest of a set alone) |
 
 `bin-before/` is `98374a750c507bee807a54d4a5abaef0bc778865` built from `rust/` with
 `CARGO_BUILD_JOBS=4 flock ~/.cache/sirio-wt/.cargo.lock cargo build -p sirio -p sirio_control -p sirio_host --bin sirio --bin sirioctl --bin sirio-host`
-(`sirio-host` too, because the app looks for it beside its own executable). SHA-256 of the three:
+(`sirio-host` too, because the app looks for it beside its own executable). SHA-256 of the three, which the
+header of each `transcript.log` repeats:
 
 ```
 e3d6717488765f2af75f872ebe2119867b9f2f6742d34b9e94a4e901852e846d  sirio
@@ -126,28 +127,37 @@ e3d6717488765f2af75f872ebe2119867b9f2f6742d34b9e94a4e901852e846d  sirio
 ### The frames
 
 Four combinations: Argilla (its own text ladder) and Notte (none), each dark and light, written into the
-world's database before launch (`appearance.theme`, `appearance.baseColor`). Twenty-seven frames each:
+world's database before launch (`appearance.theme`, `appearance.baseColor`). Twenty-seven frames each, taken in
+ten worlds (the script's `WORLD_FRAMES` declares them, `--compare` expects exactly that list on both sides, and a
+capture fails when a world takes another list):
 
-| Spec 8.3 surface | Frames |
+| Spec 8.3 surface | Frames (world) |
 |---|---|
-| the composer's chips | `chat-composer`, `chat-fast-on` (the Fast chip on), `chat-chip-hover` |
-| a tool-call card | `chat-tool-call`, `chat-thought-open` |
-| the titlebar | `titlebar-button-hover`, and the top row of every frame |
+| the composer's chips | `chat-composer`, `chat-fast-on` (the Fast chip on), `chat-chip-hover` (chat) |
+| a tool-call card | `chat-tool-call`, `chat-thought-open` (toolcall) |
+| the titlebar | `titlebar-button-hover` (chat), and the top row of every frame |
 | the pane launcher | the Primary half of every chat frame (the Terminal and Chat tiles) |
-| a modal | `modal-close-dirty-tab` (closing a terminal tab that runs something) |
-| the worktree combobox | `worktree-picker`, `worktree-picker-open` |
-| a loading state | `history-loading` (the History view while its `git log` is held by a shim) |
-| the terminal scrollbar | `terminal-scrollbar`, `terminal-scrollbar-hover`, `terminal-scrollbar-drag` |
-| the transcript scrollbar and turn rail | `chat-transcript`, `chat-turn-rail`, `chat-scrollbar-hover`, `chat-scrollbar-drag` |
-| a Markdown code block and its sideways bar | `chat-markdown-code`, `chat-sideways-hover`, `chat-sideways-drag` |
-| the file view with highlighted code | `file-view-code` (Rust) |
-| the settings pages | `settings-agents`, `settings-language-servers`, `settings-git-hosting` |
-| beyond the list: a diff and its sideways bar | `changes-diff`, `changes-sideways-hover`, `changes-sideways-drag` |
+| a modal | `modal-close-pane` (terminal): Sirio's own close confirmation, the modal sheet of `modal.rs` |
+| the worktree combobox | `worktree-picker`, `worktree-picker-open` (picker) |
+| a loading state | `history-loading` (history: the History view while its `git log` is held by a shim) |
+| the terminal scrollbar | `terminal-scrollbar`, `terminal-scrollbar-hover`, `terminal-scrollbar-drag` (terminal) |
+| the transcript scrollbar and turn rail | `chat-transcript`, `chat-turn-rail`, `chat-scrollbar-hover`, `chat-scrollbar-drag` (transcript) |
+| a Markdown code block and its sideways bar | `chat-markdown-code`, `chat-sideways-hover`, `chat-sideways-drag` (markdown) |
+| the file view with highlighted code | `file-view-code` (files; Rust) |
+| the settings pages | `settings-agents`, `settings-language-servers`, `settings-git-hosting` (settings) |
+| beyond the list: a diff and its sideways bar | `changes-diff`, `changes-sideways-hover`, `changes-sideways-drag` (changes) |
 
-The thumbs of the three scroll bars have these looks in the frames (read from the PNGs of the Argilla dark set):
-the transcript's at rest, hovered and dragged are three different inks; the sideways bars of a code block and of a
-diff are at rest and hovered (`horizontal_scroll` has no drag ink, so a drag frame shows the moved thumb at its
-rest ink); the terminal's is at rest, hovered and dragged, three different inks.
+The modal is Sirio's own: `ctrl+alt+w` on a terminal holds the close of its pane for confirmation
+(`request_close_focused_pane`, drawn by `render_pane_close_confirm` through `render_modal`). Closing a tab from the
+tab bar, which an earlier version of this driver did, goes to `window.prompt`; on X11 that returns nothing and gpui
+draws its fallback card in white and grey of its own, which no theme moves. The run checks that the card follows the
+theme: the inside of the card (930, 440, 340, 120) must differ between the light and the dark combination of each
+base (`OK: the card of modal-close-pane differs between ...` in `transcript.log`), which the fallback card would not.
+
+The thumbs of the scroll bars have these looks in the frames (read from the PNGs of the Argilla dark set): the
+transcript's at rest, hovered and dragged are three different inks (81, 108 and 121 on the grey scale); the
+terminal's too (76, 103, 116); the sideways bars of a code block and of a diff are at rest and hovered
+(`horizontal_scroll` has no drag ink, so a drag frame shows the moved thumb at its rest ink).
 
 The scratch directory has a fixed name (`$TMPDIR/theme-pixels-run`, `$TMPDIR` being `$HOME/.cache/st/theme-tmp`)
 because the status bar shows the worktree's path: run the before and the after captures with the same `TMPDIR`.
@@ -161,38 +171,44 @@ translucency ruling covers it with the value dumps.
 
 ### What differs between two runs of one binary
 
-`--compare` is exact: 8-bit RGBA, no tolerance, outside the named `MASKS` at the top of the script. A
-frame on one side only, or of another size, is a difference. Three regions change by themselves, and they
-are the only masks (24 rectangles):
+`--compare` is exact: 8-bit RGBA, no tolerance, outside the named `MASKS` at the top of the script. A frame
+missing on either side, off the script's list or of another size is a difference. Two regions change by
+themselves and are the only masks (13 rectangles):
 
-- the time between chat turns (`21:04`), 44×13 px at x=1518, 20 rectangles in the nine chat frames that show it;
-- the duration on the tool-call card (`0 ms`, `1 ms`: the run measures it), 68×13 px at x=1796, in the two frames
-  that show the card. It differed in an earlier round (twelve frames, two combinations) and not in the final pair;
+- the time between chat turns (`22:25`), 44×13 px at x=1518, 12 rectangles in the nine chat frames that show it;
 - the header of the Agents page: its `Refreshed HH:MM:SS` label changes width with its digits and moves the search
-  box beside it by a few pixels (345×34 px at (1150, 92)), and the description under the title beside it can wrap
-  one word differently (312×66 px at (840, 124); it did so once, in `notte-light` of an earlier pair, not in the final
-  one). That description is `page_subtitle`, which the Language Servers and Git Hosting pages draw too, unmasked, so
-  its read is still in `settings-language-servers` and `settings-git-hosting`.
+  box beside it by a few pixels (345×34 px at (1150, 92)).
 
-`before-a-vs-before-b-unmasked.txt` is the proof that these change: with `--no-masks` it lists 40 differing
-frames (the nine chat frames and `settings-agents` of the four combinations); the masked compare of the same two
-sets matches, which is what shows that every one of those differences lies inside a mask. The label `text_muted.opacity(0.65)`
-of `Refreshed` is under a mask, so no frame proves that one read; the token itself (`text_muted`) is in the mapping proof.
+A mask stays only with evidence: two captures of one binary, kept on disk, in which its region differs. The compare
+takes that second capture as `--mask-evidence BEFORE2` and writes, for every mask, `evidence: differs in 4 of 4 frames` in
+`comparison.txt`; a mask whose region differs in none is a difference (`MASK WITHOUT EVIDENCE`).
+`before-a-vs-before-b.txt` is that run on the final pair, and `before-a-vs-before-b-unmasked.txt` the raw
+difference (40 frames: the nine chat frames and `settings-agents` of each combination), which the masked compare
+matches, and that shows that every difference lies inside a mask. The label `text_muted.opacity(0.65)` of `Refreshed`
+is under a mask, so no frame proves that one read; the token itself (`text_muted`) is in the mapping proof.
 
-Two things in the chat world are arranged so that the frames repeat:
+Two regions varied in earlier captures (which were not kept) and not in the final pair, so they have no mask. If the after capture
+differs in one of them and nowhere else, the difference is this variance: re-capture the after build.
+
+- the duration on the tool-call card, `0 ms` or `1 ms` (the run measures it): x=1796, y=591 to 631 of `chat-tool-call`
+  and `chat-thought-open`;
+- the wrap of the description under the Agents title, which follows the width of the header beside it: x=840 to 1152,
+  y=124 to 190 of `settings-agents`.
+
+Two things are arranged so that the frames repeat:
 
 - The transcript's scrollbar thumb is sized from estimates for the rows it has not measured. The run scrolls the
   transcript to its top and back to its end (`surface.chat.transcript scrollBy`) after every reply and after the
   thought opens, which draws every row once. The thumb is then the same in every run, so it is not masked.
 - A message header reads `just now` for 45 seconds and `1 minute ago` after, and the clock does not stop for a
-  capture. The turn with the tool call and the thought goes last, so that no frame shows a header sent long before
-  it. The transcript of a capture records when each message was sent (`SENT:`) and when each frame was taken
-  (`FRAME: ... at`, seconds since the epoch); over the eight chat worlds of the two final captures the oldest header a
-  frame shows was at most 17.6 s old in the Markdown frames, 28.2 s at `chat-scrollbar-drag`, 32.8 s at
-  `chat-tool-call` and 38.9 s at `chat-thought-open`: a margin of 6 s under 45 s at the worst. A
-  capture of the after build on a machine busy enough to lose that margin would show as a difference in the
-  header row of the older `ok` turn, in `chat-tool-call` and `chat-thought-open`: re-capture the after build
-  (`before-b` cannot say more than `before-a` does: the two agree).
+  capture. The chat is split in four worlds (the composer with no message, the Markdown reply, the transcript with
+  its rail and bar, the tool call and its thought), each a fresh Sirio, so that every frame is taken within seconds of
+  the first message of its world, and `Ctx.frame` refuses a frame when the oldest message sent in its world is older than
+  35 s: a machine too slow for the capture fails it instead of capturing a flipped label. The transcript of a capture
+  records when each message was sent (`SENT:`) and when each frame was taken (`FRAME: ... at`, seconds since the
+  epoch). Over the eight chat worlds of the two final captures the oldest message of a world, at the frame, was
+  17.9 s old at most in the Markdown world, 27.5 s in the transcript world (at `chat-scrollbar-drag`) and 12.5 s in the
+  tool-call world, counting a message whether or not its header is on screen.
 
 ### Re-run after the change
 
@@ -200,12 +216,15 @@ Two things in the chat world are arranged so that the frames repeat:
 cd rust && CARGO_BUILD_JOBS=4 flock ~/.cache/sirio-wt/.cargo.lock cargo build -p sirio -p sirio_control -p sirio_host --bin sirio --bin sirioctl --bin sirio-host
 mkdir -p $HOME/.cache/st/theme-pixels/bin-after && cp target/debug/sirio target/debug/sirioctl target/debug/sirio-host $HOME/.cache/st/theme-pixels/bin-after/
 cd .. && TMPDIR=$HOME/.cache/st/theme-tmp python3 -I Scripts/Tests/test-theme-pixels-e2e.py --capture $HOME/.cache/st/theme-pixels/after --bin $HOME/.cache/st/theme-pixels/bin-after/sirio
-python3 -I Scripts/Tests/test-theme-pixels-e2e.py --compare $HOME/.cache/st/theme-pixels/before-a $HOME/.cache/st/theme-pixels/after
+python3 -I Scripts/Tests/test-theme-pixels-e2e.py --compare $HOME/.cache/st/theme-pixels/before-a $HOME/.cache/st/theme-pixels/after --mask-evidence $HOME/.cache/st/theme-pixels/before-b
 ```
 
-A capture takes about 12 minutes (four combinations, 736 s for each of the final two) and needs the display `:91`
-free. `--compare` writes `comparison.txt` and `diff/` next to the `after` directory, which is
-`$HOME/.cache/st/theme-pixels/`: that overwrites the copy of the before-a-versus-before-b compare there, which is why
-`before-a-vs-before-b.txt` is kept apart. The capture needs a debug build (the transcript verbs are debug-only), `Xvfb`,
-`xdotool`, ImageMagick, `git` and Mesa's lavapipe. The before frames hold the rust-analyzer toast of this machine
-and the paths of its scratch directory: capture the after frames on the same machine.
+`--bin` is required and a path inside `rust/target` is refused: the capture runs the copy. A capture takes about 13
+minutes (four combinations, 1597 s for the two final ones) and needs the display `:91` free. `--compare` writes
+`comparison.txt` and `diff/` next to the `after` directory, which is `$HOME/.cache/st/theme-pixels/`: that overwrites the
+copy of the before-a-versus-before-b compare there, which is why `before-a-vs-before-b.txt` is kept apart (it
+replaces only a `comparison.txt` it wrote, and only a `diff/` it marked, and refuses any other). A capture with
+`--only` or `--worlds` removes and writes only its own frames and `transcript-partial.log`. The capture needs a debug
+build (the transcript verbs are debug-only), `Xvfb`, `xdotool`, ImageMagick, `git` and Mesa's lavapipe. The before frames
+hold the rust-analyzer toast of this machine and the paths of its scratch directory: capture the after frames on the same
+machine.

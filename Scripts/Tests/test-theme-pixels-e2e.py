@@ -6,36 +6,48 @@ tree, database, control socket and host root, the stub claude first on PATH), dr
 bezel-theme reach and capture it. Run it on the build before the change and on the build after: each frame of the second
 set must equal its frame of the first, pixel for pixel.
 
-  --capture DIR     writes DIR/<base>-<appearance>/<state>.png, DIR/logs/ and DIR/transcript.log; prints
-                    THEME PIXELS CAPTURED (<n> frames)
-  --compare BEFORE AFTER [--no-masks]
+  --capture DIR --bin PATH
+                    writes DIR/<base>-<appearance>/<state>.png, DIR/logs/ and DIR/transcript.log; prints
+                    THEME PIXELS CAPTURED (<n> frames). A run removes only what it is about to write: a whole run owns
+                    the four combinations, logs/ and transcript.log; a partial one (--only, --worlds) only the frames of
+                    its worlds in its combinations, and it writes transcript-partial.log and logs/xvfb-partial.log.
+  --compare BEFORE AFTER [--mask-evidence BEFORE2 | --no-masks]
                     compares two such sets frame by frame, exactly (RGBA, no tolerance), outside the named MASKS
-                    below. It writes comparison.txt next to AFTER (AFTER/../comparison.txt) and the difference
-                    images under AFTER/../diff, and prints THEME PIXELS MATCH (<n> frames), or THEME PIXELS DIFFER and
-                    one line per differing frame with the bounding box of the difference. A frame on one side only,
-                    or of another size, is a difference. It exits 1 on a difference.
+                    below. Every frame of the script's own list (WORLD_FRAMES x the four combinations) must exist on both
+                    sides: a frame missing on either side, a frame that is not on the list, or one of another size is a
+                    difference, so two partial sets cannot match. It writes comparison.txt next to AFTER (AFTER/../
+                    comparison.txt) and the difference images under AFTER/../diff (a directory it made, marked by a file;
+                    it refuses to replace one it did not make), and prints THEME PIXELS MATCH (<n> frames), or THEME PIXELS
+                    DIFFER and one line per difference with the bounding box. It exits 1 on a difference.
+                    --mask-evidence BEFORE2 names a second capture of the binary of BEFORE: comparison.txt then says, for
+                    every mask, in how many of its frames the masked region differs between BEFORE and BEFORE2, and a mask
+                    where it differs in none is a difference (MASK WITHOUT EVIDENCE): a mask stays only while it hides
+                    something that changes by itself. --no-masks is the raw difference.
 
 Capture options:
-  --bin PATH        the sirio to run (default: the checkout's rust/target/debug/sirio). sirioctl and sirio-host are
-                    taken from beside it, so a directory holding a copy of the three is a build of its own: copy them
-                    out of rust/target before the change and the before frames never depend on a later build.
+  --bin PATH        required: the sirio to run, a copy made out of rust/target (a path inside rust/target is refused).
+                    sirioctl and sirio-host are taken from beside it, so a directory holding a copy of the three is a
+                    build of its own and the before frames never depend on a later build.
   --display :N      the Xvfb this script starts and stops (default :91; never :97, never your own DISPLAY)
   --only NAME,...   captures only these combinations (argilla-dark, argilla-light, notte-dark, notte-light)
-  --worlds NAME,... captures only these worlds (chat, files, terminal, settings, history, picker, changes); for working on
-                    the script, a set that skips a world is not a set to compare
+  --worlds NAME,... captures only these worlds (chat, markdown, transcript, toolcall, files, terminal, settings, history,
+                    picker, changes); for working on the script, a set that skips a world is not a set to compare
 
-Each combination is one isolated Sirio whose settings appearance.theme and appearance.baseColor are written into its
-database before it starts, the way Scripts/visual-sweep.sh --setting writes them. Argilla has its own text ladder and
+Each combination is one isolated Sirio per world whose settings appearance.theme and appearance.baseColor are written into
+its database before it starts, the way Scripts/visual-sweep.sh --setting writes them. Argilla has its own text ladder and
 Notte does not, so between them every token that differs by base is read.
 
 The states are one per surface of spec 8.3, reached over the control socket, with the X server's keys and pointer, on
 fixtures that already exist (the stub claude of Scripts/Tests/stubs/richer and its reply file, a scratch git
-repository). A surface that cannot be reached is named in transcript.log as NOT REACHED: <surface> (<why>) and covered by
-the nearest reachable surface that draws the same read; it is never skipped silently. A frame is taken only when three
-captures in a row are equal; one that never settles is named UNSTABLE in transcript.log and fails the run.
+repository). Sirio's own modal is opened with ctrl+alt+w on a terminal (a tab's close from the tab bar goes to the
+platform's prompt, which on X11 is gpui's fallback card in colours of its own). A surface that cannot be reached is named in
+transcript.log as NOT REACHED: <surface> (<why>) and covered by the nearest reachable surface that draws the same read; it
+is never skipped silently. A frame is taken only when three captures in a row are equal; one that never settles is named
+UNSTABLE in transcript.log and fails the run. A chat message's header reads "just now" for 45 seconds: the chat is split in
+worlds that each take their frames within HEADER_BUDGET of their first message, and a frame refused for being later fails the run.
 
-What differs between two runs of the same binary (a clock, a path) is named in MASKS, each with the frames it covers and
-why, and applied to both sides; comparison.txt lists them.
+What differs between two runs of the same binary (a clock) is named in MASKS, each with the frames it covers and why, and
+applied to both sides; comparison.txt lists them.
 
 The scratch directory is $TMPDIR (default $HOME/.cache/st/theme-tmp), on disk, never /tmp, and its name is fixed
 (theme-pixels-run) so that the paths a frame shows are the same in every run; one run at a time. Linux and X11 only.
@@ -68,37 +80,60 @@ LVP_ICD = Path(os.environ.get("SIRIO_CAPTURE_VK_ICD", "/usr/share/vulkan/icd.d/l
 # Argilla has its own text ladder (Theme.text equals ely.fg there and nowhere else), Notte is a base without one.
 COMBINATIONS = [("argilla", "dark"), ("argilla", "light"), ("notte", "dark"), ("notte", "light")]
 
+# The frames each world takes, declared once: --compare expects exactly these in every combination (a frame missing on
+# either side is a difference, so two partial sets cannot match), a capture asserts that a world took exactly its
+# list, and a partial capture removes only the frames of the worlds it runs.
+WORLD_FRAMES = {
+    "chat": ["chat-composer", "chat-fast-on", "chat-chip-hover", "titlebar-button-hover"],
+    "markdown": ["chat-markdown-code", "chat-sideways-hover", "chat-sideways-drag"],
+    "transcript": ["chat-transcript", "chat-turn-rail", "chat-scrollbar-hover", "chat-scrollbar-drag"],
+    "toolcall": ["chat-tool-call", "chat-thought-open"],
+    "files": ["file-view-code"],
+    "terminal": ["terminal-scrollbar", "terminal-scrollbar-hover", "terminal-scrollbar-drag", "modal-close-pane"],
+    "settings": ["settings-agents", "settings-language-servers", "settings-git-hosting"],
+    "history": ["history-loading"],
+    "picker": ["worktree-picker", "worktree-picker-open"],
+    "changes": ["changes-diff", "changes-sideways-hover", "changes-sideways-drag"],
+}
+
+
+def expected_frames():
+    return sorted(f"{base}-{appearance}/{frame}" for base, appearance in COMBINATIONS for frames in WORLD_FRAMES.values() for frame in frames)
+
+
+# A message header reads "just now" for 45 seconds and "1 minute ago" after. A frame is refused when the oldest message
+# sent in its world is older than this, so that a slow machine fails the capture instead of capturing a flipped label.
+HEADER_BUDGET = 35.0
+
+# Written into a diff/ directory this script makes: --compare removes only a directory that holds it.
+DIFF_MARKER = ".written-by-test-theme-pixels"
+
 # Regions that change between two runs of one binary, painted transparent black on both sides before the compare:
-# (frame glob, x, y, width, height, why). The glob is matched against the frame's name, <combination>/<state>. Three
-# kinds of region change, and only these three: the time under each chat message, the duration on the tool-call card,
-# and the Agents page's header, whose "Refreshed HH:MM:SS" label changes width with its digits: it moves the search
-# box beside it by a few pixels and can re-wrap the description under the title.
-# Run --compare on two captures of one binary with --no-masks to see them: nothing else differs.
-_TIME_UNDER_A_MESSAGE = "the time under a message (HH:MM)"
-_TOOL_CALL_DURATION = "how long the tool call took (N ms), measured by each run"
+# (frame glob, x, y, width, height, why). The glob is matched against the frame's name, <combination>/<state>. A mask stays
+# only with evidence: two captures of one binary, kept on disk, in which its region differs. `--compare BEFORE AFTER
+# --mask-evidence BEFORE2` lists that evidence per mask in comparison.txt and fails a mask without it. Two kinds of region
+# differ by themselves in the frames: the time between chat turns, and the Agents page's header, whose "Refreshed HH:MM:SS"
+# label changes width with its digits and moves the search box beside it by a few pixels.
+# Variance that no pair of captures has shown is not masked, and a compare that meets it is a difference to re-capture over:
+# the duration on the tool-call card (`0 ms` or `1 ms`: the run measures it, in x=1796, y=591..631 of chat-tool-call and
+# chat-thought-open) and the wrap of the description under the Agents title (x=840..1152, y=124..190 of settings-agents),
+# which follows the width of the header beside it.
+_TIME_UNDER_A_MESSAGE = "the time between chat turns (HH:MM)"
 _TIME_LABELS = {
     # frame: the top of each time label, in the window's pixels
     "chat-markdown-code": (779,),
     "chat-sideways-hover": (779,),
     "chat-sideways-drag": (779,),
-    "chat-tool-call": (127, 368, 779),
-    "chat-thought-open": (100, 341, 779),
-    "chat-transcript": (297, 538, 779),
-    "chat-turn-rail": (297, 538, 779),
-    "chat-scrollbar-hover": (297, 538, 779),
-    "chat-scrollbar-drag": (433, 674),
-}
-_TOOL_DURATIONS = {
-    # frame: the top of the duration label on the "Execute ls" card
-    "chat-tool-call": (620,),
-    "chat-thought-open": (593,),
+    "chat-transcript": (538, 779),
+    "chat-turn-rail": (538, 779),
+    "chat-scrollbar-hover": (538, 779),
+    "chat-scrollbar-drag": (652,),
+    "chat-tool-call": (504,),
+    "chat-thought-open": (531,),
 }
 MASKS = [(f"*/{frame}", 1518, top - 2, 44, 13, _TIME_UNDER_A_MESSAGE) for frame, tops in _TIME_LABELS.items() for top in tops]
-MASKS += [(f"*/{frame}", 1796, top - 2, 68, 13, _TOOL_CALL_DURATION) for frame, tops in _TOOL_DURATIONS.items() for top in tops]
 MASKS.append(("*/settings-agents", 1150, 92, 345, 34,
               "the header of the Agents page: the Refreshed HH:MM:SS clock and the search box that moves with its width"))
-MASKS.append(("*/settings-agents", 840, 124, 312, 66,
-              "the description under the Agents title: it wraps differently when the header beside it changes width"))
 
 
 class Refused(Exception):
@@ -139,6 +174,8 @@ def mask_out(pixels, width, height, rects):
 
 def difference(before, after, masks, name):
     """None when the two frames hold the same RGBA outside the masks, else (pixels, bbox, level, note)."""
+    if Path(before).read_bytes() == Path(after).read_bytes():
+        return None
     bw, bh, b = read_rgba(before)
     aw, ah, a = read_rgba(after)
     if (bw, bh) != (aw, ah):
@@ -164,49 +201,95 @@ def difference(before, after, masks, name):
     return (count, (x_min, y_min, x_max - x_min + 1, y_max - y_min + 1), level, "")
 
 
-def compare_main(before_dir, after_dir, use_masks=True):
+def crop_bytes(path, rect):
+    """The RGBA bytes of a rectangle of a PNG (clipped at its edges), read by ImageMagick."""
+    x, y, w, h = rect
+    return subprocess.run(["magick", str(path), "-crop", f"{w}x{h}+{x}+{y}", "+repage", "-depth", "8", "-alpha", "on", "RGBA:-"],
+                          capture_output=True, check=True).stdout
+
+
+def mask_evidence(masks, before_dir, other_dir, names):
+    """Per mask, the frames it names whose masked region differs between two captures of one binary: a mask stays only
+    while it hides something that changes by itself. Returns [(frames that differ, frames the mask names)]."""
+    found = []
+    for glob, x, y, w, h, _ in masks:
+        named = [name for name in names if fnmatch.fnmatchcase(name, glob)]
+        hits = []
+        for name in named:
+            left, right = before_dir / f"{name}.png", other_dir / f"{name}.png"
+            if left.is_file() and right.is_file() and crop_bytes(left, (x, y, w, h)) != crop_bytes(right, (x, y, w, h)):
+                hits.append(name)
+        found.append((hits, len(named)))
+    return found
+
+
+def compare_main(before_dir, after_dir, use_masks=True, evidence_dir=None):
     masks = MASKS if use_masks else []
     before_dir, after_dir = Path(before_dir).resolve(), Path(after_dir).resolve()
-    for label, directory in (("BEFORE", before_dir), ("AFTER", after_dir)):
-        if not directory.is_dir():
+    evidence_dir = Path(evidence_dir).resolve() if evidence_dir else None
+    for label, directory in (("BEFORE", before_dir), ("AFTER", after_dir), ("--mask-evidence", evidence_dir)):
+        if directory is not None and not directory.is_dir():
             refuse(f"{label} {directory} is not a directory")
+    if evidence_dir == before_dir:
+        refuse("--mask-evidence must be a second capture of BEFORE's binary, another directory than BEFORE")
     before_names, after_names = frame_names(before_dir), frame_names(after_dir)
     if not before_names:
         refuse(f"BEFORE {before_dir} holds no frame")
     report = after_dir.parent / "comparison.txt"
+    if report.exists() and not report.read_text(errors="replace").startswith("theme pixels comparison"):
+        refuse(f"{report} exists and is not a comparison this script wrote: move it away")
     diff_dir = after_dir.parent / "diff"
     if diff_dir.exists():
+        if not (diff_dir / DIFF_MARKER).is_file():
+            refuse(f"{diff_dir} exists and this script did not make it (it holds no {DIFF_MARKER}): move it away")
         shutil.rmtree(diff_dir)
+    expected = expected_frames()
+    evidence = mask_evidence(masks, before_dir, evidence_dir, expected) if masks and evidence_dir else None
     lines = [
         "theme pixels comparison",
         f"before: {before_dir}",
         f"after:  {after_dir}",
-        "rule:   every frame equal to its frame, exactly (8-bit RGBA, no tolerance), outside the masks",
+        "rule:   every frame of the script's list equal to its frame, exactly (8-bit RGBA, no tolerance), outside the masks;"
+        f" a frame missing on either side is a difference ({len(expected)} frames expected)",
         f"masks:  {len(masks)}" + ("" if use_masks else " (--no-masks: the raw difference, to see what the masks hide)"),
+        (f"mask evidence: {evidence_dir} (a second capture of the binary of BEFORE: each mask must hide a region that differs between the two)"
+         if evidence_dir else "mask evidence: none given (--mask-evidence BEFORE2)"),
     ]
-    lines += [f"  {glob}  x={x} y={y} w={w} h={h}  {why}" for glob, x, y, w, h, why in masks]
     problems = []
+    for index, (glob, x, y, w, h, why) in enumerate(masks):
+        note = ""
+        if evidence is not None:
+            hits, named = evidence[index]
+            note = f"  evidence: differs in {len(hits)} of {named} frames"
+            if not hits:
+                problems.append(f"MASK WITHOUT EVIDENCE: {glob} x={x} y={y} w={w} h={h} ({why})")
+        lines.append(f"  {glob}  x={x} y={y} w={w} h={h}  {why}{note}")
     compared = 0
-    for name in sorted(set(before_names) | set(after_names)):
+    for name in expected:
+        if name not in before_names:
+            problems.append(f"MISSING IN BEFORE: {name}")
         if name not in after_names:
-            problems.append(f"ONLY IN BEFORE: {name}")
-        elif name not in before_names:
-            problems.append(f"ONLY IN AFTER: {name}")
-        else:
-            compared += 1
-            found = difference(before_dir / f"{name}.png", after_dir / f"{name}.png", masks, name)
-            if found is None:
-                continue
-            count, bbox, level, note = found
-            if note:
-                problems.append(f"DIFFERENT SIZE: {name} ({note})")
-                continue
-            problems.append(f"DIFFERENT: {name} ({count} pixels, largest channel difference {level}, bounding box x={bbox[0]} y={bbox[1]} w={bbox[2]} h={bbox[3]})")
-            target = diff_dir / f"{name}.png"
-            target.parent.mkdir(parents=True, exist_ok=True)
-            subprocess.run(["magick", str(before_dir / f"{name}.png"), str(after_dir / f"{name}.png"), "-compose", "difference",
-                            "-composite", "-evaluate", "multiply", "16", str(target)], check=True)
-    verdict = f"THEME PIXELS MATCH ({compared} frames)" if not problems and compared else "THEME PIXELS DIFFER"
+            problems.append(f"MISSING IN AFTER: {name}")
+        if name not in before_names or name not in after_names:
+            continue
+        compared += 1
+        found = difference(before_dir / f"{name}.png", after_dir / f"{name}.png", masks, name)
+        if found is None:
+            continue
+        count, bbox, level, note = found
+        if note:
+            problems.append(f"DIFFERENT SIZE: {name} ({note})")
+            continue
+        problems.append(f"DIFFERENT: {name} ({count} pixels, largest channel difference {level}, bounding box x={bbox[0]} y={bbox[1]} w={bbox[2]} h={bbox[3]})")
+        target = diff_dir / f"{name}.png"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        (diff_dir / DIFF_MARKER).write_text("made by test-theme-pixels-e2e.py --compare\n")
+        subprocess.run(["magick", str(before_dir / f"{name}.png"), str(after_dir / f"{name}.png"), "-compose", "difference",
+                        "-composite", "-evaluate", "multiply", "16", str(target)], check=True)
+    for name in sorted((set(before_names) | set(after_names)) - set(expected)):
+        where = " and ".join(side for side, names in (("BEFORE", before_names), ("AFTER", after_names)) if name in names)
+        problems.append(f"NOT A FRAME OF THIS SCRIPT (in {where}): {name}")
+    verdict = f"THEME PIXELS MATCH ({compared} frames)" if not problems and compared == len(expected) else "THEME PIXELS DIFFER"
     lines += problems + [verdict]
     report.write_text("\n".join(lines) + "\n")
     print("\n".join(problems + [verdict]))
@@ -363,6 +446,7 @@ def make_world_class(H):
 
         def __init__(self, scenario, name, theme, base):
             self.gate = None
+            self.sent_at = []
             super().__init__(scenario, name, extra_env={"SIRIO_REDUCED_MOTION": "1"})
             self.gate = self.dir / "git-gate"
             self.extra_env["SIRIO_THEME_GIT_GATE"] = str(self.gate)
@@ -379,7 +463,8 @@ def make_world_class(H):
         def send(self, text, queued=False):
             super().send(text, queued)
             # When a message was sent: its header reads "just now" for 45 s, so this and the time of a frame say how close a frame came.
-            print(f"SENT: {text!r} at {time.time():.1f}", flush=True)
+            self.sent_at.append(time.time())
+            print(f"SENT: {text!r} at {self.sent_at[-1]:.1f}", flush=True)
 
         def env(self):
             pairs = super().env()
@@ -488,6 +573,9 @@ class Ctx:
         if colours < 200:
             raise Failure(f"{self.combo}/{state}: blank frame ({colours} colours)")
         settled = equal >= 3
+        if self.w.sent_at and time.time() - min(self.w.sent_at) > HEADER_BUDGET:
+            raise Failure(f"{self.combo}/{state}: the oldest message of this world is {time.time() - min(self.w.sent_at):.0f} s old and its header "
+                          f"reads '1 minute ago' from 45 s: the machine is too slow for this capture (budget {HEADER_BUDGET:.0f} s)")
         if not settled:
             self.unstable.append(f"{self.combo}/{state}")
         print(f"{'FRAME' if settled else 'UNSTABLE'}: {self.combo}/{state} ({colours} colours, {captures} captures, pid {self.w.proc.pid}, at {time.time():.1f})", flush=True)
@@ -510,6 +598,8 @@ class Ctx:
 
 # The transcript's scrollbar thumb once the chat holds the Markdown reply and two short turns, and where a drag takes it.
 THUMB_AT, THUMB_TO = (1946, 740), (1946, 640)
+# Where the turn rail is hovered: in its strip, above its ticks (on a tick it opens a card with the time of the turn).
+RAIL_HOVER_Y = 330
 
 
 def thumb_states(c, state, previous, grab_at, drag_to, rect, what):
@@ -560,14 +650,24 @@ def project_added(c):
     time.sleep(1.0)
 
 
-def chat_world(c):
-    """The chat, its composer chips, a Markdown reply, a tool call and a thought, the turn rail: in the Secondary
-    half, with the Primary half's pane launcher beside it, under the titlebar."""
-    w, H = c.w, c.H
-    w.start()
-    w.open_chat("claude")
-    row = w.read()["composerRow"]
+def open_chat(c):
+    """A chat on the stub claude in the Secondary half, the Primary half's pane launcher beside it, under the titlebar.
+    Returns the composer's row, which says where the chat's column is."""
+    c.w.start()
+    c.w.open_chat("claude")
+    row = c.w.read()["composerRow"]
     c.need(row["layout"] == "full", "the composer is in its Full layout, where Fast, Thinking and Context are chips", row["layout"])
+    return row
+
+
+# The chat is split in worlds of its own so that no frame is taken long after a message was sent: a header reads "just
+# now" for 45 seconds, and every world holds the budget of Ctx.frame.
+
+
+def chat_world(c):
+    """The composer's chips and the titlebar button, in a chat with no message."""
+    w, H = c.w, c.H
+    row = open_chat(c)
     chips = row["chips"]
     chips_rect = (chips[0] - 60, chips[1] - 4, chips[2] + 70, chips[3] + 8)
     fast = (chips[0] + chips[2] - 172, chips[1] + chips[3] / 2)
@@ -585,30 +685,44 @@ def chat_world(c):
     c.frame("titlebar-button-hover", "chat-fast-on", (0, 0, 120, 34), "hovering the sidebar button of the titlebar")
     c.park()
 
-    w.reply_file.write_text(MARKDOWN_REPLY)
-    w.send("replyfile")
+
+def send_markdown_reply(c):
+    c.w.reply_file.write_text(MARKDOWN_REPLY)
+    c.w.send("replyfile")
     settle_chat(c)
-    c.need("greeting" in w.read()["transcript_text"], "the Markdown reply is in the transcript")
+    c.need("greeting" in c.w.read()["transcript_text"], "the Markdown reply is in the transcript")
     c.park()
+
+
+def markdown_world(c):
+    """A Markdown reply with highlighted code blocks, and the sideways bar of a code block."""
+    open_chat(c)
+    send_markdown_reply(c)
     c.frame("chat-markdown-code")
     thumb_states(c, "chat-sideways", "chat-markdown-code", (1400, 410), (1640, 410), (1224, 396, 700, 28), "sideways bar of a code block")
 
-    # Two short turns, so that the transcript scrolls and its turn rail has ticks.
-    w.send("ok")
-    settle_chat(c)
+
+def transcript_world(c):
+    """A chat that scrolls (the Markdown reply and a short turn), its turn rail and its scrollbar."""
+    w = c.w
+    row = open_chat(c)
+    send_markdown_reply(c)
     w.send("ok")
     settle_chat(c)
     c.park()
     c.frame("chat-transcript")
     # Above the ticks: on a tick the rail opens a card that names the turn and the time it was sent.
     rail = (row["root"][0], 300, 24, 300)
-    c.hover_until((row["root"][0] + 7, 330), rail, c.crop(rail), "hovering the left margin of the transcript")
+    c.hover_until((row["root"][0] + 7, RAIL_HOVER_Y), rail, c.crop(rail), "hovering the left margin of the transcript")
     c.frame("chat-turn-rail", "chat-transcript", rail, "hovering the left margin of the transcript")
     c.park()
     thumb_states(c, "chat-scrollbar", "chat-transcript", THUMB_AT, THUMB_TO, (1930, 100, 30, 750), "transcript's scrollbar")
 
-    # The turn with the tool call and the thought goes last: a message reads "just now" for 45 seconds and "1 minute
-    # ago" after, so no frame may show a row sent long before it.
+
+def toolcall_world(c):
+    """A turn with a tool call and a thought, and the thought opened."""
+    w, H = c.w, c.H
+    row = open_chat(c)
     w.send("two replies")
     settle_chat(c)
     painted = {r["text"]: r for r in w.read()["painted"]}
@@ -616,12 +730,14 @@ def chat_world(c):
     c.frame("chat-tool-call")
     second = float(painted["second reply"]["y"])
     first = float(painted["first reply"]["y"])
+    print(f"step: pressing the thought's header at ({row['root'][0] + 70:.0f}, {second - 47:.0f}); first reply y={first:.0f}, second reply y={second:.0f}", flush=True)
     H.press(w.window, row["root"][0] + 70, second - 47)
     c.park()
-    # The transcript is anchored to its bottom, so the thought's body pushes the text above it up and leaves the last
-    # reply where it was.
-    moved = float({r["text"]: r for r in w.wait("the thought opened", lambda r: any(p["text"] == "first reply" and float(p["y"]) < first - 20 for p in r["painted"]))["painted"]}["first reply"]["y"])
-    c.need(moved < first, "the thought opened: the text above it moved up", f"{first} -> {moved}")
+    # The thought's body opens in the flow, so the rows on one side of it move: down, below it, when the transcript is short
+    # and anchored to its top, up, above it, when it fills the window and is anchored to its bottom.
+    start = {"first reply": first, "second reply": second}
+    moved = w.wait("the thought opened", lambda r: any(p["text"] in start and abs(float(p["y"]) - start[p["text"]]) > 20 for p in r["painted"]))
+    print(f"OK: {c.combo}: the thought opened: a row moved by more than 20 px {({p['text']: p['y'] for p in moved['painted'] if p['text'] in start})}", flush=True)
     remeasure(c)
     c.frame("chat-thought-open")
 
@@ -671,8 +787,15 @@ def pane_text(w, pane):
         return ""
 
 
+# Where Sirio's close confirmation draws (the modal sheet of modal.rs, centred in the window; its card is about 360x140 at
+# (920, 430)): the step is checked inside the first rectangle, and the second is the card's inside, which must follow the
+# theme (see seeding_check).
+MODAL_RECT = (900, 410, 400, 180)
+MODAL_CARD = (930, 440, 340, 120)
+
+
 def terminal_world(c):
-    """A terminal tab with 400 lines of output (its scrollbar), then the close confirmation of a tab that runs something."""
+    """A terminal tab with 400 lines of output (its scrollbar), then Sirio's own close confirmation."""
     w, H = c.w, c.H
     project_added(c)
     pane = json_of(w.ctl("surface", "terminal", "open", "--cmd", "seq 1 400; exec sleep 3600").stdout).get("pane")
@@ -686,23 +809,23 @@ def terminal_world(c):
     c.park()
     time.sleep(1.0)
     c.frame("terminal-scrollbar")
-    positions = w.tab_positions("terminal")
-    c.need(bool(positions), "the terminal tab is listed", positions)
-    w.ctl("surface", "tabs", "close", str(positions[0]), check=False)
-    time.sleep(1.0)
-    c.park()
-    c.frame("modal-close-dirty-tab", "terminal-scrollbar", (860, 420, 480, 180), "closing a tab that runs something")
-    H.press(w.window, 1099, 543)
-    time.sleep(0.8)
-    # The press that closed the confirmation reached the terminal under it and began a selection: a click in the
-    # terminal ends it.
-    H.press(w.window, 1500, 300)
-    time.sleep(0.5)
-    c.park()
-    c.need(len(w.tab_positions("terminal")) == len(positions), "Cancel kept the tab")
-    modal = (860, 420, 480, 180)
-    c.need(c.crop_of(c.out / c.combo / "terminal-scrollbar.png", modal) == c.crop(modal), "the confirmation is gone: its place shows the terminal again")
     thumb_states(c, "terminal-scrollbar", "terminal-scrollbar", (1946, 910), (1946, 700), (1930, 80, 30, 885), "terminal's scrollbar")
+    # Sirio's own modal sheet (render_modal): ctrl+alt+w on the focused terminal holds the close of its pane, here of its
+    # tab, for confirmation. Closing a tab from the tab bar goes to the platform's prompt instead, which on X11 is gpui's
+    # fallback card in colours of its own, so it would prove nothing about modal.rs.
+    before = c.crop(MODAL_RECT)
+    for _ in range(3):
+        H.press(w.window, 1500, 300)
+        time.sleep(0.4)
+        H.x("key", "ctrl+alt+w")
+        time.sleep(1.0)
+        if c.crop(MODAL_RECT) != before:
+            break
+    else:
+        raise Failure(f"{c.combo}: ctrl+alt+w did not open the close confirmation")
+    c.park((1500, 120))
+    c.wait_crop_changed(MODAL_RECT, before, "the close confirmation settled")
+    c.frame("modal-close-pane", "terminal-scrollbar-drag", MODAL_RECT, "closing the terminal's pane")
 
 
 def settings_world(c):
@@ -770,8 +893,9 @@ def changes_world(c):
     thumb_states(c, "changes-sideways", "changes-diff", (2110, 959), (2150, 959), (2060, 945, 130, 25), "diff's sideways bar")
 
 
-WORLDS = [("chat", chat_world), ("files", files_world), ("terminal", terminal_world), ("settings", settings_world),
-          ("history", history_world), ("picker", picker_world), ("changes", changes_world)]
+WORLDS = [("chat", chat_world), ("markdown", markdown_world), ("transcript", transcript_world), ("toolcall", toolcall_world),
+          ("files", files_world), ("terminal", terminal_world), ("settings", settings_world), ("history", history_world),
+          ("picker", picker_world), ("changes", changes_world)]
 
 
 def capture_main(args):
@@ -786,7 +910,9 @@ def capture_main(args):
     worlds = [(kind, function) for kind, function in WORLDS if not chosen or kind in chosen]
     if not worlds or any(name not in [kind for kind, _ in WORLDS] for name in chosen):
         refuse(f"--worlds names {chosen}; the worlds are {', '.join(kind for kind, _ in WORLDS)}")
-    binary = Path(args.bin).resolve() if args.bin else ROOT / "rust" / "target" / "debug" / "sirio"
+    binary = Path(args.bin).resolve()
+    if binary.is_relative_to(ROOT / "rust" / "target"):
+        refuse(f"{binary} is inside rust/target: copy the three binaries out of it and pass the copy (a build in progress would change under the run)")
     control, host = binary.parent / "sirioctl", binary.parent / "sirio-host"
     for path in (binary, control, host):
         if not os.access(path, os.X_OK):
@@ -806,13 +932,25 @@ def capture_main(args):
     if run_dir.exists():
         shutil.rmtree(run_dir)
     run_dir.mkdir()
-    for stale in [out / f"{base}-{appearance}" for base, appearance in COMBINATIONS] + [out / "logs", out / "transcript.log"]:
-        if stale.is_dir():
-            shutil.rmtree(stale)
-        elif stale.exists():
-            stale.unlink()
-    (out / "logs").mkdir()
-    sys.stdout = Tee(sys.__stdout__, out / "transcript.log")
+    # A run removes what it is about to write and nothing else. A whole run owns the four combinations, logs/ and
+    # transcript.log; a partial one (--only, --worlds) only the frames of its worlds in its combinations, and it
+    # writes transcript-partial.log and logs/xvfb-partial.log.
+    partial = bool(only or chosen)
+    if partial:
+        for base, appearance in combinations:
+            for kind, _ in worlds:
+                for frame in WORLD_FRAMES[kind]:
+                    (out / f"{base}-{appearance}" / f"{frame}.png").unlink(missing_ok=True)
+                    (out / f"{base}-{appearance}" / f".{frame}.png").unlink(missing_ok=True)
+        (out / "logs").mkdir(exist_ok=True)
+    else:
+        for stale in [out / f"{base}-{appearance}" for base, appearance in COMBINATIONS] + [out / "logs", out / "transcript.log"]:
+            if stale.is_dir():
+                shutil.rmtree(stale)
+            elif stale.exists():
+                stale.unlink()
+        (out / "logs").mkdir()
+    sys.stdout = Tee(sys.__stdout__, out / ("transcript-partial.log" if partial else "transcript.log"))
     sys.stderr = sys.stdout
     print(f"theme pixels capture: {len(combinations)} combinations -> {out}")
     print(f"binary: {binary}")
@@ -828,7 +966,7 @@ def capture_main(args):
     sys.path.insert(0, str(HERE))
     import chat_e2e_harness as H
     PixelWorld = make_world_class(H)
-    xvfb = start_xvfb(args.display, out / "logs" / "xvfb.log")
+    xvfb = start_xvfb(args.display, out / "logs" / ("xvfb-partial.log" if partial else "xvfb.log"))
     failures, unstable, taken = [], [], 0
     try:
         for base, appearance in combinations:
@@ -840,6 +978,8 @@ def capture_main(args):
                 context = Ctx(H, world, combo, out, args.display)
                 try:
                     world_function(context)
+                    if sorted(context.taken) != sorted(WORLD_FRAMES[kind]):
+                        raise Failure(f"the {kind} world took {sorted(context.taken)}, not the frames it declares: {sorted(WORLD_FRAMES[kind])}")
                 except (Failure, H.Fail, H.RpcError) as failure:
                     print(f"FAIL: {combo}: {kind}: {failure}", flush=True)
                     failures.append(f"{combo}: {kind}: {failure}")
@@ -854,8 +994,7 @@ def capture_main(args):
                 taken += len(context.taken)
                 unstable += context.unstable
         print("== the seeded settings took", flush=True)
-        if any(kind == "chat" for kind, _ in worlds):
-            failures += seeding_check(out, combinations)
+        failures += seeding_check(out, combinations, [kind for kind, _ in worlds])
     finally:
         stop_process(xvfb)
         shutil.rmtree(run_dir, ignore_errors=True)
@@ -870,11 +1009,23 @@ def capture_main(args):
     return 0
 
 
-def seeding_check(out, combinations):
-    """The settings reached the app: a reference frame must differ between bases and between appearances."""
+def seeding_check(out, combinations, kinds):
+    """The settings reached the app: a reference frame must differ between bases and between appearances, and Sirio's
+    own modal card must follow the appearance (gpui's fallback prompt, which a tab's close from the tab bar opens on X11,
+    is drawn in white and grey whatever the theme)."""
     names = [f"{b}-{a}" for b, a in combinations]
     problems = []
-    pairs = [("argilla-light", "notte-light"), ("argilla-dark", "notte-dark"), ("argilla-light", "argilla-dark"), ("notte-light", "notte-dark")]
+    if "terminal" in kinds:
+        for left, right in (("argilla-light", "argilla-dark"), ("notte-light", "notte-dark")):
+            if left in names and right in names:
+                a, b = out / left / "modal-close-pane.png", out / right / "modal-close-pane.png"
+                if not a.is_file() or not b.is_file():
+                    problems.append(f"seeding check: modal-close-pane is missing for {left} or {right}")
+                elif crop_bytes(a, MODAL_CARD) == crop_bytes(b, MODAL_CARD):
+                    problems.append(f"seeding check: the card of modal-close-pane is the same in {left} and {right}: it does not follow the theme")
+                else:
+                    print(f"OK: the card of modal-close-pane differs between {left} and {right}", flush=True)
+    pairs = [("argilla-light", "notte-light"), ("argilla-dark", "notte-dark"), ("argilla-light", "argilla-dark"), ("notte-light", "notte-dark")] if "chat" in kinds else []
     for left, right in pairs:
         if left in names and right in names:
             a, b = out / left / "chat-composer.png", out / right / "chat-composer.png"
@@ -892,6 +1043,7 @@ def main():
     parser.add_argument("--capture", metavar="DIR")
     parser.add_argument("--compare", nargs=2, metavar=("BEFORE", "AFTER"))
     parser.add_argument("--bin", metavar="PATH")
+    parser.add_argument("--mask-evidence", metavar="BEFORE2")
     parser.add_argument("--display", default=":91", metavar=":N")
     parser.add_argument("--only", metavar="NAME,...")
     parser.add_argument("--worlds", metavar="NAME,...")
@@ -901,8 +1053,12 @@ def main():
         parser.error("exactly one of --capture and --compare")
     if args.no_masks and not args.compare:
         parser.error("--no-masks belongs to --compare")
+    if args.mask_evidence and (not args.compare or args.no_masks):
+        parser.error("--mask-evidence belongs to --compare, without --no-masks")
+    if args.capture and not args.bin:
+        parser.error("--capture needs --bin PATH, a copy of sirio, sirioctl and sirio-host made out of rust/target (there is no default: no run executes a binary out of rust/target)")
     try:
-        return capture_main(args) if args.capture else compare_main(*args.compare, use_masks=not args.no_masks)
+        return capture_main(args) if args.capture else compare_main(*args.compare, use_masks=not args.no_masks, evidence_dir=args.mask_evidence)
     except Refused as why:
         print(f"refused: {why}", file=sys.stderr)
         return 2
