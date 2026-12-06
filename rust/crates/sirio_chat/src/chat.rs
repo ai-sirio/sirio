@@ -701,6 +701,7 @@ fn apply_event(state: &mut ChatState, event: ChatEvent) -> EventFold {
         | ChatEvent::BackgroundTask(_)
         | ChatEvent::SessionRenamed { .. }
         | ChatEvent::ThoughtEnded
+        | ChatEvent::ReplyModel(_)
         | ChatEvent::Trace(_) => EventFold::default(),
     }
 }
@@ -732,10 +733,14 @@ fn turn_ended_stopped(turn: &ChatTurn) -> bool {
 }
 
 fn append_assistant(entries: &mut Vec<ChatEntry>, text: String) {
-    if let Some(ChatEntry::AssistantMessage { text: existing }) = entries.last_mut() {
+    if let Some(ChatEntry::AssistantMessage { text: existing, .. }) = entries.last_mut() {
         existing.push_str(&text);
     } else {
-        entries.push(ChatEntry::AssistantMessage { text });
+        entries.push(ChatEntry::AssistantMessage {
+            text,
+            at: None,
+            model: None,
+        });
     }
 }
 
@@ -827,6 +832,8 @@ mod tests {
                 },
                 ChatEntry::AssistantMessage {
                     text: "done".into(),
+                    at: None,
+                    model: None,
                 },
                 ChatEntry::Thought {
                     text: "second".into(),

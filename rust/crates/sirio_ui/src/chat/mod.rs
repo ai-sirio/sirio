@@ -61,6 +61,7 @@ mod controls;
 pub(crate) mod file_links;
 use file_links::file_link_target;
 mod history;
+mod jump;
 mod limit_card;
 mod limit_notice;
 pub(crate) mod list_scroll;
@@ -72,6 +73,8 @@ pub use prompt_history::PromptRecord;
 mod question_dock;
 mod quote;
 mod retry;
+mod reply_meta;
+use reply_meta::{ReplyMeta, reply_model};
 mod reveal;
 mod visible_text;
 mod session_panel;
@@ -542,6 +545,8 @@ enum Entry {
         text: String,
         document: MarkdownBlocks,
         stream: Option<Box<StreamingDoc>>,
+        /// What the reply's header says: when it began and which model answered.
+        meta: ReplyMeta,
     },
     /// A streamed reasoning chunk, visually distinct from the reply.
     ///
@@ -769,6 +774,19 @@ pub struct ChatControlSnapshot {
     /// and cannot be measured on its own: it is the last part of this box, at its right edge.
     #[cfg(debug_assertions)]
     pub composer_quote_bounds: Option<[f32; 4]>,
+    /// Debug builds only: the number the last frame drew on the jump-to-latest button (`0` reads
+    /// "Latest"), `None` when it drew none: the reader was at the newest row.
+    #[cfg(debug_assertions)]
+    pub jump_fresh: Option<usize>,
+    /// Debug builds only: whether the list follows its tail now, which gpui settles at a frame's
+    /// layout, after the render that decided the button: a scroll that landed on the newest row
+    /// has been laid out once this is true.
+    #[cfg(debug_assertions)]
+    pub tail_following: bool,
+    /// Debug builds only: whether the chat's one read of the user's git name has returned, with a
+    /// name or without one (`Chat::name_read`).
+    #[cfg(debug_assertions)]
+    pub name_read: bool,
     /// The effort level in force, by its wire value: what the chip names and the list
     /// marks. `None` when the session advertised no effort, or no level is reported.
     pub effort: Option<String>,
@@ -799,7 +817,8 @@ pub struct ChatControlSnapshot {
 /// What the debug control verb does to the transcript.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TranscriptAction {
-    /// Scrolls the list by this many pixels (`ListState::scroll_by`).
+    /// Scrolls the list by this many pixels (`ListState::scroll_by`). A scroll up that asks for
+    /// more than the measured rows hold above the view goes to the top of the transcript.
     ScrollBy(f32),
     /// Folds or unfolds the closed turn whose footer is at this entry index.
     ToggleTurn(usize),
@@ -839,10 +858,16 @@ impl Entry {
     /// the copy leaves the stream out.
     fn clone_for_draw(&self) -> Self {
         match self {
-            Self::Assistant { text, document, .. } => Self::Assistant {
+            Self::Assistant {
+                text,
+                document,
+                meta,
+                ..
+            } => Self::Assistant {
                 text: text.clone(),
                 document: document.clone(),
                 stream: None,
+                meta: meta.clone(),
             },
             other => other.clone(),
         }
@@ -1042,7 +1067,11 @@ fn persisted_entry(entry: &Entry) -> Option<ChatEntry> {
             text: text.clone(),
             at: at.map(|at| at.timestamp()),
         }),
-        Entry::Assistant { text, .. } => Some(ChatEntry::AssistantMessage { text: text.clone() }),
+        Entry::Assistant { text, meta, .. } => Some(ChatEntry::AssistantMessage {
+            text: text.clone(),
+            at: meta.at.map(|at| at.timestamp()),
+            model: meta.model.clone(),
+        }),
         Entry::Thought {
             text, duration_ms, ..
         } => Some(ChatEntry::Thought {
@@ -1283,6 +1312,12 @@ fn discard_edited_path(repo: &Path, reported_path: &Path) -> Result<(), String> 
     }
 }
 
+/// A stored moment (Unix seconds) as the local time the transcript shows it.
+fn local_time(secs: Option<i64>) -> Option<chrono::DateTime<chrono::Local>> {
+    secs.and_then(|secs| chrono::DateTime::from_timestamp(secs, 0))
+        .map(|utc| utc.with_timezone(&chrono::Local))
+}
+
 /// A stored entry as the transcript holds it, its reply parsed without the worktree.
 #[cfg(test)]
 fn restored_entry(entry: ChatEntry) -> Entry {
@@ -1297,14 +1332,16 @@ fn restored_entry_with(
     match entry {
         ChatEntry::UserMessage { text, at } => Entry::User {
             text,
-            at: at
-                .and_then(|secs| chrono::DateTime::from_timestamp(secs, 0))
-                .map(|utc| utc.with_timezone(&chrono::Local)),
+            at: local_time(at),
         },
-        ChatEntry::AssistantMessage { text } => Entry::Assistant {
+        ChatEntry::AssistantMessage { text, at, model } => Entry::Assistant {
             document: parse(&text),
             text,
             stream: None,
+            meta: ReplyMeta {
+                at: local_time(at),
+                model,
+            },
         },
         ChatEntry::Thought { text, duration_ms } => Entry::Thought {
             text,
@@ -2160,6 +2197,15 @@ pub struct Chat {
     transcript_generation: u64,
     agent_id: Option<String>,
     agent_name: Option<String>,
+    /// The user's git `user.name`, read once when the chat opens: what the header of their own
+    /// messages calls them. `None` until it is read, and for good when git has none to give;
+    /// `user_display_name` is the one place that falls back.
+    user_name: Option<String>,
+    /// Debug builds only: whether the read of `user_name` has returned, with a name or without
+    /// one. Until it has, "You" on a user row is only what the row shows while git has not
+    /// answered, and a readout of the name judges nothing.
+    #[cfg(debug_assertions)]
+    name_read: bool,
     agent_cwd: PathBuf,
     /// The column docked beside the transcript.
     session_panel: session_panel::SessionPanel,
@@ -2315,6 +2361,17 @@ pub struct Chat {
     available_models: Vec<ModelOption>,
     model_config_id: Option<String>,
     selected_model: Option<String>,
+    /// The model the agent said answers the message it is on (`ChatEvent::ReplyModel`): each
+    /// reply that message opens takes it for its header. It is the turn's: every turn's end
+    /// clears it, so a reply whose message names no model falls back to the selection
+    /// (`sent_model`, else `selected_model`).
+    said_model: Option<String>,
+    /// The model selected when the turn's prompt was sent (`submit_prompt`; a queued prompt, when
+    /// it is sent): a reply whose message names no model falls back to it, so a model picked while
+    /// the turn runs does not relabel the rest of it. Cleared with `said_model` at every turn's
+    /// end. A turn the CLI started with no send of ours, or a send made before any model was
+    /// selected, has none: its replies fall back to the live selection.
+    sent_model: Option<String>,
     model_picker_open: bool,
     /// Scroll position of the model picker's result list, kept across
     /// re-renders the way `settings.rs`'s `detail_scroll` is.
@@ -2369,6 +2426,15 @@ pub struct Chat {
     transcript_focus: FocusHandle,
     context_usage: Option<ContextUsage>,
     list_state: ListState,
+    /// How many rows the transcript held when the reader scrolled away from its tail: the
+    /// replies from this row on are what the jump-to-latest button counts. `None` while the
+    /// reader is at the newest row (`Chat::at_newest_row`). Kept by `Render for Chat` (see
+    /// `jump::reconcile`).
+    left_tail_at: Option<usize>,
+    /// Debug builds only: the number the last frame drew on the jump-to-latest button, `None` when
+    /// it drew none. Set where the button is, or is not, drawn.
+    #[cfg(debug_assertions)]
+    jump_drawn: Cell<Option<usize>>,
     /// The transcript scrollbar's grab state (Sirio's own bar over the list).
     transcript_bar: list_scroll::ListScrollbarState,
     transcript_selection: Option<TranscriptSelection>,
@@ -2595,6 +2661,11 @@ impl Chat {
             .unwrap_or_else(|| "Unknown agent".into())
     }
 
+    /// What the header of the user's own messages calls them: their git `user.name`, else "You".
+    fn user_display_name(&self) -> &str {
+        self.user_name.as_deref().unwrap_or("You")
+    }
+
     fn default_placeholder(&self) -> String {
         // The gallery's sentence with Sirio's tokens. The agent's name is
         // not spelled out here — the pill and the model chip in the toolbar
@@ -2753,12 +2824,42 @@ impl Chat {
             _ => None,
         };
         let continues_agent_session = resumed_session.is_some();
+        // The user's name, read once and off the draw path (git is a process): it lands in
+        // `user_name` and nowhere else, neither logged nor labelled. Not by a unit test's chat: the
+        // machine's own git configuration would decide what the suite draws, and with the read in
+        // place eight tests that start a real agent connection failed with "your test is not
+        // deterministic" (a wake from the agent's thread); without it they pass.
+        #[cfg(not(test))]
+        {
+            let name_dir = cwd.clone();
+            cx.spawn(async move |this, cx| {
+                let name = cx
+                    .background_executor()
+                    .spawn(async move { sirio_git::user_name(&name_dir) })
+                    .await;
+                let _ = this.update(cx, |chat, cx| {
+                    #[cfg(debug_assertions)]
+                    {
+                        chat.name_read = true;
+                    }
+                    // Nothing to redraw for a name git does not have.
+                    if let Some(name) = name {
+                        chat.user_name = Some(name);
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
         Self {
             client: None,
             agent_launch: launch,
             transcript_generation: 0,
             agent_id: None,
             agent_name: None,
+            user_name: None,
+            #[cfg(debug_assertions)]
+            name_read: false,
             agent_cwd: cwd,
             session_panel: session_panel::SessionPanel::new(),
             widgets: widget_slot::Widgets::default(),
@@ -2831,6 +2932,8 @@ impl Chat {
             available_models: Vec::new(),
             model_config_id: None,
             selected_model: None,
+            said_model: None,
+            sent_model: None,
             model_picker_open: false,
             model_picker_scroll: ScrollHandle::new(),
             picker_cursor: None,
@@ -2846,6 +2949,9 @@ impl Chat {
             continues_agent_session,
             context_usage: None,
             list_state,
+            left_tail_at: None,
+            #[cfg(debug_assertions)]
+            jump_drawn: Cell::new(None),
             transcript_bar: list_scroll::ListScrollbarState::new(crate::motion::Painter::of(cx)),
             transcript_selection: None,
             transcript_dragging: false,
@@ -2964,6 +3070,7 @@ impl Chat {
                 text,
                 document,
                 stream,
+                ..
             } = entry
                 && stream.take().is_some()
             {
@@ -2998,6 +3105,7 @@ impl Chat {
                     text,
                     document,
                     stream,
+                    ..
                 } if document.reader_panicked => {
                     self.file_link_memo.clear();
                     *document = parse_linked_markdown(text, &self.agent_cwd, &mut self.file_link_memo);
@@ -3933,6 +4041,7 @@ impl Chat {
                         text: existing,
                         document,
                         stream,
+                        ..
                     }) = self.entries.get_mut(index)
                 {
                     existing.push_str(&text);
@@ -3990,10 +4099,25 @@ impl Chat {
                             &mut self.file_link_memo,
                         ),
                     };
+                    // The model the agent said answers this message, else the one selected when
+                    // the prompt was sent (the live selection for a turn we did not send); a
+                    // later reply of the same turn carries its own (`said_model` is kept until
+                    // the turn ends).
+                    let meta = ReplyMeta {
+                        at: Some(chrono::Local::now()),
+                        model: reply_model(
+                            self.said_model.as_deref(),
+                            self.sent_model
+                                .as_deref()
+                                .or(self.selected_model.as_deref()),
+                            &self.available_models,
+                        ),
+                    };
                     self.push_entry(Entry::Assistant {
                         document,
                         text,
                         stream,
+                        meta,
                     });
                 }
             }
@@ -4553,6 +4677,13 @@ impl Chat {
             // block that streamed no text) this does nothing: settling is not an entry, so it
             // neither ends the turn nor the live reply.
             sirio_chat::ChatEvent::ThoughtEnded => self.settle_open_thought(),
+            // The model the agent says answers the message that starts now: the reply that
+            // message opens takes it (`AgentMessageChunk`). It draws nothing itself, so it
+            // costs no redraw and no perf event.
+            sirio_chat::ChatEvent::ReplyModel(model) => {
+                self.said_model = Some(model);
+                return;
+            }
             sirio_chat::ChatEvent::TransportError(message) => {
                 self.lose_client(cx);
                 // The CLI that said it was running is gone.
@@ -4568,6 +4699,7 @@ impl Chat {
                     kind,
                 });
                 self.streaming = false;
+                self.forget_turn_models();
             }
             sirio_chat::ChatEvent::Timeout {
                 operation,
@@ -4593,6 +4725,7 @@ impl Chat {
                     kind: ErrorKind::Connection,
                 });
                 self.streaming = false;
+                self.forget_turn_models();
             }
             sirio_chat::ChatEvent::OtherSessionUpdate { ref kind }
                 if kind == "SessionIdentified" =>
@@ -4732,6 +4865,13 @@ impl Chat {
         cx.notify();
     }
 
+    /// What a turn's replies take for their headers goes with the turn, however it ends (finished,
+    /// failed, stopped, the agent lost): the next turn's replies must not wear this one's model.
+    fn forget_turn_models(&mut self) {
+        self.said_model = None;
+        self.sent_model = None;
+    }
+
     /// What a turn's end does, whether the agent finished it (`TurnEnded`) or failed it
     /// (`TurnFailed`): settles the live reply and thought, states why the turn stopped and
     /// persists the transcript. What follows is not shared: a finished turn sends the next
@@ -4763,6 +4903,7 @@ impl Chat {
         self.surface_mcp_warnings();
         self.push_entry(Entry::TurnFooter(label));
         self.streaming = false;
+        self.forget_turn_models();
         self.reload_idle(cx);
         self.has_completed_turn = true;
         self.persist_settled_transcript();
@@ -5460,6 +5601,13 @@ impl Chat {
                     self.action_columns(index, &actions_frame, &turn_roles, &mut row);
                     #[cfg(debug_assertions)]
                     entry_time_columns(entry, &mut row);
+                    // A user row's `name`: the one its header draws.
+                    #[cfg(debug_assertions)]
+                    {
+                        if matches!(entry, Entry::User { .. }) {
+                            row.insert("name".into(), self.user_display_name().to_owned());
+                        }
+                    }
                     #[cfg(not(debug_assertions))]
                     let _ = index;
                     row
@@ -5488,6 +5636,12 @@ impl Chat {
                 .borrow()
                 .get(&(message_actions::COMPOSER_QUOTE, "composerQuote"))
                 .copied(),
+            #[cfg(debug_assertions)]
+            jump_fresh: self.jump_drawn.get(),
+            #[cfg(debug_assertions)]
+            tail_following: self.list_state.is_following_tail(),
+            #[cfg(debug_assertions)]
+            name_read: self.name_read,
             effort: self
                 .effort
                 .as_ref()
@@ -5556,7 +5710,16 @@ impl Chat {
                 if !pixels.is_finite() {
                     return Err("pixels is not a number".to_string());
                 }
-                self.list_state.scroll_by(px(pixels));
+                // gpui's `scroll_by` stops at the first row the list has measured: a row that was
+                // never drawn has no height yet, and a restored chat has only its last rows
+                // measured, so a scroll up past them would end on the first of them. A scroll that
+                // asks for more than the measured rows hold above the view goes to the very top.
+                let above = -f32::from(self.list_state.scroll_px_offset_for_scrollbar().y);
+                if pixels < 0.0 && -pixels >= above {
+                    self.list_state.scroll_to(gpui::ListOffset::default());
+                } else {
+                    self.list_state.scroll_by(px(pixels));
+                }
                 cx.notify();
             }
             TranscriptAction::ToggleTurn(turn) => {
@@ -5777,6 +5940,7 @@ impl Chat {
         // would be left to stop it.
         self.kill_shell_runs();
         self.entries.clear();
+        self.left_tail_at = None;
         self.limit_card = None;
         self.reveal = None;
         self.transcript_selection = None;
@@ -5938,6 +6102,7 @@ impl Chat {
             // Not linked: this flattened text mixes user, thought and tool text (spec §2).
             document: parse_chat_markdown(transcript),
             stream: None,
+            meta: ReplyMeta::default(),
         });
         self.has_completed_turn = true;
         cx.notify();
@@ -6041,6 +6206,8 @@ impl Chat {
         self.turn_message_ids = kept_ids;
         if self.entries.len() != old_count {
             self.limit_card_rows_removed(&removed);
+            // The jump count's place is a row number too: rows before it that went move it back.
+            self.left_tail_at = jump::shift_place(self.left_tail_at, &removed);
             // The selection's ends name their entries (`TranscriptSelection`), which this renumbers.
             self.transcript_selection = None;
             self.folded_turns.clear();
@@ -6800,6 +6967,7 @@ impl Chat {
         // The blocks go with the entries, and so do the commands behind them.
         self.kill_shell_runs();
         self.entries.clear();
+        self.left_tail_at = None;
         self.limit_card = None;
         self.reveal = None;
         self.turn_message_ids.clear();
@@ -6820,6 +6988,7 @@ impl Chat {
         self.reset_composer_popups();
         self.overflow_open = false;
         self.streaming = false;
+        self.forget_turn_models();
         // The old conversation's prompt and hold are not the new one's: a resend must never reach it.
         self.last_prompt = None;
         self.continue_reason = None;
@@ -7029,6 +7198,8 @@ impl Chat {
             None => text.clone(),
         };
         self.last_prompt = Some(last);
+        // The model selected now answers this turn, whatever is picked while it runs.
+        self.sent_model = self.selected_model.clone();
         // Any prompt is the user's move after a failure: the queue waits on this turn instead.
         self.queue_held = false;
         // The next turn is under way: the one that stopped short is no longer the last.
@@ -7063,6 +7234,7 @@ impl Chat {
                 kind: ErrorKind::Connection,
             });
             self.streaming = false;
+            self.forget_turn_models();
         }
         cx.notify();
     }
@@ -7617,6 +7789,7 @@ impl Chat {
                 let _ = client.cancel();
             }
             self.streaming = false;
+            self.forget_turn_models();
             // The agent has yet to answer the cancelled prompt: its end is not a failure of ours.
             self.stop_end_pending = true;
             // The user ended this turn: a later death must not send it again.
@@ -7762,6 +7935,7 @@ impl Chat {
                         chat.connecting = false;
                         chat.client = None;
                         chat.streaming = false;
+                        chat.forget_turn_models();
                         // The launch Retry waited on failed: its error row has a Retry of its own.
                         chat.after_connect = None;
                         if let Some(text) = chat.pending_send.take() {
@@ -7821,6 +7995,7 @@ impl Chat {
             kind: ErrorKind::Disconnected,
         });
         self.streaming = false;
+        self.forget_turn_models();
         cx.notify();
     }
 
@@ -8333,6 +8508,8 @@ impl Chat {
         }
         self.entries.remove(index);
         self.turn_message_ids.remove(index);
+        // The jump count's place is a row number too: a row before it that went moves it back.
+        self.left_tail_at = jump::shift_place(self.left_tail_at, &[index]);
         // The selection's ends name their entries (`TranscriptSelection`), which this renumbers.
         self.transcript_selection = None;
         self.list_state.splice(index..index + 1, 0);
@@ -9091,7 +9268,8 @@ fn subagent_part_item(part: &SubagentPart) -> serde_json::Value {
 }
 
 /// Debug builds only, the control socket's readouts of when a row happened. A `user` row has
-/// `at`, Unix seconds, when the turn was asked; a `thought` row has `durationMs`, once it has
+/// `at`, Unix seconds, when the turn was asked; an `assistant` row has `at`, when the reply
+/// began, and `model`, the one its header names; a `thought` row has `durationMs`, once it has
 /// ended. A value that is not known is not in the row: rows hold strings, so its absence is how
 /// the socket says null.
 #[cfg(debug_assertions)]
@@ -9099,6 +9277,14 @@ fn entry_time_columns(entry: &Entry, row: &mut BTreeMap<String, String>) {
     match entry {
         Entry::User { at: Some(at), .. } => {
             row.insert("at".into(), at.timestamp().to_string());
+        }
+        Entry::Assistant { meta, .. } => {
+            if let Some(at) = meta.at {
+                row.insert("at".into(), at.timestamp().to_string());
+            }
+            if let Some(model) = &meta.model {
+                row.insert("model".into(), model.clone());
+            }
         }
         Entry::Thought {
             duration_ms: Some(duration_ms),
@@ -9423,6 +9609,11 @@ impl Render for Chat {
             sirio_perf::event("motion.Chat.woken", cx.entity_id().as_u64());
         }
         sirio_perf::event("Chat.entries", self.entries.len() as u64);
+        // Where the reader left the tail, for the jump button's count. Only a field is updated:
+        // no notify and no frame requested, so a chat nobody touches costs nothing more. A count
+        // that changes is drawn with the rows that change it.
+        self.left_tail_at =
+            jump::reconcile(self.left_tail_at, self.at_newest_row(), self.entries.len());
         // A drag that ended with no drop and no release reaching the composer (a
         // capture listener swallowed the release, or a button other than Left came
         // up, which clears the drag) would leave the field pinned.
@@ -9640,6 +9831,7 @@ div().size_full().min_h_0().relative().flex().flex_col().items_center()
     edit_summary: None, thought_streaming: this.thought_is_streaming(entry_index),
     thought_scroll: &this.thought_scroll, tool_output_scroll: &this.tool_output_scroll,
     day_heading: None, agent_id: this.agent_id.as_deref(), agent_name: &this.agent_badge_name(),
+    user_name: this.user_display_name(),
     drawn: None,
 }, &transcript_theme, &mut *window, &mut *cx)
                                                             },
@@ -9791,6 +9983,7 @@ div().size_full().min_h_0().relative().flex().flex_col().items_center()
     edit_summary: this.edit_summaries.get(&entry_index).cloned(), thought_streaming: this.thought_is_streaming(entry_index),
     thought_scroll: &this.thought_scroll, tool_output_scroll: &this.tool_output_scroll,
     day_heading, agent_id: this.agent_id.as_deref(), agent_name: &this.agent_badge_name(),
+    user_name: this.user_display_name(),
     drawn,
 }, &transcript_theme, &mut *window, &mut *cx)
                                         .into_any_element();
@@ -10532,6 +10725,7 @@ pub(crate) mod testing {
                 document: parse_chat_markdown(&text),
                 text,
                 stream: None,
+                meta: ReplyMeta::default(),
             });
         }
     }
@@ -11882,6 +12076,7 @@ two"
                     document: parse_chat_markdown(&body),
                     text: body,
                     stream: None,
+                    meta: ReplyMeta::default(),
                 });
             }
             cx.notify();
@@ -11948,6 +12143,7 @@ two"
                 document: parse_chat_markdown("short answer"),
                 text: "short answer".into(),
                 stream: None,
+                meta: ReplyMeta::default(),
             });
             cx.notify();
         });
@@ -12037,6 +12233,7 @@ two"
                     document: parse_chat_markdown(&body),
                     text: body,
                     stream: None,
+                    meta: ReplyMeta::default(),
                 });
             }
             cx.notify();
@@ -12176,6 +12373,7 @@ two"
                 text: "done".into(),
                 document: parse_chat_markdown("done"),
                 stream: None,
+                meta: ReplyMeta::default(),
             },
             Entry::TurnFooter("12:00".into()),
             Entry::User {
@@ -12694,6 +12892,7 @@ two"
                 text: "```rust\nlet answer = 42;\n```".into(),
                 document: parse_chat_markdown("```rust\nlet answer = 42;\n```"),
                 stream: None,
+                meta: ReplyMeta::default(),
             });
             chat
         });
@@ -12793,6 +12992,7 @@ two"
                 text: "done".into(),
                 document: parse_chat_markdown("done"),
                 stream: None,
+                meta: ReplyMeta::default(),
             });
             chat.push_entry(Entry::ToolCall {
                 id: "edit-stale".into(),
@@ -15283,6 +15483,7 @@ two"
                 text: "x".into(),
                 document: parse_chat_markdown("x"),
                 stream: None,
+                meta: ReplyMeta::default(),
             });
             chat.push_entry(Entry::TurnFooter("t".into()));
             chat.push_entry(Entry::User {
@@ -19886,6 +20087,7 @@ two"
                 text: "x".into(),
                 document: parse_chat_markdown("x"),
                 stream: None,
+                meta: ReplyMeta::default(),
             });
             let mut full = test_tool_call("full");
             if let Entry::ToolCall {
@@ -19976,6 +20178,7 @@ two"
                 text: "done".into(),
                 document: parse_chat_markdown("done"),
                 stream: None,
+                meta: ReplyMeta::default(),
             });
             chat.push_entry(test_tool_call("e"));
             // Row-level assertions need the rows: the turn streams so the
@@ -20081,6 +20284,7 @@ two"
                 text: "assistant answer".into(),
                 document: parse_chat_markdown("assistant answer"),
                 stream: None,
+                meta: ReplyMeta::default(),
             });
             chat
         });
@@ -20126,6 +20330,7 @@ two"
                 text: "answer".into(),
                 document: parse_chat_markdown("answer"),
                 stream: None,
+                meta: ReplyMeta::default(),
             });
             chat
         });
@@ -21791,6 +21996,7 @@ two"
                 text: "leading note".into(),
                 document: parse_chat_markdown("leading note"),
                 stream: None,
+                meta: ReplyMeta::default(),
             },
             Entry::User {
                 text: "what does this do?\nsecond line".into(),
@@ -21817,6 +22023,7 @@ two"
                 text: "no question here".into(),
                 document: parse_chat_markdown("no question here"),
                 stream: None,
+                meta: ReplyMeta::default(),
             },
             Entry::TurnFooter("10:00".into()),
         ];
@@ -22500,6 +22707,7 @@ two"
                 text: "hello **bold** world".into(),
                 document: parse_chat_markdown("hello **bold** world"),
                 stream: None,
+                meta: ReplyMeta::default(),
             });
             chat
         });
@@ -22552,6 +22760,7 @@ two"
                 text: "hello **bold** world".into(),
                 document: parse_chat_markdown("hello **bold** world"),
                 stream: None,
+                meta: ReplyMeta::default(),
             });
             chat
         });
@@ -22653,6 +22862,7 @@ two"
             document: parse_chat_markdown(text),
             text: text.into(),
             stream: None,
+            meta: ReplyMeta::default(),
         });
     }
 

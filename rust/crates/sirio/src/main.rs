@@ -25900,6 +25900,23 @@ impl SirioWorkspace {
                     serde_json::to_string(&bounds).unwrap_or_default(),
                 ));
             }
+            // The number the last frame drew on the jump-to-latest button, absent when it drew
+            // none.
+            if let Some(fresh) = snapshot.jump_fresh {
+                fields.push(("jumpFresh".to_string(), fresh.to_string()));
+            }
+            // `1` once the list follows its tail again, which gpui settles at the layout after the
+            // frame that decided the button: what a scroll to the newest row waits for.
+            fields.push((
+                "tailFollowing".to_string(),
+                if snapshot.tail_following { "1" } else { "0" }.to_string(),
+            ));
+            // `1` once the chat's background read of the user's git name has returned, with a name
+            // or without one: before it, a user row's `name` is only the fallback.
+            fields.push((
+                "nameRead".to_string(),
+                if snapshot.name_read { "1" } else { "0" }.to_string(),
+            ));
         }
         fields
     }

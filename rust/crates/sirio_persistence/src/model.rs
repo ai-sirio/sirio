@@ -359,7 +359,16 @@ pub enum ChatEntry {
         at: Option<i64>,
     },
     /// Rendered assistant prose (stored as source text, not a parsed view tree).
-    AssistantMessage { text: String },
+    AssistantMessage {
+        text: String,
+        /// Unix seconds of the moment the reply began, when known. Absent when unknown, so a
+        /// chat saved without it keeps the shape every earlier build wrote and reads.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<i64>,
+        /// The model that answered, as shown on the reply's header, when known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
+    },
     /// Rendered assistant reasoning text.
     Thought {
         text: String,
@@ -1018,5 +1027,35 @@ mod tests {
         assert_eq!(BaseColor::Onice.raw(), "onice");
         assert_eq!(BaseColor::Argilla.raw(), "argilla");
         assert_eq!(BaseColor::Grafite.raw(), "grafite");
+    }
+
+    #[test]
+    fn an_assistant_message_without_metadata_keeps_the_old_shape() {
+        let bare = ChatEntry::AssistantMessage {
+            text: "x".into(),
+            at: None,
+            model: None,
+        };
+        assert_eq!(
+            serde_json::to_string(&bare).unwrap(),
+            r#"{"AssistantMessage":{"text":"x"}}"#,
+            "a build before the metadata reads a chat this build saved without any"
+        );
+        // A chat saved before the metadata has neither key.
+        assert_eq!(
+            serde_json::from_str::<ChatEntry>(r#"{"AssistantMessage":{"text":"x"}}"#).unwrap(),
+            bare
+        );
+        assert_eq!(
+            serde_json::from_str::<ChatEntry>(
+                r#"{"AssistantMessage":{"text":"x","at":5,"model":"m"}}"#
+            )
+            .unwrap(),
+            ChatEntry::AssistantMessage {
+                text: "x".into(),
+                at: Some(5),
+                model: Some("m".into()),
+            }
+        );
     }
 }

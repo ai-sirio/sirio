@@ -7,10 +7,11 @@ set -eEuo pipefail
 # `opencode` (Scripts/Tests/stubs/richer/opencode, rust/crates/sirio_ui/tests/fixtures/chat_fixture.py in its
 # `richer` mode), driven over the debug control socket and read through the debug readouts of
 # `surface.chat.read` (`live`, `shownBytes`, `transcriptText`, `transcriptTextRows`, `held`, `heldLine`,
-# `daySeparators`, an error row's `errorKind` and `retry`, a `limitCard` row's `phase`, a user row's `at` and a
-# thought's `durationMs`), the debug `surface.chat.transcript` action `retry`, and real X input for the two
-# things the socket has no verb for: the transcript menu's Select All and Copy (read back through the display's
-# real clipboard) and the queue's remove button. Each Sirio gets its own HOME, XDG tree, database, socket and
+# `daySeparators`, an error row's `errorKind` and `retry`, a `limitCard` row's `phase`, a user row's `at` and `name`, an
+# assistant row's `at` and `model`, a thought's `durationMs`, the jump button's `jumpFresh` (the number the last frame drew), the list's `tailFollowing` and the chat's `nameRead`), the
+# debug `surface.chat.transcript` action `retry`, and real X input for the things the socket has no verb for: the
+# transcript menu's Select All and Copy (read back through the display's real clipboard), the queue's remove button and
+# the ⋯ menu's Chat History, with the row of its popover. Each Sirio gets its own HOME, XDG tree, database, socket and
 # host root, under `env -i`; the user's ~/.config/mise/config.toml must not change.
 #
 # Scenarios (each starts a fresh Sirio; the names are the ones --only takes):
@@ -64,6 +65,32 @@ set -eEuo pipefail
 #                      an undated turn has none and no `at`, a new turn has `at` now
 #   thought_end        the CLI closes its thinking block and then waits 2 s before the text: `durationMs` is the
 #                      block's, under 1 s, once the thought has settled and the text has not arrived
+#   headers            what a message's header says, and the jump button's count, in worlds of their own. World `headers`
+#                      (the harness repository's user.name is Tester): after a 40 KiB `showcase` turn (the transcript must
+#                      overflow the window to leave its tail), `two replies hold` (two replies in one turn, both messages
+#                      naming claude-haiku-5-5, a tool call and a thought between them) is held at its gate while the
+#                      transcript is scrolled to its top: `jumpFresh` is 0, and 2 once the gate is released (the two
+#                      replies, not the tool row or the thought); at the tail it is absent, and away again, with nothing
+#                      arriving, it is 0 (the frame that finds the list at the newest row, following its tail or at its scroll
+#                      maximum, forgets the place); frames jump-count and jump-latest. Both replies' `model` is claude-haiku-5-5 and their `at` is
+#                      inside the turn; the user row's `name` is Tester (read once `nameRead` is 1) and it has `at`
+#                      (frame user-header); `no model` (a message with no model key) has no `model`, so the turn before
+#                      did not leak its; after a restart all three rows hold the same `model` and `at`. Then, with the
+#                      replies counted again, a marker turn is appended to the open chat's saved transcript and the ⋯
+#                      menu is opened by a click, Chat History chosen with Up and Enter and its row clicked (frame
+#                      history-open): the marker turn is in the chat, and scrolled away again at once `jumpFresh` is 0 (the place
+#                      held in the replaced transcript is not carried over). World `headers-acp` (SIRIO_FIXTURE_MODELS=1): an
+#                      OpenCode reply's `model` is Sonnet, the catalogue's name for the selection; `switch hold` (a reply, a tool
+#                      call, a gate, a second reply) is held at its gate while a real click on the measured `modelChip`, then Down and
+#                      Enter, pick Opus: once released both replies still say Sonnet (the selection when the prompt was sent), and a
+#                      turn sent after the pick is answered under Opus. World `headers-you`
+#                      (no user.name in the repository, GIT_CONFIG_NOSYSTEM=1): `name` is You once `nameRead` is 1. World
+#                      `headers-global` (a ~/.gitconfig of the world with [user] name = Grace Lin): `name` is Grace Lin. World
+#                      `headers-wheel` (the first world: restarted after its `showcase` turn, so the transcript's rows were
+#                      never drawn by the process and gpui cannot say whether the list is at its end): a real X wheel over the
+#                      transcript (xdotool buttons 4 and 5, no `scrollBy`): up from the tail while `two replies hold` is held
+#                      (`jumpFresh` 0, and 2 once released), down one notch at a time until `tailFollowing` is 1, and no notch
+#                      after it: the last frame drew no button (`jumpFresh` absent, frame wheel-at-end), up again: `jumpFresh` is 0
 #
 # Every check prints `OK: <scenario>: <what>`; a failed one prints `FAIL: <scenario>: <why>`, its scenario ends
 # there and the run goes on with the next one. The run prints CHAT RICHER MESSAGES E2E OK (<n> checks) and exits 0
@@ -78,6 +105,10 @@ set -eEuo pipefail
 # Usage: Scripts/Tests/test-chat-richer-messages-e2e.sh [--out-dir DIR] [--display :N] [--only NAME[,NAME...]]
 #   --display :N   the Xvfb this script starts and stops, on :140 to :159 (default :140), never $DISPLAY
 #   --only         runs some scenarios and prints CHAT RICHER MESSAGES E2E PARTIAL instead
+#   SIRIO_RICHER_E2E_SKIP_WHEEL=1   (an environment variable, with --only) leaves the `headers-wheel` world out of scenario
+#                  `headers`, for mutation proofs: that world runs first and a scenario stops at its first red check, so a
+#                  mutation that breaks its real-wheel checks never reaches the verb-driven checks after it; the transcript says
+#                  the world was skipped. Refused without --only: a run without the world is not a full run
 #
 # Needs: python3 with gi (GTK 3) for the clipboard, xdotool, xwininfo, xprop, xdpyinfo, import, identify, Xvfb,
 # Mesa's lavapipe, and the checkout's own build (this script runs `cargo build -p sirio --bin sirio` and
@@ -95,7 +126,7 @@ while [ $# -gt 0 ]; do
     --out-dir) OUT_DIR="${2:?--out-dir needs a directory}"; shift 2 ;;
     --display) DISPLAY_TARGET="${2:?--display needs :N}"; shift 2 ;;
     --only) ONLY="${2:?--only needs scenario names}"; shift 2 ;;
-    -h|--help) sed -n '3,84p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '3,115p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done

@@ -63,6 +63,7 @@ async fn ely_theme_change_preserves_chat_state_and_bezel_palette(cx: &mut TestAp
                 text: "Selezione 🌙 e testo Unicode\n".repeat(4),
                 document: parse_chat_markdown(&"Selezione 🌙 e testo Unicode\n".repeat(4)),
                 stream: None,
+                meta: ReplyMeta::default(),
             });
         }
         v.control_compose("bozza 🌙 non inviata", cx);
@@ -178,6 +179,7 @@ async fn ely_unicode_selection_survives_row_remeasurement(cx: &mut TestAppContex
             text: "Risposta **Unicode β**".into(),
             document: parse_chat_markdown("Risposta **Unicode β**"),
             stream: None,
+            meta: ReplyMeta::default(),
         });
         v.push_entry(unicode_tool());
         for _ in 0..18 {
@@ -185,6 +187,7 @@ async fn ely_unicode_selection_survives_row_remeasurement(cx: &mut TestAppContex
                 text: "continuazione\n".repeat(8),
                 document: parse_chat_markdown(&"continuazione\n".repeat(8)),
                 stream: None,
+                meta: ReplyMeta::default(),
             });
         }
         let end = v.transcript_entry_ranges()[2].end;
@@ -305,6 +308,7 @@ async fn ely_tool_and_thought_expansion_survives_virtualization(cx: &mut TestApp
                     text: "long row\n".repeat(6),
                     document: parse_chat_markdown(&"long row\n".repeat(6)),
                     stream: None,
+                    meta: ReplyMeta::default(),
                 });
             }
             v.list_state.scroll_to(gpui::ListOffset {

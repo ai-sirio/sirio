@@ -28,6 +28,7 @@ pub(super) fn chat_with<'a>(
                 text: (*reply).into(),
                 document: parse_chat_markdown(reply),
                 stream: None,
+                meta: ReplyMeta::default(),
             });
         }
     });
@@ -179,6 +180,7 @@ async fn a_finished_reply_equals_a_one_chunk_reply(cx: &mut TestAppContext) {
                     text,
                     document,
                     stream,
+                    ..
                 } => Some((text, document, stream)),
                 _ => None,
             })
@@ -235,6 +237,7 @@ async fn a_streamed_reply_is_the_linked_build_of_its_text_so_far(cx: &mut TestAp
                 text,
                 document,
                 stream,
+                ..
             }) = chat.entries.last()
             else {
                 panic!("the reply is the last row");
@@ -281,6 +284,7 @@ async fn a_chunk_after_stop_starts_no_stream(cx: &mut TestAppContext) {
             text,
             document,
             stream,
+            ..
         }) = chat.entries.last()
         else {
             panic!("the reply is the last row");
@@ -579,13 +583,16 @@ async fn a_drag_from_the_users_prose_into_a_reply_is_one_selection(cx: &mut Test
             text: "an answer that follows".into(),
             document: parse_chat_markdown("an answer that follows"),
             stream: None,
+            meta: ReplyMeta::default(),
         });
     });
     refresh_frame(cx);
 
     let question = cx.debug_bounds("user-bubble-0").expect("the question is drawn");
     let reply = cx.debug_bounds("assistant-response-1").expect("the reply is drawn");
-    let from = point(question.right() - px(60.0), question.center().y);
+    // In the prose: the message's box also holds its header above and its avatar beside, so the
+    // box's centre and its edge are no longer where the text is.
+    let from = point(question.right() - px(80.0), question.bottom() - px(20.0));
     let to = point(reply.left() + px(60.0), reply.top() + px(8.0));
     cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());

@@ -26,9 +26,23 @@ use gpui::{
 
 use super::Chat;
 
+/// Whether the list's offset is at its scroll maximum, by the numbers the transcript's scrollbar
+/// reads: the inequality gpui's layout uses to engage the tail again (within a pixel of the
+/// maximum, with something to scroll), not the whole of its rule. gpui checks it at the layout
+/// after a frame's render, once the rows in view are measured, and not while its anchor is
+/// provisional (a row not ready to be measured; the transcript registers no readiness hook, so
+/// it never is). This reads the maximum the layout before the render left, so it can say yes a
+/// frame before gpui does, and it holds where `is_scrolled_to_end` answers `None` (rows never
+/// drawn). The list element sets no padding of its own, so the scrollbar's maximum is gpui's
+/// scroll maximum.
+pub(super) fn sits_at_scroll_end(list: &ListState) -> bool {
+    let max = list.max_offset_for_scrollbar().y;
+    max > px(0.0) && -list.scroll_px_offset_for_scrollbar().y >= max - px(1.0)
+}
+
 impl Chat {
     /// The "jump to latest" affordance, for a list: nothing while the
-    /// transcript follows its tail, a disc floating over the list's bottom
+    /// reader is at the newest row (`Chat::at_newest_row`), a disc floating over the list's bottom
     /// edge once the reader scrolls away. Laid inside the transcript
     /// container (which is `relative`), so it is centred on the prose column
     /// rather than the pane.
@@ -41,9 +55,12 @@ impl Chat {
         _bezel_theme: &bezel_theme::Theme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if self.list_state.is_following_tail() {
+        let fresh = (!self.at_newest_row()).then(|| self.fresh_since_left());
+        #[cfg(debug_assertions)]
+        self.jump_drawn.set(fresh);
+        let Some(fresh) = fresh else {
             return Empty.into_any_element();
-        }
+        };
         div()
             .absolute()
             .left_0()
@@ -59,7 +76,7 @@ impl Chat {
                     .child(self.disc_probe())
                     .child(ely_gpui_component::chat::ScrollToBottomButton::new(
                         "chat-latest-action",
-                        0,
+                        fresh,
                         {
                             let chat = cx.entity();
                             move |_, cx| {

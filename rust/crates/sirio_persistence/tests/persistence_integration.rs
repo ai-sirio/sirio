@@ -632,6 +632,8 @@ fn sample_chat_transcript() -> ChatTranscript {
                     },
                     ChatEntry::AssistantMessage {
                         text: "I will inspect it now.".into(),
+                        at: None,
+                        model: None,
                     },
                     ChatEntry::ToolCall {
                         id: "tool-1".into(),
@@ -667,6 +669,8 @@ fn sample_chat_transcript() -> ChatTranscript {
                     },
                     ChatEntry::AssistantMessage {
                         text: "The change was applied.".into(),
+                        at: None,
+                        model: None,
                     },
                 ],
             },
@@ -896,6 +900,8 @@ fn chat_transcript_retains_newest_complete_turns_under_one_megabyte() {
         .map(|index| ChatTurn {
             entries: vec![ChatEntry::AssistantMessage {
                 text: format!("marker-{index}-{}", "x".repeat(100_000)),
+                at: None,
+                model: None,
             }],
         })
         .collect();
@@ -911,11 +917,11 @@ fn chat_transcript_retains_newest_complete_turns_under_one_megabyte() {
         .expect("some newest turns fit");
     assert!(restored.turns.len() < 20, "old turns must be pruned");
     let first_text = match &restored.turns[0].entries[0] {
-        ChatEntry::AssistantMessage { text } => text,
+        ChatEntry::AssistantMessage { text, .. } => text,
         entry => panic!("unexpected restored entry: {entry:?}"),
     };
     let last_text = match &restored.turns.last().expect("last turn").entries[0] {
-        ChatEntry::AssistantMessage { text } => text,
+        ChatEntry::AssistantMessage { text, .. } => text,
         entry => panic!("unexpected restored entry: {entry:?}"),
     };
     assert!(!first_text.starts_with("marker-0-"));

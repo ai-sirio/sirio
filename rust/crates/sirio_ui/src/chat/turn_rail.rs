@@ -391,6 +391,7 @@ mod tests {
             text: text.into(),
             document: crate::chat::parse_chat_markdown(text),
             stream: None,
+            meta: crate::chat::reply_meta::ReplyMeta::default(),
         }
     }
     fn tool(id: &str) -> Entry {
