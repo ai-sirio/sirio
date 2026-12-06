@@ -1,6 +1,6 @@
 # One colour source: Sirio's theme without bezel-theme in the UI
 
-**Status:** draft, 2026-12-06. Closes sub-project 7 of the bezel → Ely migration
+**Status:** approved by Enzo, 2026-12-06. Closes sub-project 7 of the bezel → Ely migration
 (`docs/superpowers/specs/2026-10-01-sirio-theme-on-ely-palette-design.md`, roadmap).
 
 ## Intent
