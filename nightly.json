@@ -1,23 +1,23 @@
 {
   "schema": 1,
   "channel": "nightly",
-  "version": "0.50.1-nightly.202611261157",
-  "notes": "Nightly tracks main. This build is commit 9ac8784df407e3ed2672b0efba77f7fa77a95fe1.",
+  "version": "0.50.1-nightly.202612061129",
+  "notes": "Nightly tracks main. This build is commit b0c5e2e39c49372f6637335961cadba1ac57c343.",
   "artifacts": {
     "darwin-aarch64": {
-      "url": "https://github.com/ai-sirio/sirio/releases/download/nightly-202611261157/Sirio-0.50.1-nightly.202611261157-update.dmg",
-      "sha256": "41fd7167747fc3a052118c2000a6fd7d722d107f81a919361bb5e663ff9cf7dc",
-      "signature": "BL6sDjs5H9J5D7OUpICgm6FPRGUTct0JiPDkDGSBLMgdiqaSq5sH2sGvrmnnZCruD7CpoPrRgg3mSDCobs/0AQ=="
+      "url": "https://github.com/ai-sirio/sirio/releases/download/nightly-202612061129/Sirio-0.50.1-nightly.202612061129-update.dmg",
+      "sha256": "59129daade6800060cde7e4f7b23cd3cfff1d98471e04a17c78c73721ea03793",
+      "signature": "YOpRVBF41B38WWOPNxw05WrZ7T8JTurOGW3PqWYt0OFV/v+KGmPAFNQbdNj+w+ElUj5jJo2782zT5q3A6PBODA=="
     },
     "linux-x86_64": {
-      "url": "https://github.com/ai-sirio/sirio/releases/download/nightly-202611261157/Sirio-0.50.1-nightly.202611261157-x86_64-update.AppImage",
-      "sha256": "e7817bc1debf6f2ac4e8295ee47fe60111ad0351fdffa83106ca9a7171527b3e",
-      "signature": "kZjbKeZ3PSufvS1orU6wYTPg3Bi0UCYyfYlJGzpY8UTZZJ0U0I+5iihfZR73AfOJQgDWlkZQPQejJGwAt3aGBA=="
+      "url": "https://github.com/ai-sirio/sirio/releases/download/nightly-202612061129/Sirio-0.50.1-nightly.202612061129-x86_64-update.AppImage",
+      "sha256": "5c05661a2368dbf127fa2c064bfc0f983508cc3c23e20ff6da8884b9678da552",
+      "signature": "9hllKLH92zqCxKzl+MqWzh2fSqSzZH1V0ixfQarfuRP4VuTJZcx9E+/q7PuKhu416DVYsh0QivkT1i32z6crBA=="
     },
     "windows-x86_64": {
-      "url": "https://github.com/ai-sirio/sirio/releases/download/nightly-202611261157/SirioSetup-0.50.1-nightly.202611261157-update.exe",
-      "sha256": "c98d0bc22ca7ceb15dedbff6c1339ae437de5cbf038fe6021833035203b341fa",
-      "signature": "ondm/nWqOQhxpPjYApseiBxyi/6Xi7whf29n9GnbLCpaxQqjDFnpr+Wuf42WvNBisGtJAdTsgY2PmJatB3qjDw=="
+      "url": "https://github.com/ai-sirio/sirio/releases/download/nightly-202612061129/SirioSetup-0.50.1-nightly.202612061129-update.exe",
+      "sha256": "3663907f36917a88c29d987610b2fa178f9dd9bd6f1f49dac19aa08c074b3d73",
+      "signature": "RG1BFQcvnBtK73hl1M7eyePi7CaEbEzvcDBSml+xKVJn/uAxORApZNPbLMyHhRK60c4+lIVmYNHiSq/rmk4dAw=="
     }
   }
 }
