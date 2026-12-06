@@ -1353,6 +1353,33 @@ Scripts/Tests/test-capture-diff.sh   # -> prints "CAPTURE DIFF CONTRACT OK"
 # and prints CAPTURE DIFF IDENTICAL, CAPTURE DIFF OK (...) or CAPTURE DIFF FAILED (...).
 Scripts/bezel-off-captures.sh --out-dir DIR --xvfb   # -> prints "CAPTURES OK: DIR (<n> frames)"
 
+# The pixel proof of the one colour source (docs/testing/theme-single-source/README.md): every
+# surface the colours of bezel-theme reach, in real isolated debug Sirios (the chat E2E harness's
+# World: its own HOME, XDG tree, database, control socket and host root, the stub claude) on a private
+# Xvfb (:91, never $DISPLAY) with Mesa's lavapipe and SIRIO_REDUCED_MOTION=1, where a frame repeats
+# byte for byte. Four combinations, Argilla (its own text ladder) and Notte, each dark and light,
+# written into the world's database before launch the way visual-sweep.sh --setting writes them;
+# 27 frames each: the composer's chips (Fast on, a chip hovered), the titlebar button, a Markdown reply
+# with code and its sideways bar at rest, hovered and dragged, a tool-call card, an open thought, the
+# transcript with its turn rail and its scrollbar hovered and dragged (the pane launcher is in all of
+# them), the file view with highlighted Rust, a terminal (its scrollbar at rest, hovered and dragged, the close
+# confirmation of a tab that runs something), the Agents, Language Servers and Git Hosting pages, the
+# History view while its git log is held (the loading state), the worktree combobox shut and open, and
+# the Changes view's diff with its sideways bar. Each step proves it did something (the frame differs
+# from the one before inside the region it touched); a surface that cannot be reached is printed as
+# NOT REACHED: <surface> (<why>), a frame is taken once three captures in a row are equal, and one that
+# never settles is printed UNSTABLE and fails the run. It needs a debug build (the transcript verbs are
+# debug-only), Mesa's lavapipe, Xvfb, xdotool, ImageMagick and git. --capture DIR [--bin PATH]
+# [--display :N] [--only argilla-dark,...] [--worlds chat,...] writes DIR/<base>-<appearance>/<state>.png
+# and DIR/transcript.log; sirioctl and sirio-host are taken from beside --bin, so a directory holding a
+# copy of the three is a build of its own and the before frames never depend on a later build.
+# --compare BEFORE AFTER [--no-masks] compares two sets exactly (8-bit RGBA, no tolerance) outside the
+# named MASKS at the top of the script (the time under each chat message, the tool-call card's duration, the
+# Agents header's Refreshed clock), writes AFTER/../comparison.txt and AFTER/../diff/, and prints one line per differing frame with
+# its bounding box; a frame on one side only, or of another size, differs; it exits 1 on a difference.
+Scripts/Tests/test-theme-pixels-e2e.py --capture DIR --bin PATH   # -> prints "THEME PIXELS CAPTURED (<n> frames)"
+Scripts/Tests/test-theme-pixels-e2e.py --compare BEFORE AFTER   # -> prints "THEME PIXELS MATCH (<n> frames)"
+
 # The opt-in live tests of program status (hand-launched agents), never in Scripts/ci.sh: the
 # real CLIs against local fake model APIs (tests/live/*.py, 127.0.0.1, a free port), each under a
 # private HOME and XDG_*, with the child's environment built from nothing and each CLI resolved
