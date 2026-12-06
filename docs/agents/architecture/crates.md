@@ -125,7 +125,8 @@ derives bezel's own tokens, which the `sirio_ui` modules
 that read a `bezel_theme::Theme` (the settings scaffold, the chat's controls
 and tool-call rows, the titlebar among them) draw with. A bezel bump
 therefore changes those modules, not Sirio's tokens. `ThemeMode`
-is bezel-theme's `AppearanceMode` re-exported; the only other appearance enum
+is Sirio's own enum (`sirio_theme/src/appearance_mode.rs`, a port of bezel-theme's
+`AppearanceMode`); the only other appearance enum
 is `sirio_persistence::AppearanceMode`, which carries the serde contract, and
 `sirio`'s `main.rs` holds the single conversion between them.
 

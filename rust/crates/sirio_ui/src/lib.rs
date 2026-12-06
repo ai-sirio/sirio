@@ -84,6 +84,7 @@ pub mod settings;
 pub mod sidebar;
 pub mod status;
 pub mod status_bar;
+pub mod syntax_color;
 pub mod tab_bar;
 pub mod text_selection;
 pub mod titlebar;

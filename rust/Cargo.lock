@@ -7958,6 +7958,7 @@ dependencies = [
  "ely-palette",
  "fontdb",
  "gpui-pre",
+ "serde",
  "ttf-parser",
 ]
 

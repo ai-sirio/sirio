@@ -19,35 +19,56 @@ output stays.
 
 ## Re-run
 
+The proof, which writes `mapping-proof.txt` and is safe to run at any time. `pipefail` matters: without it
+a broken proof still ends in `tee`'s exit code, 0.
+
 ```bash
-cd rust && cargo run -p sirio_ui --example theme_mapping -- ../docs/testing/theme-single-source/mapping.tsv | tee ../docs/testing/theme-single-source/mapping-proof.txt
+(set -o pipefail; cd rust && cargo run -p sirio_ui --example theme_mapping -- ../docs/testing/theme-single-source/mapping.tsv | tee ../docs/testing/theme-single-source/mapping-proof.txt)
+```
+
+**The next command overwrites `before/`**, the reference of the whole migration. Run it only on the tree before
+the migration, and never to refresh the directory after a read has moved:
+
+```bash
 cd rust && cargo run -p sirio_ui --example theme_dump -- ../docs/testing/theme-single-source/before
 ```
 
 `before/` was written on `0f01cf80e` with `theme_dump` unchanged. That command reproduces it only on the
-tree before the migration: it is the reference the later dumps are compared with, so do not regenerate it
-after a read has moved. It has 36 combinations: `sirio.tsv` has 36 distinct first columns and `bezel.txt` 36 `== <combination>`
+tree before the migration: it is the reference the later dumps are compared with. It has 36 combinations: `sirio.tsv` has 36 distinct first columns and `bezel.txt` 36 `== <combination>`
 headers.
 
 The last line of the proof is `THEME MAPPING HOLDS (<rows> rows × 36 combinations, <p> pending)`, or
 `THEME MAPPING BROKEN` after one `BROKEN` line per failing row and combination, and the process
-exits non-zero. On this tree: `THEME MAPPING HOLDS (84 rows × 36 combinations, 75 pending)`.
+exits non-zero. A table with no rows is broken too. On this tree: `THEME MAPPING HOLDS (84 rows × 36 combinations, 0 pending)`.
 
 ## How a row reads
 
 - `read` is the bezel expression: `Theme.<field>`, `ink(α)` (the free function, which follows the
   appearance mirror), `Theme.ink(α)` (the method), a radius helper or constant, a spacing constant
   (`SPACE_XS`), `Theme.syntax.<field>` (the Markdown code palette) or `SyntaxPalette(file).<field>`
-  (the file view's palette, as `Theme::syntax_palette()` returns it today). One read that paints different
-  things at different sites has one row per meaning, each with its own `sirio` name and `sites`.
-- `sirio` is the replacing Sirio expression, or `new:<name>` for a token that does not exist yet.
+  (the file view's palette, as `Theme::syntax_palette()` returns it today), or one of the two branches
+  of the settings card's fill, `Theme.card_glass_bg()@opaque` and `Theme.card_glass_bg()@macos`. One read
+  that paints different things at different sites has one row per meaning, each with its own `sirio` name
+  and `sites`.
+- `sirio` is the replacing Sirio expression: `ely.<token>`, `sirio.<token>`, `radii.<field>`,
+  `spacing::XS` to `spacing::LG`, `ink(α)`, `settings_card_fill(false)` or `settings_card_fill(true)`,
+  `markdown_code_syntax.<kind>` or `syntax_colors.<kind>`. A `new:` in front of a name says the token may
+  not exist yet, for a row written before its token; it is stripped before the name is looked up, so a token
+  that exists is compared whatever the prefix says, and no `new:` is left once a token is added.
 - `sites` are the files that make the read, comma-separated, as paths under `rust/crates`.
 - `kind` is `colour`, `radius` or `length`. Colours are compared as `round(c × 255)` per sRGB channel and
   for alpha, radii and lengths as the exact `f32`. A colour with alpha 0 still compares every channel. A
   row whose kind differs from what a side evaluates to fails: a length never matches a radius.
 - `status` is `match` or `pending`. A Sirio name that resolves is compared whatever the status says.
-  One that does not resolve is pending when the status is `pending` or the name starts with `new:`, and
-  a failure otherwise. A `read` name the example does not know is always a failure.
+  One that does not resolve is pending when the status is `pending` or the name started with `new:`, and
+  a failure otherwise. A name in a namespace whose members are fixed is a failure when it is not one of them,
+  pending or not: `ely.<token>` is checked against Ely's `Palette::NAMES`, and `syntax_colors.<kind>` and
+  `markdown_code_syntax.<kind>` against the 24 token kinds. A `read` name the example does not know is
+  always a failure.
+- A code-palette row is evaluated through the function the UI calls, `color(kind)`: on bezel's
+  `SyntaxPalette` for the bezel side and on `sirio_ui::syntax_color::SyntaxColorsExt` for the Sirio side, for
+  the kind a field is named after (`type_name` is `HighlightKind::TypeName`). An arm of either that returns
+  the wrong field turns its rows red.
 
 ## What the run found
 
@@ -58,35 +79,53 @@ Starting from the candidates of the spec's section 3:
   `ely.fg_subtle`, `sirio.ring`, `ely.success`, `ely.danger`) in all 36 combinations.
 - `Theme.input_bg` is `ely.sunken` only when opaque: in the 18 translucent combinations Ely's fades it.
   The same holds for `Theme.surface` against `ely.bg` and `Theme.surface_raised` against
-  `ely.surface` (neither is read by the UI, so neither has a row). `input_bg` takes a new token.
+  `ely.surface` (neither is read by the UI, so neither has a row). `input_bg` takes a new token,
+  `sirio.field_fill`.
 - `Theme.text` is `ely.fg` only for Argilla and Grafite (8 of 36 combinations); the other 7 bases
-  differ. It takes a new token, and two rows, because it paints two things: the text colour of the settings
-  headings, row titles and select trigger, and the fill of the active tick of the turn rail.
+  differ. It takes two new tokens, because it paints two things: `sirio.title_text`, the text colour of the
+  settings headings and row titles and of a select's closed face (the worktree picker's), and `sirio.turn_tick_active`, the fill of the active tick
+  of the turn rail. They hold one value and are two tokens so that tuning one cannot move the other.
 - `Theme.solid` and `Theme.on_solid` are `sirio.solid` and `sirio.on_solid` for 7 bases and differ for
-  Argilla and Grafite (8 combinations each). They paint the Fast-mode chip when it is on, and take new tokens.
+  Argilla and Grafite (8 combinations each). They paint the Fast-mode chip when it is on, and take
+  `sirio.toggle_on_fill` and `sirio.toggle_on_label`.
 - `Theme.card_glass_bg()` depends on the platform, which no other read does. bezel's `is_glass()` reads a
   frost alpha that `Theme::GLASS_ALPHA` sets to 0.80 on macOS and 1.0 elsewhere (`layout.rs:41`), and only
   bezel's own `Theme::install` changes it (`install.rs:26`, through the `pub(crate)` `set_frost`), which Sirio
-  does not call: it installs through `install_custom`. So the proof, run on Linux, sees `surface` (equal to
-  `sirio.dialog_surface` in all 36 combinations), while on macOS the settings card paints `surface` at alpha
-  0.40 in every combination, translucent or not (`glass.rs:104-110`). Two rows carry the two branches:
-  `Theme.card_glass_bg()` (as the running platform computes it) and `Theme.card_glass_bg()@macos` (the 0.40
-  branch written out, because it cannot be called here). Both are `new:` rows.
+  does not call: it installs through `install_custom`. So the settings card paints `surface` on Linux and
+  Windows, and on macOS `surface` at alpha 0.40 in every combination, translucent or not
+  (`glass.rs:104-110`). The proof runs on any host, so it calls neither: `Theme.card_glass_bg()@opaque` writes
+  the first branch out and `Theme.card_glass_bg()@macos` the second. The Sirio side is the frozen token
+  `sirio.settings_card` (bezel's `surface`) and `Theme::settings_card_fill(frosted)`, which takes the decision
+  as an argument: `settings_card_fill(false)` and `settings_card_fill(true)`. Its call site passes
+  `cfg!(target_os = "macos")`.
 - bezel's stored base radius is its default 8 px, because only `Theme::install` sets it. So
   `panel_radius()` is 10, `button_radius()` and `BASE_RADIUS` 8, `control_radius()` 6,
   `surface_radius()` 12 and `BASE_RADIUS*0.5` 4. A Sirio radius is reused only when its meaning matches as
   well as its value. `radii.control` (6 px) is the one that does: `control_radius()` has one site, the
   skeleton rows of a loading list, and Sirio draws its list rows with `control`. A radius that shares a
   value with `chip`, `code_block`, `toast` or `user_pill` does not share its meaning (a settings card is
-  not the chat user pill), so each takes its own `new:` field, one per thing it rounds: `BASE_RADIUS` is
-  the settings controls card in `controls.rs` and the modal sheet in `modal.rs`, `panel_radius()` the
-  launcher tile, the agent tile and the tool-run box.
+  not the chat user pill), so each takes its own field, one per thing it rounds: `BASE_RADIUS` is
+  `radii.settings_controls_card` in `controls.rs` and `radii.modal_sheet` in `modal.rs`, `panel_radius()` is
+  `radii.launcher_tile`, `radii.agent_tile` and `radii.tool_run_box`, `button_radius()` is
+  `radii.select_trigger`, `surface_radius()` is `radii.settings_card` and `BASE_RADIUS*0.5` is
+  `radii.titlebar_button`.
 - The four spacing steps are lengths: `SPACE_XS/SM/MD/LG` are 4, 8, 12 and 16 px, one
-  row each, `spacing::XS` to `spacing::LG` on the Sirio side, all pending.
+  row each, `spacing::XS` to `spacing::LG` on the Sirio side.
 - The file view's palette rows read `Theme::syntax_palette()` on the bezel side, which is what the file view
-  reads today, and `syntax_colors.<field>` on the Sirio side. The Markdown code palette (bezel's branded
-  `syntax`) waits for `markdown_code_syntax.<field>`. Both sets of 24 rows are pending.
-- The `ink` rows wait for `Theme::ink`; their bezel side already follows each combination's appearance.
+  reads today, and `Theme::syntax_colors()` on the Sirio side, written separately from it so that the rows
+  compare two bodies.
+- The Markdown code palette is not bezel's constructors fed with Sirio tokens, as the first plan had it.
+  bezel builds it from three literals (`palettes.rs`: a grey for the text, one for the comment, a red), then
+  `Brand::apply` tints every grey slot with the base colour, and the grey ladders of Neutral, Onice, Argilla and
+  Grafite never touch it. So `syntax.variable` is `Theme.text` in 14 of the 18 base-and-appearance pairs and
+  not for Argilla and Grafite, and the light red is not `Theme.danger`. The four hues (indigo, pink, emerald,
+  amber) and the red do not move with the base colour, so they are one value per appearance; the text and the
+  comment have 8 values across the 9 bases (Neutral and Onice coincide). All seven are frozen in `presets.rs`
+  (`sirio.markdown_code_text`, `markdown_code_comment`, `markdown_code_indigo`, `markdown_code_pink`,
+  `markdown_code_emerald`, `markdown_code_amber`, `markdown_code_red`), and `Theme::markdown_code_syntax()`
+  assigns them to the 24 kinds as bezel's `SyntaxPalette::dark` and `light` do. The 24 rows prove the result.
+- The `ink` rows compare `Theme::ink` with bezel's `ink`, which follows each combination's appearance
+  through the mirror, and with its method.
 
 ## Not in the table
 

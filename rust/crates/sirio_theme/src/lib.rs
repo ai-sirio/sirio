@@ -32,30 +32,28 @@
 //! treats a missing or silent portal as **dark**, not light. macOS keeps the
 //! old behavior: `NSAppearance` is synchronous and authoritative there.
 
-use gpui::{App, FontWeight, Global, Hsla, Pixels, Rgba, Size, WindowAppearance, px, rgb, size};
+use gpui::{
+    App, FontWeight, Global, Hsla, Pixels, Rgba, Size, WindowAppearance, hsla, px, rgb, size,
+};
 use std::borrow::Cow;
 use std::collections::HashSet;
 
 use std::ops::Deref;
 use std::sync::OnceLock;
 
-/// The appearance selected by Sirio's appearance setting.
-///
-/// This is bezel's enum under Sirio's name. It used to be a third
-/// `System`/`Light`/`Dark` declaration beside bezel's and the persisted one;
-/// the name is kept because it reads better next to `Appearance` (the
-/// *resolved* one) and because it keeps `sirio_persistence::AppearanceMode`
-/// unambiguous at the one place both are in scope, `sirio`'s `main.rs`.
+mod appearance_mode;
 mod base_color;
 mod font_pair;
 mod presets;
+mod syntax_colors;
 
 pub use ely_palette;
 
 pub use base_color::BaseColor;
 pub use font_pair::{Face, FaceRole, FontPair};
+pub use syntax_colors::SyntaxColors;
 
-pub use bezel_theme::appearance::AppearanceMode as ThemeMode;
+pub use appearance_mode::ThemeMode;
 
 /// The resolved light/dark appearance of an active [`Theme`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,8 +75,7 @@ impl From<WindowAppearance> for Appearance {
 
 /// Resolves a selected mode against the window appearance.
 ///
-/// A free function rather than an inherent method: [`ThemeMode`] is bezel's
-/// type now, so this crate cannot add methods to it.
+/// A free function beside [`resolve_mode_linux`], which it shares its caller with.
 fn resolve_mode(mode: ThemeMode, system_appearance: WindowAppearance) -> Appearance {
     match mode {
         ThemeMode::System => system_appearance.into(),
@@ -108,6 +105,14 @@ fn resolve_mode_linux(mode: ThemeMode, system_appearance: WindowAppearance) -> A
         ThemeMode::Dark => Appearance::Dark,
     }
 }
+
+/// How much of its tone a settings card keeps over a frosted window.
+const SETTINGS_CARD_FROST_OPACITY: f32 = 0.40;
+
+/// The light appearance's multiplier on the alpha of [`Theme::ink`]: the same number as in
+/// the dark appearance, because the subtle fills are quoted in very low alphas that halving
+/// would erase.
+const INK_LIGHT_SCALE: f32 = 1.0;
 
 /// The colours Ely's `Palette` has no field for, or whose value differs
 /// from the Ely field of the same meaning (spec §3.2). Each field's doc says
@@ -186,11 +191,52 @@ pub struct SirioColors {
     pub diff_del: Hsla,
     /// Deletion diff background — translucent danger wash.
     pub diff_del_bg: Hsla,
+    /// The headings and row titles of a settings page, and the value on a
+    /// select's closed face (the worktree picker's): the body text at full
+    /// contrast. Not `ely.fg`, which is softened for every base except Argilla
+    /// and Grafite.
+    pub title_text: Hsla,
+    /// The tick that marks the turn in view on the chat's turn rail. The value
+    /// of [`SirioColors::title_text`], kept as its own token so that tuning one
+    /// cannot move the other.
+    pub turn_tick_active: Hsla,
+    /// The fill of a select's closed face. Unlike `ely.sunken`, which holds the
+    /// same tone while the window is opaque, it is never faded by translucency.
+    pub field_fill: Hsla,
+    /// The fill of a composer chip that is switched on (the Fast-mode chip).
+    /// The value of [`SirioColors::solid`] for every base except Argilla and
+    /// Grafite.
+    pub toggle_on_fill: Hsla,
+    /// The label of a composer chip that is switched on. The value of
+    /// [`SirioColors::on_solid`] for every base except Argilla and Grafite.
+    pub toggle_on_label: Hsla,
+    /// A settings card's own tone, before [`Theme::settings_card_fill`] decides
+    /// whether a frosted window thins it. Never faded by translucency.
+    pub settings_card: Hsla,
+    /// The text of Markdown code that no token class colours: variables,
+    /// parameters, operators and punctuation. It moves with the base colour,
+    /// and is not [`SirioColors::title_text`] for Argilla and Grafite.
+    pub markdown_code_text: Hsla,
+    /// Comments in Markdown code.
+    pub markdown_code_comment: Hsla,
+    /// Keywords and functions in Markdown code. The four hues of that palette
+    /// do not move with the base colour.
+    pub markdown_code_indigo: Hsla,
+    /// Special strings, escapes, built-in functions, macros, special variables
+    /// and tags in Markdown code.
+    pub markdown_code_pink: Hsla,
+    /// Strings, built-in types and constants in Markdown code.
+    pub markdown_code_emerald: Hsla,
+    /// Numbers, booleans, types, constructors, properties, attributes and
+    /// labels in Markdown code.
+    pub markdown_code_amber: Hsla,
+    /// Invalid tokens in Markdown code.
+    pub markdown_code_red: Hsla,
 }
 
 impl SirioColors {
     /// Every field with its name, in declaration order.
-    pub fn named(&self) -> [(&'static str, Hsla); 21] {
+    pub fn named(&self) -> [(&'static str, Hsla); 34] {
         [
             ("canvas", self.canvas),
             ("frame_surface", self.frame_surface),
@@ -213,6 +259,19 @@ impl SirioColors {
             ("diff_add_bg", self.diff_add_bg),
             ("diff_del", self.diff_del),
             ("diff_del_bg", self.diff_del_bg),
+            ("title_text", self.title_text),
+            ("turn_tick_active", self.turn_tick_active),
+            ("field_fill", self.field_fill),
+            ("toggle_on_fill", self.toggle_on_fill),
+            ("toggle_on_label", self.toggle_on_label),
+            ("settings_card", self.settings_card),
+            ("markdown_code_text", self.markdown_code_text),
+            ("markdown_code_comment", self.markdown_code_comment),
+            ("markdown_code_indigo", self.markdown_code_indigo),
+            ("markdown_code_pink", self.markdown_code_pink),
+            ("markdown_code_emerald", self.markdown_code_emerald),
+            ("markdown_code_amber", self.markdown_code_amber),
+            ("markdown_code_red", self.markdown_code_red),
         ]
     }
 }
@@ -427,6 +486,17 @@ impl ThemeColors {
     }
 }
 
+/// The four layout steps the settings pages, modals and launchers lay out with, as plain
+/// lengths in logical pixels. Their values are the ones bezel's `SPACE_XS` to `SPACE_LG`
+/// had; they do not depend on the theme, so they are constants rather than fields of
+/// [`Spacing`].
+pub mod spacing {
+    pub const XS: f32 = 4.0;
+    pub const SM: f32 = 8.0;
+    pub const MD: f32 = 12.0;
+    pub const LG: f32 = 16.0;
+}
+
 /// Spacing and geometry tokens, re-valued to waku's measured scale
 /// (4/6/7/8/12/13 radius steps; 48px bars; 2/4/6/8/10/12/14/20 spacing).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -532,6 +602,22 @@ pub struct Radii {
     pub user_pill: Pixels,
     /// The composer card (13px).
     pub composer: Pixels,
+    /// The card that holds the controls of a settings page (8px).
+    pub settings_controls_card: Pixels,
+    /// The sheet of a modal (8px).
+    pub modal_sheet: Pixels,
+    /// A button of the title bar (4px).
+    pub titlebar_button: Pixels,
+    /// A tile of the pane launcher (10px).
+    pub launcher_tile: Pixels,
+    /// A tile of the Agents settings page (10px).
+    pub agent_tile: Pixels,
+    /// The box a tool run is drawn in (10px).
+    pub tool_run_box: Pixels,
+    /// The closed face of a select (8px).
+    pub select_trigger: Pixels,
+    /// A settings section card (12px).
+    pub settings_card: Pixels,
 }
 
 impl Default for Radii {
@@ -551,6 +637,16 @@ impl Default for Radii {
             toast: px(10.0), // bezel BASE_RADIUS * 1.25
             user_pill: px(12.0), // bezel BASE_RADIUS * 1.5
             composer: px(13.0), // bezel BASE_RADIUS * 1.625
+            // The fields below are one per thing they round, so tuning one cannot
+            // move another that happens to share its value.
+            settings_controls_card: px(8.0), // bezel BASE_RADIUS
+            modal_sheet: px(8.0), // bezel BASE_RADIUS
+            titlebar_button: px(4.0), // bezel BASE_RADIUS * 0.5
+            launcher_tile: px(10.0), // bezel panel_radius()
+            agent_tile: px(10.0), // bezel panel_radius()
+            tool_run_box: px(10.0), // bezel panel_radius()
+            select_trigger: px(8.0), // bezel button_radius()
+            settings_card: px(12.0), // bezel surface_radius()
         }
     }
 }
@@ -1368,6 +1464,33 @@ impl Theme {
             self.sirio.brand_coral,
         ];
         lanes[index % lanes.len()]
+    }
+
+    /// Translucent fill ink for interactive states and chip plates: white on dark and black
+    /// on light, at `alpha` of the dark tuning. The alphas at the call sites are quoted in
+    /// dark terms; the light value is derived, and only the tone flips.
+    ///
+    /// The appearance is this theme's, so a theme swap repaints every ink surface by
+    /// construction.
+    pub fn ink(&self, alpha: f32) -> Hsla {
+        match self.appearance {
+            Appearance::Dark => hsla(0.0, 0.0, 1.0, alpha),
+            Appearance::Light => hsla(0.0, 0.0, 0.0, alpha * INK_LIGHT_SCALE),
+        }
+    }
+
+    /// The fill of a settings card. `frosted` says the window shows the desktop through a
+    /// blur (macOS): the card then thins to 40% of its tone so that it does not float as a
+    /// solid slab on the frost; elsewhere it keeps its own tone. The caller decides, because
+    /// the choice follows the platform and not the theme:
+    /// `theme.settings_card_fill(cfg!(target_os = "macos"))`.
+    pub fn settings_card_fill(&self, frosted: bool) -> Hsla {
+        let card = self.sirio.settings_card;
+        if frosted {
+            card.opacity(SETTINGS_CARD_FROST_OPACITY)
+        } else {
+            card
+        }
     }
 
     /// Installs a theme, resolving `System` against the current window

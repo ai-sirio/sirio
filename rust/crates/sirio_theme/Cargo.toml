@@ -7,6 +7,8 @@ publish.workspace = true
 [dependencies]
 gpui.workspace = true
 anyhow.workspace = true
+# `ThemeMode` keeps the serde form of the bezel enum it replaces.
+serde.workspace = true
 # Ely's colour vocabulary (spec 2026-10-01-sirio-theme-on-ely-palette):
 # `ThemeColors::ely` is Ely's `Palette`, holding Sirio's values.
 ely-palette.workspace = true
