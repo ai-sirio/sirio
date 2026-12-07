@@ -147,6 +147,10 @@ the loaders and the menus' hosted path, which this design does not take (see bel
 - `changes.rs` scrolls its diff by its own offsets, not by a handle, so it gets a
   `ScrollModel` over the tab's state (`ely-core/src/layout/scroll/source.rs`).
 - The probe in `probes.rs` moves to the same bar.
+- These bars get no keep/swap gate (my call). Ely's track blocks presses on its strip along
+  the bottom edge, as the vertical bars Sirio already draws with Ely do on the right edge. The
+  surfaces under these bars (Preview, CI log, diff) are read-only text that scrolls clear of
+  the strip.
 
 ### 3. Markdown sideways bar
 
@@ -154,9 +158,11 @@ the loaders and the menus' hosted path, which this design does not take (see bel
 - `Sideways` keeps the frame and the `Held` handle that survives culling, and it keeps
   `restrict_scroll_to_axis`. The bar becomes `Scrollbar::new(id, &held.handle,
   Axis::Horizontal)`.
-- **Keep/swap rule, checked first.** A press on the bar must not start a text selection in the
-  fence or table under it. If it does, `sideways_bar` stays, and this surface is reported as
-  kept.
+- **Keep/swap rule, checked first.** A press that starts on the bar's track, and the drag after
+  it, must move the bar and must not start a text selection in the fence or table under it. If
+  either fails, `sideways_bar` stays, and this surface is reported as kept. A selection that
+  starts in the text and ends over the track is ordinary selection, not a failure. A gpui test
+  that simulates the press and the moves, or an E2E step, is the builder's choice.
 
 ### 4. Chat transcript bar
 
@@ -212,7 +218,8 @@ the loaders and the menus' hosted path, which this design does not take (see bel
     `set_choices_rebuilds_only_when_the_list_changed` keep their subject.
   - `the_worktree_combobox_answers_its_keys_while_its_search_field_has_focus` pins Sirio's
     focus model, which goes away. It is rewritten to the behaviour that remains: typing
-    filters, and Enter (press then release) picks.
+    filters, and Enter (press then release) picks. A gpui test can send the release, as Ely's
+    own menu tests do (`ely-core/src/menus/tests/mod.rs:109-120`).
 
 ### 10. Menus
 
@@ -229,6 +236,9 @@ Sirio owns whether the menu is open, and Ely draws it.
     `exit_progress`, `leaving`, `motion::MENU_OUT`/`menu_out`, and the closing plumbing
     at every site. `hang_above_at` loses its `closing` argument.
   - `primary_peek` keeps the slim `Popup` (it is not a menu, and only uses the open state).
+  - Dismissal does not move. `Popup` has never handled an outside press or Escape: each site
+    wires its own today (the sidebar's capture-phase Escape chain, `on_mouse_down_out` and
+    the like), and keeps it.
 - **Placement.**
   - `hang_below` gives way to `layer(id, Hang::At(point), ..)` at sites that already know
     their trigger's bounds.
@@ -293,9 +303,17 @@ the caret pickers.
      - the CI log's or the file view's horizontal bar, if `file-view-code` does not show
        one.
    - It then captures BEFORE with a build of dc5f2b605.
-   - After the work, AFTER is captured and `--compare BEFORE AFTER` runs. Each frame of a
-     surface above must DIFFER, and every other frame must MATCH exactly. A frame that matches
-     where it should differ means its surface was not reached, and is a failure.
+   - New frames are taken at rest: a menu fully open and still, a bar held by its drag as the
+     existing `-drag` frames are, never mid-fade. BEFORE is captured twice, so the script's
+     `--mask-evidence` can prove each mask hides something that changes by itself.
+   - After the work, AFTER is captured and `--compare BEFORE AFTER` runs.
+     - Each frame of a surface that was swapped must DIFFER.
+     - A surface kept by its keep/swap rule, or a menu site left on Sirio's rows by the
+       net-negative rule, is listed as kept, and its frames must MATCH. A closed menu's
+       missing exit does not show in a still frame.
+     - Every other frame must MATCH exactly.
+     - A frame that matches where it should differ means its surface was not reached, and
+       is a failure.
    - Both sets and `comparison.txt` go to Enzo as the before/after.
 2. **The keep/swap checks of surfaces 3 and 4** run before those swaps, and their outcome is
    recorded.
@@ -340,6 +358,21 @@ the caret pickers.
    - Adopting it reframes all three settings pages, and the rows and cards inside stay Sirio's.
      It removes about 50 lines.
    - My proposal is to leave it out and delete only the dead count arm.
+
+## Calls made in this document (Enzo to check)
+
+- **Menus.** No menu moves to an Ely hosted menu, because their open state is hidden. All of
+  them keep Sirio's state, and Ely draws them.
+- **Kept on purpose:**
+  - the thinking block's body (selection, cap, pin);
+  - the orb loaders (`indeterminate`);
+  - the bell's and New Chat's rows.
+- **No keep/swap gate on surfaces 1–2.** They block presses on their strip, as the vertical
+  bars already do.
+- **The failure condition of the sideways check** (surface 3).
+- **Captures.** BEFORE is taken twice, kept surfaces must MATCH, and frames are taken at
+  rest.
+- **`Page`** is not adopted unless Enzo says so (open question 1).
 
 ## Left to the builder
 
