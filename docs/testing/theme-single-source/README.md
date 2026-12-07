@@ -172,7 +172,9 @@ Starting from the candidates of the spec's section 3:
 - Fonts and installation (`to_bezel_theme`, `install_into_bezel`, the `try_global::<bezel_theme::Theme>`
   guards, `lock_appearance`, `current_appearance`). All of it is deleted: no draw site reads a bezel font.
 - The tests whose subject is bezel's installation (`conformance.rs`, `chat/ely_tests.rs`, `ely.rs`): deleted with
-  the installers, the Ely halves of the ones that also checked Ely kept.
+  the installers, the Ely halves of the ones that also checked Ely kept. `conformance.rs` held that one test and
+  125 lines of prose about a retired waku measurement suite; the final review removed the module with the prose
+  (history: `git show cc565fe58:rust/crates/sirio_ui/src/conformance.rs`).
 - `sirio_theme`'s own uses of bezel (its spacing constants among them): they went with the removal of the
   ladders, not with the UI's reads.
 

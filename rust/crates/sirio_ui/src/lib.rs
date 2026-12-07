@@ -94,7 +94,3 @@ pub mod trace_tab;
 pub mod update_card;
 pub mod worktree_lookup;
 pub mod worktree_picker;
-
-// P32: visual-bar conformance suite — test-only module, no rendering code.
-#[cfg(test)]
-mod conformance;
