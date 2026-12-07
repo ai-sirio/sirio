@@ -1,6 +1,6 @@
 # Ely components in place of sirio_ui's bezel ports
 
-**Status:** draft for Enzo's approval, 2026-12-07. Project 3 of the bezel → Ely round of
+**Status:** approved by Enzo, 2026-12-07 15:59 (as written: Ely's `Page` not adopted). Project 3 of the bezel → Ely round of
 2026-12-05 (project 1 merged as #860, project 2 as #861). Branch `feature/ely-components` from
 `origin/main` dc5f2b605.
 
@@ -128,7 +128,7 @@ Line figures are estimates of product code, tests excluded.
 | 5 | Sidebar fading bars | `BarActivity`, `bar_fading` and their constants in `scroll.rs` | `Scrollbar::new(..).auto()` | −80 / +6 |
 | 6 | Thinking block | header already Ely's; Sirio body; dead `thought_header_label` | dead code deleted; the body stays (see below) | −35 / 0 |
 | 7 | Settings empty state | `scaffold::empty_state` | Ely `EmptyState` in a wrapper carrying the old selector | −34 / +6 |
-| 8 | Settings page header | `page_header` with a count arm no caller uses | count arm deleted; Ely `Page` is open question 1 | −8 / 0 |
+| 8 | Settings page header | `page_header` with a count arm no caller uses | count arm deleted; Ely `Page` not adopted | −8 / 0 |
 | 9 | Worktree picker | `combobox.rs` + the picker's render | `SearchableMenu` | −320 / +60 |
 | 10 | Menus | `Popup` lifecycle with exit animation, `hang_below*`, hand-drawn rows | slim `Popup` (open state + trigger press), `layer`, `MenuPanel` where it saves lines | about −230 / +80 |
 
@@ -200,8 +200,8 @@ the loaders and the menus' hosted path, which this design does not take (see bel
 
 - `scaffold::empty_state` becomes Ely's `EmptyState::new(id, icon, title).body(hint)`. A
   wrapper `div` keeps the selector `settings-agents-empty`, which the tests use.
-- `page_header` loses its count arm, because all three callers pass `None`. Whether the page
-  frame becomes Ely's `Page` is open question 1.
+- `page_header` loses its count arm, because all three callers pass `None`. The page frame stays
+  Sirio's: Ely's `Page` is not adopted (decided on approval).
 - The rows and cards stay Sirio's (group 3).
 
 ### 9. Worktree picker
@@ -350,9 +350,9 @@ the caret pickers.
   - one branch and one PR, one task per surface;
   - `refactor:` commits, so the version does not move.
 
-## Open questions for Enzo
+## Decided on approval
 
-1. **Ely's `Page` for the settings pages.**
+1. **Ely's `Page` for the settings pages: not adopted** (Enzo approved the design as written, 15:59).
    - Group 1 listed `page_header` → `Page`. Read closely, `Page` is a whole page frame,
      not a header: 40 px of side padding, a rule under the title, and gaps of 24–32 px.
    - Adopting it reframes all three settings pages, and the rows and cards inside stay Sirio's.
@@ -372,7 +372,7 @@ the caret pickers.
 - **The failure condition of the sideways check** (surface 3).
 - **Captures.** BEFORE is taken twice, kept surfaces must MATCH, and frames are taken at
   rest.
-- **`Page`** is not adopted unless Enzo says so (open question 1).
+- **`Page`** is not adopted (decided on approval, 1).
 
 ## Left to the builder
 
