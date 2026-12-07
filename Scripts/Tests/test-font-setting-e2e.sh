@@ -1000,13 +1000,18 @@ code_crop() { # frame crop-name
 x, y, w, g = (float(v) for v in sys.argv[1:5])
 print(x + g, y + 280, min(400, w - g - 100), 190)' "$x" "$y" "$w" "$gutter")
 }
-# The chat's reply, prose through the text block: 110 px below the secondary pane's content top
-# (the "TODAY" line and the prompt bubble are above) and 450 tall, which leaves the clock line out
-# in every pair (a wrapping pair pushes both down together).
+# The chat's reply, prose through the text block: 194 px below the secondary pane's content top and
+# 366 tall, so it ends 560 px below it. Both clocks are left out in every pair. The reply's header
+# ("Claude Code", then a relative time that reads "just now" for 45 s and "2 minutes ago" minutes
+# later, which is the time between two visits of one pair) is the row 175 to 189 px below the pane's
+# content top in all seven pairs (measured on each pair's frame), and the first prose line starts
+# 200 px or more below it, so the crop starts between the two. The absolute clock under the reply is
+# below the crop's end. The "TODAY" line and the prompt bubble are above. A wrapping pair pushes the prose
+# down, not the header.
 chat_crop() { # frame crop-name
   crop_frame "$1" "$2" $(python3 -I -c 'import sys
 x, y, w, h = (float(v) for v in sys.argv[1:5])
-print(x + 4, y + 110, w - 8, 450)' $(FS pane secondary))
+print(x + 4, y + 194, w - 8, 366)' $(FS pane secondary))
 }
 # The fixed line the terminal printed, its first row. Above it the terminal draws a notice
 # (no sirio-host) in the interface face, whose height follows the pair: the row's top is where
