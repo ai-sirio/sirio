@@ -123,7 +123,7 @@ impl Render for ScrollDragProbe {
             )
             .child(bar_overlay(
                 2,
-                list_scrollbar("probe-bar-2", px(0.0), &self.list, &self.list_bar),
+                list_scrollbar("probe-bar-2", px(0.0), &self.list, &self.list_bar, &theme),
             ));
 
         let wide = pane()
@@ -180,6 +180,7 @@ impl ScrollDragProbe {
             .size_full()
             .into_any_element();
         }
+        let theme = *Theme::get(cx);
         let entity = cx.entity();
         let drag_handle = handle.clone();
         horizontal_scroll::bar(
@@ -188,6 +189,7 @@ impl ScrollDragProbe {
             handle.max_offset().x,
             handle.offset().x,
             &self.wide_bar,
+            &theme,
             move |x, cx| {
                 drag_handle.set_offset(point(x, drag_handle.offset().y));
                 entity.update(cx, |_, cx| cx.notify());

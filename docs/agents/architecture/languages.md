@@ -8,7 +8,7 @@ project's life:
 - **Colour** is compiled in. `sirio_syntax` holds one tree-sitter grammar per
   language `bezel-syntax` does not carry, registered through bezel's own
   `Lang::new` extension point so the spans are ordinary `HighlightKind`s and
-  reach `Theme::syntax_palette` with no second code path. A grammar crate
+  reach `Theme::syntax_colors` with no second code path. A grammar crate
   qualifies only if it reaches tree-sitter through `tree-sitter-language`
   rather than naming a `tree-sitter` version of its own — two tree-sitters in
   the graph are two unrelated `Language` types with one name.

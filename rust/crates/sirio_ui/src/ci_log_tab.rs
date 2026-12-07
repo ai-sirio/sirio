@@ -592,7 +592,7 @@ impl CiLogTab {
             .child(list)
             .child(crate::scroll::bar("ci-log-bar", &handle))
             .child(crate::scroll::horizontal_bar("ci-log-horizontal-bar", &handle,
-                &self.horizontal_bar, entity.clone())))
+                &self.horizontal_bar, theme, entity.clone())))
             .into_any_element()
     }
 

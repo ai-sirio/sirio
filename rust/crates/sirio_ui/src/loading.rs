@@ -202,7 +202,8 @@ fn mini_gradient_spinner(cell_px: f32, painter: Painter, cx: &mut App) -> impl I
 /// Pulsing skeleton rows shown while a list loads (the reference:
 /// `h-7 animate-pulse rounded-md bg-white/[0.04]`).
 fn redacted_rows(count: usize, painter: Painter, cx: &mut App) -> AnyElement {
-    let wash = bezel_theme::ink(0.04);
+    let theme = *Theme::get(cx);
+    let (wash, radius) = (theme.ink(0.04), theme.radii.control);
     let delta = motion::pulse_delta(Duration::from_millis(motion::PULSE_MS), painter, cx);
     div()
         .flex()
@@ -213,7 +214,7 @@ fn redacted_rows(count: usize, painter: Painter, cx: &mut App) -> AnyElement {
             let phase = motion::staggered_phase(delta, i, 0.08);
             div()
                 .h(px(28.0))
-                .rounded(px(bezel_theme::Theme::control_radius()))
+                .rounded(radius)
                 .bg(wash)
                 .opacity(0.35 + 0.4 * motion::pulse_wave(phase))
         }))

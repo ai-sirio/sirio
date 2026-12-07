@@ -8,13 +8,13 @@
 //! calls scrolling down *negative*. This module is the one place that
 //! translation happens.
 
-use bezel_theme::ink;
 use gpui::{
     AnyElement, App, AppContext as _, Bounds, DragMoveEvent, Empty, InteractiveElement,
     IntoElement, MouseButton, MouseDownEvent, MouseUpEvent, ParentElement, Pixels, SharedString,
     StatefulInteractiveElement, Styled, Window, canvas, div, px,
 };
 use parking_lot::Mutex;
+use sirio_theme::Theme;
 use sirio_ui::scroll::{self, MIN_THUMB, ScrollbarDrag};
 use std::cell::Cell;
 use std::ops::Range;
@@ -126,11 +126,15 @@ fn same_height(a: Option<Pixels>, b: Option<Pixels>) -> bool {
 /// frame before it, so a zero-size canvas at the end of the bar asks for one
 /// more frame when the fresh layout disagrees, and the bar is right the frame
 /// after the pane is resized.
+///
+/// The thumb is the theme's `ink`, a neutral overlay whose tone follows the appearance, so it
+/// is read from the `theme` the pane drew this frame with and a swap of the global repaints it.
 pub(crate) fn bar(
     entity_id: u64,
     metrics: ScrollMetrics,
     bounds: &Arc<Mutex<Option<Bounds<Pixels>>>>,
     gesture: &ScrollbarGesture,
+    theme: &Theme,
     scroll_to: impl Fn(usize, &mut App) + 'static,
 ) -> AnyElement {
     if metrics.total <= metrics.len {
@@ -157,6 +161,7 @@ pub(crate) fn bar(
     };
     let size = range.end - range.start;
     let dragging = gesture.grab.get().is_some();
+    let (rest, hover, held) = (theme.ink(0.2), theme.ink(0.32), theme.ink(0.38));
 
     let id = SharedString::from(format!("terminal-scrollbar-{entity_id}"));
     let drag_id = id.clone();
@@ -210,8 +215,8 @@ pub(crate) fn bar(
                 .h(size)
                 .w(px(THUMB))
                 .rounded_full()
-                .bg(if dragging { ink(0.38) } else { ink(0.2) })
-                .hover(|style| style.bg(ink(0.32)))
+                .bg(if dragging { held } else { rest })
+                .hover(|style| style.bg(hover))
                 .on_drag(ScrollbarDrag(id.clone()), |_, _, _, cx| cx.new(|_| Empty)),
         )
         .child(watch)

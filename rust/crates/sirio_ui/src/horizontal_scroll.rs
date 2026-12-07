@@ -1,8 +1,8 @@
-use bezel_theme::ink;
 use crate::scroll::{self, ScrollbarDrag};
 use gpui::{
     AnyElement, App, Empty, MouseButton, Pixels, SharedString, Window, div, prelude::*, px,
 };
+use sirio_theme::Theme;
 use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
@@ -22,6 +22,7 @@ pub(crate) fn bar(
     overflow: Pixels,
     offset: Pixels,
     state: &HorizontalBarState,
+    theme: &Theme,
     on_offset: impl Fn(Pixels, &mut App) + Clone + 'static,
 ) -> AnyElement {
     let Some(range) = horizontal_range(viewport, overflow, offset) else {
@@ -35,6 +36,7 @@ pub(crate) fn bar(
         release_state.grab.set(None);
     };
     let drag_offset = on_offset.clone();
+    let (rest, hover) = (theme.ink(0.2), theme.ink(0.32));
 
     div()
         .id(SharedString::from(format!("{id}-track")))
@@ -70,8 +72,8 @@ pub(crate) fn bar(
                 .w(thumb_width)
                 .h_full()
                 .rounded_full()
-                .bg(ink(0.2))
-                .hover(|style| style.bg(ink(0.32)))
+                .bg(rest)
+                .hover(|style| style.bg(hover))
                 .on_drag(ScrollbarDrag(id.into()), |_, _, _, cx| {
                     cx.new(|_| gpui::Empty)
                 }),
@@ -108,6 +110,7 @@ mod tests {
                     self.overflow,
                     px(0.),
                     &self.state,
+                    &Theme::dark(),
                     move |offset, _| observed.set(Some(offset)),
                 ))
         }

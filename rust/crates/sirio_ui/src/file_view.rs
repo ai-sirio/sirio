@@ -63,6 +63,7 @@ use crate::markdown_preview::{
 };
 use crate::outline::OutlineSymbol;
 use crate::sidebar::icons::{Icon, IconElement, IconSize};
+use crate::syntax_color::SyntaxColorsExt as _;
 use crate::text_selection::selectable_text;
 
 mod breadcrumb;
@@ -2288,16 +2289,6 @@ impl Render for FileView {
                 }));
         }
         let theme = *Theme::get(cx);
-        // Production installs bezel-theme's palette alongside Sirio's theme.
-        // Some isolated shell fixtures set only the Sirio global, so
-        // establish the same invariant before anything below reads a
-        // `bezel_theme::Theme` (mirrors the sidebar's popup guard). The code
-        // editor reads Ely's theme instead, but the Markdown preview and the
-        // modules this view renders that read bezel tokens still need this
-        // one.
-        if cx.try_global::<bezel_theme::Theme>().is_none() {
-            theme.install_into_bezel(cx);
-        }
         let entity = cx.entity();
         let sections = self.sections.clone();
         let outline_open = self.outline_open;
@@ -3147,6 +3138,7 @@ fn render_content(
                         "file-markdown-horizontal-bar",
                         &scroll.preview,
                         &scroll.preview_horizontal_bar,
+                        &theme,
                         entity,
                     ))
                     .child(reading_progress_bar(&scroll.preview)),
@@ -3228,7 +3220,7 @@ fn render_content(
 
 /// One classified span of a source line, in bezel-syntax's own vocabulary.
 ///
-/// The kind is `bezel_theme::HighlightKind` rather than a reduction of it:
+/// The kind is `sirio_syntax::HighlightKind` rather than a reduction of it:
 /// an earlier version funnelled 24 kinds into keyword/literal/comment and
 /// dropped the rest, which is how a tree-sitter parse came out looking like
 /// a three-colour regex highlighter — and how a number ended up painted in
@@ -3236,7 +3228,7 @@ fn render_content(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CodeSpan {
     pub(crate) range: std::ops::Range<usize>,
-    pub(crate) kind: bezel_theme::HighlightKind,
+    pub(crate) kind: sirio_syntax::HighlightKind,
 }
 
 /// F-EDIT-07's code path stays Sirio's no-wrap editor; only token
@@ -3402,12 +3394,12 @@ fn line_highlights(
     spans: &[CodeSpan],
     links: &[(Range<usize>, String)],
     theme: &Theme,
-    syntax_palette: &bezel_theme::SyntaxPalette,
+    syntax_colors: &sirio_theme::SyntaxColors,
 ) -> Vec<(Range<usize>, HighlightStyle)> {
     let mut painted: Vec<(Range<usize>, HighlightStyle)> = spans
         .iter()
         .map(|span| {
-            let color = syntax_palette.color(span.kind);
+            let color = syntax_colors.color(span.kind);
             (
                 span.range.clone(),
                 HighlightStyle {
@@ -3564,15 +3556,15 @@ mod tests {
         // painted like a .txt file.
         let source = "public class Main { int n = 42; } // note";
         let spans = code_spans(Language::Java, source);
-        let painted = |needle: &str, kind: bezel_theme::HighlightKind| {
+        let painted = |needle: &str, kind: sirio_syntax::HighlightKind| {
             let at = source.find(needle).expect("needle is in the fixture");
             spans
                 .iter()
                 .any(|span| span.range == (at..at + needle.len()) && span.kind == kind)
         };
-        assert!(painted("public", bezel_theme::HighlightKind::Keyword), "{spans:?}");
-        assert!(painted("42", bezel_theme::HighlightKind::Number), "{spans:?}");
-        assert!(painted("// note", bezel_theme::HighlightKind::Comment), "{spans:?}");
+        assert!(painted("public", sirio_syntax::HighlightKind::Keyword), "{spans:?}");
+        assert!(painted("42", sirio_syntax::HighlightKind::Number), "{spans:?}");
+        assert!(painted("// note", sirio_syntax::HighlightKind::Comment), "{spans:?}");
     }
 
     /// The editor must paint what tree-sitter actually classified, not a
@@ -3610,7 +3602,7 @@ mod tests {
     /// string hue.
     #[test]
     fn a_number_is_not_painted_in_the_string_colour() {
-        let palette = Theme::dark().syntax_palette();
+        let colors = Theme::dark().syntax_colors();
         let source = "let n = 42; let s = \"text\";";
         let kept = code_spans(Language::Rust, source);
 
@@ -3621,7 +3613,7 @@ mod tests {
                 .find(|kept| kept.range == (at..at + needle.len()))
                 .unwrap_or_else(|| panic!("{needle} must be classified: kept={kept:?}"));
             // Exactly what the code editor's highlighter paints with.
-            palette.color(span.kind)
+            colors.color(span.kind)
         };
 
         assert_ne!(
@@ -4430,14 +4422,14 @@ mod tests {
         #[test]
         fn a_markdown_link_still_underlines_straight_when_nothing_is_wrong() {
             let theme = Theme::dark();
-            let palette = theme.syntax_palette();
+            let colors = theme.syntax_colors();
             let line = "[setup](setup.md)";
             let links = markdown_links_in_line(line)
                 .into_iter()
                 .map(|span| (span.label_range, span.target))
                 .collect::<Vec<_>>();
             let highlights =
-                line_highlights(&code_spans(Language::Markdown, line), &links, &theme, &palette);
+                line_highlights(&code_spans(Language::Markdown, line), &links, &theme, &colors);
             let label = style_at(&highlights, 1);
             let underline = label.underline.expect("a link underlines");
             assert!(!underline.wavy, "a link is a straight rule; only a diagnostic waves");

@@ -9634,15 +9634,13 @@ impl Render for Chat {
         // copy — never `Theme::dark()`, never a field.
         let theme = *Theme::get(cx);
         let transcript_theme = theme;
-        let bezel_theme = bezel_theme::Theme::of(cx).clone();
         // Built before the element tree borrows `cx`: the Cluster orb leases
         // the shared animation clock through the view being rendered.
         let generating_orb = self
             .streaming
             .then(|| crate::loading::thinking_indicator("chat-generating-orb", &theme, window, cx));
-        // The row processor outlives this frame, so it owns a clone; the
-        // transient spinner below borrows the original.
-        let row_bezel_theme = bezel_theme.clone();
+        // The row processor outlives this frame, so it owns a copy of the theme
+        // (`transcript_theme`); the transient spinner above borrows the original.
         let entity = cx.entity();
         let transcript_ranges = self.transcript_entry_ranges();
         // F-CHAT-22, turn half: resolved once per frame, not once per drawn
@@ -9666,8 +9664,7 @@ impl Render for Chat {
         // its selection and focus follow the question first.
         let question_view = question_dock::question_view(&self.entries);
         self.sync_question_dock(question_view.as_ref(), window, cx);
-        let dock =
-            question_view.map(|view| self.render_question_dock(view, &theme, &bezel_theme, cx));
+        let dock = question_view.map(|view| self.render_question_dock(view, &theme, cx));
         // F-CHAT-13: captured once per render, same as Swift's `canAcceptDrop`
         // — a permission-wait that starts mid-drag simply means the next
         // render (the composer disabling itself already forces one) stops
@@ -9676,7 +9673,7 @@ impl Render for Chat {
         let transcript_context_menu = self
             .transcript_context_menu
             .get()
-            .map(|_| self.render_transcript_context_menu(&bezel_theme, cx));
+            .map(|_| self.render_transcript_context_menu(cx));
         let bypass_dialog = self.render_bypass_dialog(cx);
         let session_placement = self.session_panel_placement();
         let docked_panel = matches!(session_placement, Some(session_panel::Placement::Docked))
@@ -9936,7 +9933,6 @@ div().size_full().min_h_0().relative().flex().flex_col().items_center()
                                         members,
                                         transcript_focus.clone(),
                                         &transcript_theme,
-                                        &row_bezel_theme,
                                         entity.clone(),
                                     );
                                     // A slot's prepaint reports its place inside this item, and
@@ -10001,7 +9997,7 @@ div().size_full().min_h_0().relative().flex().flex_col().items_center()
                         .with_sizing_behavior(ListSizingBehavior::Auto)
                         .flex_grow_1(),
                     )
-                    .child(self.render_jump_to_latest(&bezel_theme, cx))
+                    .child(self.render_jump_to_latest(cx))
                     // After the list and its disc, so both have prepainted: places the
                     // widgets, which are separate X windows over the rows.
                     .child(self.widget_sweep(cx)),
@@ -10051,10 +10047,11 @@ div().size_full().min_h_0().relative().flex().flex_col().items_center()
                 px(28.0),
                 &self.list_state,
                 &self.transcript_bar,
+                &theme,
             ))
             // The turn rail, over the root's left margin; last, so it sits
             // above everything it is laid over.
-            .child(self.render_turn_rail(&bezel_theme, cx))
+            .child(self.render_turn_rail(&theme, cx))
             // A narrow chat's session column, over the transcript's right
             // edge and above the composer, which this area ends above.
             .children(overlaid_panel)

@@ -12,6 +12,7 @@ use gpui::{
     IntoElement, MouseButton, Pixels, RenderOnce, ScrollHandle, Stateful, Window, canvas, div,
     point, prelude::*, px,
 };
+use sirio_theme::Theme;
 
 /// The bar's room at the bottom of a scroll viewport, the thumb's thickness and the least
 /// length it is drawn with.
@@ -21,12 +22,8 @@ const BAR_INSET: f32 = 2.0;
 const BAR_MIN_THUMB: f32 = 24.0;
 
 /// The thumb at rest, under the pointer, and held.
-pub(super) fn bar_ink() -> [Hsla; 3] {
-    [
-        bezel_theme::ink(0.2),
-        bezel_theme::ink(0.32),
-        bezel_theme::ink(0.38),
-    ]
+fn bar_ink(theme: &Theme) -> [Hsla; 3] {
+    [theme.ink(0.2), theme.ink(0.32), theme.ink(0.38)]
 }
 
 /// A thumb press: which bar it belongs to (every bar in a window hears every drag of this
@@ -86,7 +83,6 @@ pub(super) struct Sideways {
     /// Names this block's scroll state and its bar.
     id: ElementId,
     scroller: Stateful<Div>,
-    ink: [Hsla; 3],
     /// This block's place among the body's, for the test selectors and for the report of
     /// where the frame sits.
     ordinal: usize,
@@ -101,7 +97,6 @@ impl Sideways {
         Self {
             id,
             scroller,
-            ink: bar_ink(),
             ordinal,
             on_bounds: None,
             held: None,
@@ -144,7 +139,14 @@ impl RenderOnce for Sideways {
                 (handle, grab, owner)
             }
         };
-        let bar = sideways_bar(key("thumb"), ordinal, &handle, owner, grab, self.ink);
+        let bar = sideways_bar(
+            key("thumb"),
+            ordinal,
+            &handle,
+            owner,
+            grab,
+            bar_ink(Theme::get(cx)),
+        );
         let report = self.on_bounds.clone().map(|report| {
             canvas(move |bounds, _, _| report(ordinal, bounds), |_, _, _, _| {})
                 .absolute()

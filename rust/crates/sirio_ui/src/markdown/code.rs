@@ -19,6 +19,7 @@ use gpui::{
 
 use super::gather::SirioGather;
 use super::sideways::{Sideways, scroller};
+use crate::syntax_color::SyntaxColorsExt as _;
 
 /// Line height against the text size, Ely's.
 const LINE: f32 = 1.6;
@@ -26,7 +27,7 @@ const LINE: f32 = 1.6;
 /// What the code hook draws with, read from the theme at layout.
 #[derive(Clone)]
 pub(crate) struct CodeStyle {
-    pub syntax: bezel_theme::SyntaxPalette,
+    pub syntax: sirio_theme::SyntaxColors,
     pub mono: SharedString,
     pub text: Hsla,
     pub label: Hsla,
@@ -46,7 +47,7 @@ impl CodeStyle {
         let theme = cx.theme();
         let colors = &theme.colors;
         Self {
-            syntax: bezel_theme::Theme::of(cx).syntax.clone(),
+            syntax: sirio_theme::Theme::get(cx).markdown_code_syntax(),
             mono: theme.mono_family.clone(),
             text: colors.syntax.variable,
             label: colors.fg_subtle,
@@ -65,14 +66,14 @@ impl CodeStyle {
 
 /// The syntax kinds of a code block: sorted, on character boundaries, none overlapping
 /// another. Colourless, so the result outlives a change of theme.
-type Kinds = Rc<[(Range<usize>, bezel_theme::HighlightKind)]>;
+type Kinds = Rc<[(Range<usize>, sirio_syntax::HighlightKind)]>;
 
 /// Kinds held by the memo, in code bytes (plus language and a nominal cost per span), before
 /// the least recently used go.
 const KINDS_MEMO_BYTES: usize = 4 * 1024 * 1024;
 
 /// What one span costs the memo, besides the code it is keyed by.
-const SPAN_BYTES: usize = std::mem::size_of::<(Range<usize>, bezel_theme::HighlightKind)>();
+const SPAN_BYTES: usize = std::mem::size_of::<(Range<usize>, sirio_syntax::HighlightKind)>();
 
 struct Held {
     kinds: Kinds,
@@ -391,8 +392,8 @@ impl RenderOnce for CopyButton {
 mod tests {
     use std::cell::Cell;
 
-    use bezel_theme::HighlightKind;
     use gpui::hsla;
+    use sirio_syntax::HighlightKind;
 
     use super::*;
 
@@ -401,9 +402,9 @@ mod tests {
     }
 
     /// A palette whose every colour carries `hue`.
-    fn palette(hue: f32) -> bezel_theme::SyntaxPalette {
+    fn palette(hue: f32) -> sirio_theme::SyntaxColors {
         let c = |lightness: f32| hsla(hue, 1.0, lightness, 1.0);
-        bezel_theme::SyntaxPalette {
+        sirio_theme::SyntaxColors {
             comment: c(0.01),
             keyword: c(0.02),
             string: c(0.03),

@@ -3862,6 +3862,7 @@ impl ChangesTab {
                         overflow,
                         unified_x,
                         &horizontal_bar_state,
+                        &theme,
                         move |offset, cx| {
                             bar_entity.update(cx, |tab, cx| {
                                 tab.unified_x = clamped_x(
@@ -3951,6 +3952,7 @@ impl ChangesTab {
                                 (self.split_left_max_width - side_viewport).max(px(0.0)),
                                 self.split_left_x,
                                 &left_state,
+                                &theme,
                                 move |offset, cx| {
                                     left_entity.update(cx, |tab, cx| {
                                         tab.split_left_x = clamped_x(
@@ -3976,6 +3978,7 @@ impl ChangesTab {
                                 (self.split_right_max_width - side_viewport).max(px(0.0)),
                                 self.split_right_x,
                                 &right_state,
+                                &theme,
                                 move |offset, cx| {
                                     right_entity.update(cx, |tab, cx| {
                                         tab.split_right_x = clamped_x(

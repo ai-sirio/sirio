@@ -8,15 +8,15 @@ use sirio_theme::Theme;
 
 use crate::sidebar::icons::Icon;
 
-/// Neither Sirio's theme nor bezel's has a purple token, so *merged* takes
-/// the syntax palette's keyword colour — purple in both appearances — rather
-/// than adding a Sirio-owned token (spec §7.2).
+/// Sirio's theme has no purple token, so *merged* takes the file view's syntax
+/// keyword colour — purple in both appearances — rather than adding a
+/// Sirio-owned token (spec §7.2).
 pub(crate) fn state_color(state: ChangeState, theme: &Theme) -> Hsla {
     match state {
         ChangeState::Open => theme.ely.success,
         ChangeState::Draft => theme.ely.fg_subtle,
         ChangeState::Closed => theme.ely.danger,
-        ChangeState::Merged => theme.syntax_palette().keyword,
+        ChangeState::Merged => theme.syntax_colors().keyword,
     }
 }
 

@@ -4973,6 +4973,7 @@ impl gpui::Render for TerminalView {
                         terminal.scroll_metrics(),
                         &terminal.last_bounds,
                         &self.scrollbar,
+                        &theme,
                         move |row, cx| {
                             scrolled.update(cx, |view, _| view.scroll_to_row(row));
                         },
@@ -11130,6 +11131,69 @@ mod view_tests {
             "dragging the thumb past the bottom must return to the live screen: {:?}",
             handle.scroll_metrics()
         );
+
+        terminal.update(&mut cx.cx, |terminal, _| terminal.shutdown());
+        cx.run_until_parked();
+        let _ = std::fs::remove_dir_all(working_directory);
+    }
+
+    /// The paint of the thumb on screen, as the scene holds it: the fill of the quad that
+    /// sits where the thumb was laid out. Fails when no quad does, so that a thumb that was
+    /// never painted cannot pass for one of the wrong colour.
+    #[cfg(unix)]
+    fn painted_thumb_fill(cx: &mut VisualTestContext) -> gpui::Background {
+        let thumb = cx
+            .debug_bounds("terminal-scrollbar-thumb")
+            .expect("the scrollbar has a thumb");
+        let (quads, scale) = cx.update(|window, _| (window.painted_quads(), window.scale_factor()));
+        let near = |painted: gpui::ScaledPixels, laid_out: Pixels| {
+            (f64::from(painted) - f64::from(f32::from(laid_out) * scale)).abs() < 1.0
+        };
+        let fills: Vec<gpui::Background> = quads
+            .iter()
+            .filter(|quad| {
+                near(quad.bounds.origin.x, thumb.origin.x)
+                    && near(quad.bounds.origin.y, thumb.origin.y)
+                    && near(quad.bounds.size.width, thumb.size.width)
+                    && near(quad.bounds.size.height, thumb.size.height)
+            })
+            .map(|quad| quad.background)
+            .collect();
+        assert_eq!(
+            fills.len(),
+            1,
+            "exactly one quad is painted where the thumb is laid out ({thumb:?}): {fills:?}"
+        );
+        fills[0]
+    }
+
+    /// Switching theme at run time (Settings, or the portal following the OS) is
+    /// `cx.set_global(Theme)` and nothing else. The thumb is a neutral overlay whose tone flips
+    /// with the appearance (white on dark, black on light), so a bar that kept the tone of the
+    /// theme it was first drawn under would be white on white on a light theme. The pane opens
+    /// under the light theme, so the dark step is where a bar that ignores the global shows
+    /// first.
+    #[cfg(unix)]
+    #[gpui::test]
+    async fn the_scrollbar_thumb_follows_a_theme_swapped_at_run_time(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let script = format!("{TWO_HUNDRED_LINES}; exec sleep 60");
+        let (mut cx, terminal, _handle, working_directory) =
+            open_scrollbar_pane(cx, "scrollbar-theme", &script);
+
+        for (name, theme) in [("dark", Theme::dark()), ("light", Theme::light())] {
+            // No installer call: the global is the only thing that changes. The view is
+            // notified the way the other scrollbar tests do, so the swap is drawn.
+            cx.update(|_, cx| cx.set_global(theme));
+            terminal.update(&mut cx.cx, |_, cx| cx.notify());
+            cx.run_until_parked();
+            assert_eq!(
+                painted_thumb_fill(&mut cx),
+                gpui::Background::from(theme.ink(0.2)),
+                "after the swap to the {name} theme the thumb is that theme's ink"
+            );
+        }
 
         terminal.update(&mut cx.cx, |terminal, _| terminal.shutdown());
         cx.run_until_parked();

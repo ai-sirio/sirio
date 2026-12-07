@@ -140,7 +140,6 @@ impl Chat {
         interaction: &TranscriptInteraction,
         scroll: &ThoughtScroll,
         theme: &Theme,
-        bezel_theme: &bezel_theme::Theme,
     ) -> AnyElement {
         let _perf = sirio_perf::span("Chat.render_thought_body", entry_index as u64);
         let typography = theme.typography;
@@ -150,7 +149,7 @@ impl Chat {
             .ml(px(10.0))
             .pl(px(12.0))
             .border_l_1()
-            .border_color(bezel_theme.border)
+            .border_color(theme.ely.border)
             .child(
                 div()
                     .relative()
@@ -197,8 +196,8 @@ impl Chat {
                             .h(px(FADE))
                             .bg(linear_gradient(
                                 180.0,
-                                linear_color_stop(bezel_theme.bg, 0.0),
-                                linear_color_stop(bezel_theme.bg.opacity(0.0), 1.0),
+                                linear_color_stop(theme.sirio.canvas, 0.0),
+                                linear_color_stop(theme.sirio.canvas.opacity(0.0), 1.0),
                             )),
                     )
                     .child(scroll.follow_element())
