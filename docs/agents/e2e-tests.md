@@ -1377,7 +1377,7 @@ Scripts/bezel-off-captures.sh --out-dir DIR --xvfb   # -> prints "CAPTURES OK: D
 # Ely components (spec 2026-12-07-ely-components-design.md, section Proof), the script's second user: every
 # surface the colours of bezel-theme reach, in real isolated debug Sirios (the chat E2E harness's
 # World: its own HOME, XDG tree, database, control socket and host root, the stub claude) on a private
-# Xvfb (:91 by default, --display :N; never :97 and never $DISPLAY) with Mesa's lavapipe and SIRIO_REDUCED_MOTION=1, where a frame repeats
+# Xvfb (:91 by default, --display :N; it refuses :97 and your own $DISPLAY) with Mesa's lavapipe and SIRIO_REDUCED_MOTION=1, where a frame repeats
 # byte for byte. Four combinations, Argilla (its own text ladder) and Notte, each dark and light,
 # written into the world's database before launch the way visual-sweep.sh --setting writes them;
 # 36 frames each (144 a run), in twelve worlds: the composer's chips (Fast on, a chip hovered) and the titlebar button,

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced by the E2E scripts that run the app's binaries; never run. The caller sets ROOT (the checkout) first.
 #
 # The rule they share: no binary runs in place from a cargo target directory, where the next build replaces it
