@@ -13,7 +13,7 @@ end, where the before and after pixel frames are kept and how they are compared.
 | `mapping.tsv` | One row per bezel read: `read`, `sirio`, `kind`, `sites`, `status` |
 | `mapping-proof.txt` | The output of the proof on `mapping.tsv`: one line per row, then one verdict line |
 | `before/` | A fresh `theme_dump` of the tree before the change, all 9 bases (`sirio.tsv`, `ely.tsv`, `bezel.txt`, `theme.txt`). `theme_dump` no longer writes `bezel.txt`; the compare reports it as `removed` |
-| `after/` | The same dump of the final tree (`8f2866236`): `sirio.tsv`, `ely.tsv`, `theme.txt`, and no `bezel.txt` |
+| `after/` | The same dump of the final tree, written on `8f2866236` and rewritten by the final review's rename of five Markdown code tokens (same values, five names, see below): `sirio.tsv`, `ely.tsv`, `theme.txt`, and no `bezel.txt` |
 | `comparison.txt` | The value compare of `after/` with `before/`: `removed: bezel.txt`, the `added:` names and `THEME DUMPS MATCH` |
 
 `rust/crates/sirio_ui/examples/theme_mapping.rs` was the proof, and it can run only at the branch commits from
@@ -28,8 +28,10 @@ request's ref, `refs/pull/<N>/head` (`<N>` is the number of the PR that merged t
 ```bash
 git fetch origin refs/pull/<N>/head
 git show 13f2d2cad:rust/crates/sirio_ui/examples/theme_mapping.rs
-# or, from a hash that is no longer known: the parent of the commit that deleted the example (note the ^)
-git show "$(git log --diff-filter=D --format=%H -1 -- rust/crates/sirio_ui/examples/theme_mapping.rs)^:rust/crates/sirio_ui/examples/theme_mapping.rs"
+# or, from a hash that is no longer known: the parent of the commit that deleted the example (note the ^).
+# The log starts at the fetched ref (FETCH_HEAD, right after the fetch): from HEAD it finds nothing once main
+# has the squash commit, which never held the example
+git show "$(git log FETCH_HEAD --diff-filter=D --format=%H -1 -- rust/crates/sirio_ui/examples/theme_mapping.rs)^:rust/crates/sirio_ui/examples/theme_mapping.rs"
 ```
 
 To run the proof again, check `13f2d2cad` out (`git worktree add <dir> 13f2d2cad`) and run the proof command below from
@@ -383,18 +385,31 @@ runs printed as `binary sha256`. The code behind all three is the same tree.
 | Settings pages | `Scripts/Tests/test-surfaces-probe.sh --xvfb --out-dir …/surfaces` (the one entry of `docs/agents/e2e-tests.md` that draws the eight Settings pages and Git Hosting; the pixel driver frames Agents, Language Servers and Git Hosting too, and the font setting E2E drives Appearance) | `SURFACES PROBE OK (34 frames, 3 gaps)` (the three gaps are states the probe cannot reach and says so) |
 | Scroll bars (not in the brief; `Theme::ink` moved) | `Scripts/Tests/test-scroll-drag-probe.sh --xvfb` | `SCROLL DRAG PROBE OK (3 bars)` |
 | Markdown code and its sideways bar (not in the brief) | `Scripts/Tests/test-markdown-scroll-probe.sh --xvfb` | `MARKDOWN SCROLL PROBE OK` |
-| Font setting | `Scripts/Tests/test-font-setting-e2e.sh --display :92 --appearance dark` and `light` | **fails, in both**: `FAIL: step 3: choosing atkinson twice draws the same chat reply: the crops chat-atkinson-again and chat-atkinson differ` |
+| Font setting | `Scripts/Tests/test-font-setting-e2e.sh --display :92 --appearance dark` and `light` | first run **failed, in both** (below); after the final review's fix of the script: `FONT SETTING E2E OK (dark)` and `FONT SETTING E2E OK (light)` |
 
-The font setting E2E fails, and it fails the same way without this change. The two crops differ in one 83×14 px box at
-(141, 66) of the chat reply: the message header's time, `just now` in the first crop and `2 minutes ago` in the second,
-taken minutes later in the same run (the header reads `just now` for 45 s, as the pixel driver's notes above say). The
-check compares two frames taken minutes apart, so it fails whenever the header shows a time. Run with the before binary
-(`bin-before/sirio`, `e3d67174…`; the script given its `sirio` and `sirioctl` through `CARGO_TARGET_DIR` and a `cargo` that
-builds nothing), it stops at the same line with the same box. Nothing here changes that check; it is a finding. With that one line (`expect_crops_equal ... chat-$again-again`, in the
-`for again in atkinson plex` loop, so it makes two comparisons) commented out in a scratch copy (never committed, since
-removed), the rest of the script runs on the final tree and prints `FONT SETTING E2E OK (dark)` and
-`FONT SETTING E2E OK (light)`, each with `rows: 363 ok, 23 limit, 2 skip`: every other step (the seven pairs, the
-Escape and stepper steps, the relaunch, the five-digit diff numbers) passes.
+The font setting E2E failed at step 3 on its first run, in both appearances on the final tree and in dark on the before
+binary (`bin-before/sirio`, `e3d67174…`; the script given its `sirio` and `sirioctl` through `CARGO_TARGET_DIR` and a
+`cargo` that builds nothing; light was not run with it): `FAIL: step 3: choosing atkinson twice draws the same chat
+reply: the crops chat-atkinson-again and chat-atkinson differ`. The two crops differed in one 83×14 px box at (141, 66) of
+the chat reply: the message header's time, `just now` in the first crop and `2 minutes ago` in the second, taken minutes
+later in the same run (the header reads `just now` for 45 s, as the pixel driver's notes above say).
+
+The cause was the script's, not this change's. `chat_crop` started 110 px below the secondary pane's content top, which
+put the reply's header row inside the crop (65 to 79 px into it, in all seven pairs), while its comment said the crop left
+the clock line out. The clock it had in mind, the absolute time under the reply, is below the crop's end; the header's
+relative time was not. The check compared two frames taken minutes apart, so it failed whenever the header showed a time,
+on any build.
+
+It is fixed in the script by narrowing the crop, with no tolerance and no mask: `chat_crop` now starts 194 px below the
+pane's content top, between the header row and the first line of prose (200 px or more), and ends where it ended. Run
+again on the current build (`sirio` `773ce5e6…`, built from the Rust sources of the final tree; the commits after that
+build touch only scripts and docs) with `TMPDIR=$HOME/.cache/st/theme-tmp` and a private Xvfb `:93`:
+`Scripts/Tests/test-font-setting-e2e.sh --display :93 --appearance dark --out-dir …/font-dark` ended
+`FONT SETTING E2E OK (dark)`, and the same with `--appearance light` ended `FONT SETTING E2E OK (light)`, each with
+`rows: 365 ok, 23 limit, 2 skip` (the 363 ok rows of the earlier scratch runs, of a copy of the script with that one line commented
+out, plus its two comparisons, `choosing atkinson twice` and `choosing plex twice draws the same chat reply`, both `ok` in each). The
+runs are kept under `$HOME/.cache/st/theme-final/font-dark` and `font-light` (`transcript.log`, `measurements.tsv`,
+`crops/`, `frames/`).
 
 ### The bezel check
 
