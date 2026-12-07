@@ -55,7 +55,6 @@ impl Settings {
         // the ones that stay — `settings-agent-row-{index}` ids are keyed to
         // the original `provider_availability` position, and an existing
         // test asserts against those exact indices.
-        let bezel_theme = theme.to_bezel_theme();
         let query = self
             .agent_search_field
             .read(cx)
@@ -66,7 +65,7 @@ impl Settings {
             && self.agent_registry_error.is_none()
             && query.is_empty();
         let outdated = self.outdated_agent_ids();
-        let mut card = bezel_theme
+        let mut card = theme
             .group_box()
             .debug_selector(|| "settings-agents-card".to_string());
         let mut first_visible_row = true;
@@ -108,7 +107,7 @@ impl Settings {
                                 .id(("settings-agent-path", index))
                                 .debug_selector(move || format!("settings-agent-path-{index}"))
                                 .tooltip(crate::controls::tooltip(full))
-                                .font_family(bezel_theme.font_mono.clone())
+                                .font_family(theme.typography.code_family)
                                 .text_size(theme.typography.scaled(11.0))
                                 .max_w(px(PATH_FRAGMENT_MAX_WIDTH))
                                 .overflow_hidden()
@@ -201,10 +200,10 @@ impl Settings {
                 .debug_selector(move || format!("settings-agent-tile-{index}"))
                 .flex_none()
                 .size(px(36.0))
-                .rounded(px(BezelTheme::panel_radius()))
+                .rounded(theme.radii.agent_tile)
                 .border_1()
-                .border_color(bezel_theme.border)
-                .bg(bezel_theme.ink(0.03))
+                .border_color(theme.ely.border)
+                .bg(theme.ink(0.03))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -218,12 +217,12 @@ impl Settings {
                 .flex()
                 .flex_col()
                 .child(
-                    bezel_theme
+                    theme
                         .row_title(row.name, &theme.typography)
                         .debug_selector(move || format!("settings-agent-name-{index}")),
                 )
                 .child(
-                    bezel_theme
+                    theme
                         .meta_line(fragments, &theme.typography)
                         .debug_selector(move || format!("settings-agent-meta-{index}")),
                 );
@@ -322,14 +321,14 @@ impl Settings {
                 .items_center()
                 .gap(px(6.0))
                 .child(status_dot(if availability.is_available() {
-                    bezel_theme.success
+                    theme.ely.success
                 } else {
-                    bezel_theme.danger
+                    theme.ely.danger
                 }))
                 .child(
                     div()
                         .text_size(theme.typography.scaled(12.0))
-                        .text_color(bezel_theme.text_muted)
+                        .text_color(theme.ely.fg_muted)
                         .child(selectable_text(availability.status_label())),
                 );
             let mut tail = div()
@@ -354,9 +353,9 @@ impl Settings {
                         .child(Badge::new("Installed").tone(Tone::Success)),
                 );
             }
-            let mut row_el = bezel_theme
+            let mut row_el = theme
                 .card_row(first)
-                .hover(card_row_hover)
+                .hover(card_row_hover(&theme))
                 .id(("settings-agent-row", index))
                 .debug_selector(move || format!("settings-agent-row-{index}"))
                 .flex_wrap()
@@ -415,7 +414,7 @@ impl Settings {
                                         .items_baseline()
                                         .gap(px(10.0))
                                         .child(
-                                            bezel_theme
+                                            theme
                                                 .page_header("Agents", None, &theme.typography)
                                                 .id("agents-page-title")
                                                 .debug_selector(|| {
@@ -430,13 +429,13 @@ impl Settings {
                                                 })
                                                 .text_size(theme.typography.scaled(13.0))
                                                 .text_color(
-                                                    bezel_theme.text_muted.opacity(0.7),
+                                                    theme.ely.fg_muted.opacity(0.7),
                                                 )
                                                 .child(selectable_text(format!("{agent_count}"))),
                                         ),
                                 )
                                 .child(
-                                    bezel_theme
+                                    theme
                                         .page_subtitle(
                                             "The coding agents a pane can run. Each row reads its CLI from your PATH and its ACP server from the registry.",
                                             &theme.typography,
@@ -485,7 +484,7 @@ impl Settings {
                                         })
                                         .text_size(theme.typography.scaled(11.5))
                                         .text_color(
-                                            bezel_theme.text_muted.opacity(0.65),
+                                            theme.ely.fg_muted.opacity(0.65),
                                         )
                                         .child(selectable_text(format!("Refreshed {stamp}"))),
                                 );
@@ -572,7 +571,7 @@ impl Settings {
             surface.child(
                 card.child(
                     empty_state(
-                        &bezel_theme,
+                        &theme,
                         &theme.typography,
                         IconName::Search,
                         format!("No agents match \u{201c}{query}\u{201d}"),

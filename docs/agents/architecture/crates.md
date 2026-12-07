@@ -122,8 +122,8 @@ sirio            (the app: main.rs — the only crate that depends on everything
 (`docs/THEME-PROVENANCE.md`). `sirio_ui::ely` feeds Ely's theme and
 bezel-theme's registry from the `Theme` global; `Theme::to_bezel_theme` still
 derives bezel's own tokens, which the `sirio_ui` modules
-that read a `bezel_theme::Theme` (the settings scaffold, the chat's controls
-and tool-call rows, the titlebar among them) draw with. A bezel bump
+that read a `bezel_theme::Theme` (the chat's controls and tool-call rows
+among them) draw with. A bezel bump
 therefore changes those modules, not Sirio's tokens. `ThemeMode`
 is Sirio's own enum (`sirio_theme/src/appearance_mode.rs`, a port of bezel-theme's
 `AppearanceMode`); the only other appearance enum

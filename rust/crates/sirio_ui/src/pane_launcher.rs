@@ -8,9 +8,8 @@
 //! theme's tokens, the way `settings::agents_page` draws its identity
 //! tile.
 
-use bezel_theme::Theme as BezelTheme;
 use gpui::{AnyElement, App, SharedString, Window, div, prelude::*, px};
-use sirio_theme::Theme;
+use sirio_theme::{Theme, spacing};
 use std::rc::Rc;
 
 use crate::sidebar::icons::{Icon, IconElement, IconSize};
@@ -47,7 +46,6 @@ pub fn pane_launcher<A: Copy + 'static>(
     on_click: impl Fn(A, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let on_click: LauncherCallback<A> = Rc::new(on_click);
-    let bezel_theme = theme.to_bezel_theme();
     let mut row = div()
         .id(container_id)
         .debug_selector(move || container_id.to_owned())
@@ -57,9 +55,9 @@ pub fn pane_launcher<A: Copy + 'static>(
         .flex_wrap()
         .items_start()
         .justify_center()
-        .gap(px(BezelTheme::SPACE_LG));
+        .gap(px(spacing::LG));
     for item in items {
-        row = row.child(tile(item.clone(), theme, &bezel_theme, on_click.clone()));
+        row = row.child(tile(item.clone(), theme, on_click.clone()));
     }
     row.into_any_element()
 }
@@ -67,7 +65,6 @@ pub fn pane_launcher<A: Copy + 'static>(
 fn tile<A: Copy + 'static>(
     item: LauncherItem<A>,
     theme: Theme,
-    bezel_theme: &BezelTheme,
     on_click: LauncherCallback<A>,
 ) -> AnyElement {
     let id = item.id;
@@ -75,10 +72,10 @@ fn tile<A: Copy + 'static>(
     let ink = if enabled { theme.ely.fg } else { theme.ely.fg_subtle };
     let frame = div()
         .size(px(LAUNCHER_TILE_SIZE))
-        .rounded(px(BezelTheme::panel_radius()))
+        .rounded(theme.radii.launcher_tile)
         .border_1()
-        .border_color(bezel_theme.border)
-        .bg(bezel_theme.ink(0.03))
+        .border_color(theme.ely.border)
+        .bg(theme.ink(0.03))
         .flex()
         .items_center()
         .justify_center()
@@ -93,7 +90,7 @@ fn tile<A: Copy + 'static>(
         .flex()
         .flex_col()
         .items_center()
-        .gap(px(BezelTheme::SPACE_SM))
+        .gap(px(spacing::SM))
         .child(frame)
         .child(
             div()

@@ -2,7 +2,8 @@ read	sirio	kind	sites	status
 Theme.bg	sirio.canvas	colour	sirio_ui/src/chat/thought.rs	match
 Theme.border	ely.border	colour	sirio_ui/src/settings/scaffold.rs,sirio_ui/src/settings/agents_page.rs,sirio_ui/src/pane_launcher.rs,sirio_ui/src/combobox.rs,sirio_ui/src/chat/widget_slot.rs,sirio_ui/src/chat/tool_calls.rs,sirio_ui/src/chat/thought.rs,sirio_ui/src/chat/question_dock.rs	match
 Theme.element_hover	ely.hover	colour	sirio_ui/src/chat/controls.rs	match
-Theme.text	sirio.title_text	colour	sirio_ui/src/settings/scaffold.rs,sirio_ui/src/combobox.rs	match
+Theme.text	sirio.title_text	colour	sirio_ui/src/settings/scaffold.rs	match
+Theme.text	sirio.select_value_text	colour	sirio_ui/src/combobox.rs	match
 Theme.text	sirio.turn_tick_active	colour	sirio_ui/src/chat/turn_rail.rs	match
 Theme.text_muted	ely.fg_muted	colour	sirio_ui/src/settings/scaffold.rs,sirio_ui/src/settings/agents_page.rs,sirio_ui/src/settings/language_servers_page.rs,sirio_ui/src/combobox.rs,sirio_ui/src/chat/tool_calls.rs	match
 Theme.text_faint	ely.fg_subtle	colour	sirio_ui/src/settings/scaffold.rs	match

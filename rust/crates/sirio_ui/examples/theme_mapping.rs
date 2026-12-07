@@ -16,8 +16,9 @@
 //!   prefix is stripped before the name is looked up, so a token that exists is compared whatever
 //!   the row says;
 //! - a `sirio` name is in a namespace whose members are fixed, and is not one of them (`ely.` is
-//!   checked against Ely's `Palette::NAMES`, `syntax_colors.` and `markdown_code_syntax.` against
-//!   the 24 token kinds): that is a typo, and a pending row does not excuse it;
+//!   checked against Ely's `Palette::NAMES`, `spacing::` against its four steps, `syntax_colors.`
+//!   and `markdown_code_syntax.` against the 24 token kinds), or is in no namespace this file knows:
+//!   that is a typo, and a pending row does not excuse it;
 //! - a row has other than five columns, or a kind or status outside those each allows;
 //! - the kind says one thing and a side evaluates to another (a colour for a radius, say);
 //! - the table has no rows at all.
@@ -372,15 +373,14 @@ fn sirio_side(name: &str, combo: &Combo) -> Resolution {
     }
     if let Some(step) = name.strip_prefix("spacing::") {
         return match step {
-            "XS" => Some(spacing::XS),
-            "SM" => Some(spacing::SM),
-            "MD" => Some(spacing::MD),
-            "LG" => Some(spacing::LG),
-            _ => None,
-        }
-        .map_or(Resolution::NotYet, |length| {
-            Resolution::Value(Value::Length(length))
-        });
+            "XS" => Resolution::Value(Value::Length(spacing::XS)),
+            "SM" => Resolution::Value(Value::Length(spacing::SM)),
+            "MD" => Resolution::Value(Value::Length(spacing::MD)),
+            "LG" => Resolution::Value(Value::Length(spacing::LG)),
+            _ => Resolution::Invalid(format!(
+                "'{step}' is not a step of spacing (XS, SM, MD, LG)"
+            )),
+        };
     }
     if let Some(alpha) = call_argument(name, "ink(") {
         return match alpha {
@@ -408,7 +408,7 @@ fn sirio_side(name: &str, combo: &Combo) -> Resolution {
             };
         }
     }
-    Resolution::NotYet
+    Resolution::Invalid(format!("'{name}' is in no namespace of Sirio's tokens"))
 }
 
 struct Row {

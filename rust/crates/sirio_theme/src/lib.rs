@@ -191,8 +191,7 @@ pub struct SirioColors {
     pub diff_del: Hsla,
     /// Deletion diff background — translucent danger wash.
     pub diff_del_bg: Hsla,
-    /// The headings and row titles of a settings page, and the value on a
-    /// select's closed face (the worktree picker's): the body text at full
+    /// The headings and row titles of a settings page: the body text at full
     /// contrast. Not `ely.fg`, which is softened for every base except Argilla
     /// and Grafite.
     pub title_text: Hsla,
@@ -200,6 +199,10 @@ pub struct SirioColors {
     /// of [`SirioColors::title_text`], kept as its own token so that tuning one
     /// cannot move the other.
     pub turn_tick_active: Hsla,
+    /// The value on a select's closed face (the worktree picker's). The value of
+    /// [`SirioColors::title_text`], kept as its own token so that tuning one cannot
+    /// move the other.
+    pub select_value_text: Hsla,
     /// The fill of a select's closed face. Unlike `ely.sunken`, which holds the
     /// same tone while the window is opaque, it is never faded by translucency.
     pub field_fill: Hsla,
@@ -236,7 +239,7 @@ pub struct SirioColors {
 
 impl SirioColors {
     /// Every field with its name, in declaration order.
-    pub fn named(&self) -> [(&'static str, Hsla); 34] {
+    pub fn named(&self) -> [(&'static str, Hsla); 35] {
         [
             ("canvas", self.canvas),
             ("frame_surface", self.frame_surface),
@@ -261,6 +264,7 @@ impl SirioColors {
             ("diff_del_bg", self.diff_del_bg),
             ("title_text", self.title_text),
             ("turn_tick_active", self.turn_tick_active),
+            ("select_value_text", self.select_value_text),
             ("field_fill", self.field_fill),
             ("toggle_on_fill", self.toggle_on_fill),
             ("toggle_on_label", self.toggle_on_label),
@@ -598,7 +602,7 @@ pub struct Radii {
     pub code_block: Pixels,
     /// Toasts, prompt cards (10px).
     pub toast: Pixels,
-    /// User message pills, menus, Sirio's settings cards (12px).
+    /// User message pills and menus (12px).
     pub user_pill: Pixels,
     /// The composer card (13px).
     pub composer: Pixels,

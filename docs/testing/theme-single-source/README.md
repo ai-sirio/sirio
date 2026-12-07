@@ -39,7 +39,7 @@ headers.
 
 The last line of the proof is `THEME MAPPING HOLDS (<rows> rows × 36 combinations, <p> pending)`, or
 `THEME MAPPING BROKEN` after one `BROKEN` line per failing row and combination, and the process
-exits non-zero. A table with no rows is broken too. On this tree: `THEME MAPPING HOLDS (84 rows × 36 combinations, 0 pending)`.
+exits non-zero. A table with no rows is broken too. On this tree: `THEME MAPPING HOLDS (85 rows × 36 combinations, 0 pending)`.
 
 ## How a row reads
 
@@ -62,8 +62,10 @@ exits non-zero. A table with no rows is broken too. On this tree: `THEME MAPPING
 - `status` is `match` or `pending`. A Sirio name that resolves is compared whatever the status says.
   One that does not resolve is pending when the status is `pending` or the name started with `new:`, and
   a failure otherwise. A name in a namespace whose members are fixed is a failure when it is not one of them,
-  pending or not: `ely.<token>` is checked against Ely's `Palette::NAMES`, and `syntax_colors.<kind>` and
-  `markdown_code_syntax.<kind>` against the 24 token kinds. A `read` name the example does not know is
+  pending or not: `ely.<token>` is checked against Ely's `Palette::NAMES`, `spacing::<step>` against its
+  four steps, and `syntax_colors.<kind>` and `markdown_code_syntax.<kind>` against the 24 token kinds. So is a
+  name in no namespace the proof knows. Only `sirio.<token>` and `radii.<field>` can be pending: a token
+  that is yet to be added. A `read` name the example does not know is
   always a failure.
 - A code-palette row is evaluated through the function the UI calls, `color(kind)`: on bezel's
   `SyntaxPalette` for the bezel side and on `sirio_ui::syntax_color::SyntaxColorsExt` for the Sirio side, for
@@ -82,9 +84,10 @@ Starting from the candidates of the spec's section 3:
   `ely.surface` (neither is read by the UI, so neither has a row). `input_bg` takes a new token,
   `sirio.field_fill`.
 - `Theme.text` is `ely.fg` only for Argilla and Grafite (8 of 36 combinations); the other 7 bases
-  differ. It takes two new tokens, because it paints two things: `sirio.title_text`, the text colour of the
-  settings headings and row titles and of a select's closed face (the worktree picker's), and `sirio.turn_tick_active`, the fill of the active tick
-  of the turn rail. They hold one value and are two tokens so that tuning one cannot move the other.
+  differ. It takes three new tokens, because it paints three things: `sirio.title_text`, the text colour of the
+  settings headings and row titles, `sirio.select_value_text`, the value on a select's closed face (the
+  worktree picker's), and `sirio.turn_tick_active`, the fill of the active tick of the turn rail. They hold
+  one value and are three tokens so that tuning one cannot move another.
 - `Theme.solid` and `Theme.on_solid` are `sirio.solid` and `sirio.on_solid` for 7 bases and differ for
   Argilla and Grafite (8 combinations each). They paint the Fast-mode chip when it is on, and take
   `sirio.toggle_on_fill` and `sirio.toggle_on_label`.
