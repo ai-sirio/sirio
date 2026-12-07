@@ -125,10 +125,10 @@ mod tests {
         cx.run_until_parked();
     }
 
-    /// What the Linux portal follower does: build the next theme and set it,
-    /// with no installer in between.
+    /// What the Linux portal follower does: build the next theme and set the global, and
+    /// nothing else. The observer alone must carry Ely's palette and mode to it.
     #[gpui::test]
-    async fn a_theme_swapped_without_an_installer_reaches_ely(cx: &mut TestAppContext) {
+    async fn a_theme_set_as_the_global_reaches_ely(cx: &mut TestAppContext) {
         boot(cx);
         let next = Theme::for_mode(ThemeMode::Light, WindowAppearance::Light, BaseColor::Slate);
         cx.update(|cx| cx.set_global(next));

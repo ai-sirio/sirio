@@ -10961,6 +10961,9 @@ mod view_tests {
         PathBuf,
     ) {
         cx.set_global(Theme::light());
+        // The app's own theme wiring: its `observe_global::<Theme>` is what redraws every window
+        // when the theme global is swapped, so a pane here must run with it, as it does in the app.
+        cx.update(sirio_ui::ely::init);
         let working_directory =
             std::env::temp_dir().join(format!("sirio-terminal-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&working_directory).expect("create PTY directory");
@@ -11168,11 +11171,14 @@ mod view_tests {
     }
 
     /// Switching theme at run time (Settings, or the portal following the OS) is
-    /// `cx.set_global(Theme)` and nothing else. The thumb is a neutral overlay whose tone flips
-    /// with the appearance (white on dark, black on light), so a bar that kept the tone of the
-    /// theme it was first drawn under would be white on white on a light theme. The pane opens
-    /// under the light theme, then the test swaps to dark and back. A bar frozen on the opening
-    /// theme paints black at the dark step. A bar that reads no global and draws white, as the
+    /// `cx.set_global(Theme)` and nothing else, and the swap must repaint the bar on its own:
+    /// the pane is never told to redraw here, so what redraws it is the `observe_global::<Theme>`
+    /// observer of `sirio_ui::ely::init` (the one the app runs), whose Ely update ends in a
+    /// window refresh. The thumb is a neutral overlay whose tone flips with the appearance (white
+    /// on dark, black on light), so a bar that kept the tone of the theme it was first drawn
+    /// under would be white on white on a light theme. The pane opens under the light theme, then
+    /// the test swaps to dark and back. A swap that redraws nothing leaves the light thumb
+    /// (black) on screen at the dark step. A bar that reads no global and draws white, as the
     /// appearance mirror bezel's `ink` read (it starts Dark) did, passes the dark step and fails
     /// the light one: that was this test's first failure.
     #[cfg(unix)]
@@ -11186,10 +11192,9 @@ mod view_tests {
 
         let mut fills = Vec::new();
         for (name, theme) in [("dark", Theme::dark()), ("light", Theme::light())] {
-            // No installer call: the global is the only thing that changes. The view is
-            // notified the way the other scrollbar tests do, so the swap is drawn.
+            // The global is the only thing that changes: no installer call and no notify of
+            // the view, so a swap that redraws nothing is read from the old frame below.
             cx.update(|_, cx| cx.set_global(theme));
-            terminal.update(&mut cx.cx, |_, cx| cx.notify());
             cx.run_until_parked();
             let fill = painted_thumb_fill(&mut cx);
             assert_eq!(
