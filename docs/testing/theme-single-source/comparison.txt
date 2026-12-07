@@ -8,12 +8,12 @@ added: Radii.settings_controls_card
 added: Radii.titlebar_button
 added: Radii.tool_run_box
 added: sirio.field_fill
-added: sirio.markdown_code_amber
 added: sirio.markdown_code_comment
-added: sirio.markdown_code_emerald
-added: sirio.markdown_code_indigo
-added: sirio.markdown_code_pink
-added: sirio.markdown_code_red
+added: sirio.markdown_code_invalid
+added: sirio.markdown_code_keyword_function
+added: sirio.markdown_code_literal_type
+added: sirio.markdown_code_special_escape
+added: sirio.markdown_code_string_constant
 added: sirio.markdown_code_text
 added: sirio.select_value_text
 added: sirio.settings_card

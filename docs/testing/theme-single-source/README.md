@@ -154,11 +154,15 @@ Starting from the candidates of the spec's section 3:
   bezel builds it from three literals (`palettes.rs`: a grey for the text, one for the comment, a red), then
   `Brand::apply` tints every grey slot with the base colour, and the grey ladders of Neutral, Onice, Argilla and
   Grafite never touch it. So `syntax.variable` is `Theme.text` in 14 of the 18 base-and-appearance pairs and
-  not for Argilla and Grafite, and the light red is not `Theme.danger`. The four hues (indigo, pink, emerald,
-  amber) and the red do not move with the base colour, so they are one value per appearance; the text and the
+  not for Argilla and Grafite, and the light red is not `Theme.danger`. The four hues and the red do not move with
+  the base colour, so they are one value per appearance; the text and the
   comment have 8 values across the 9 bases (Neutral and Onice coincide). All seven are frozen in `presets.rs`
-  (`sirio.markdown_code_text`, `markdown_code_comment`, `markdown_code_indigo`, `markdown_code_pink`,
-  `markdown_code_emerald`, `markdown_code_amber`, `markdown_code_red`), and `Theme::markdown_code_syntax()`
+  (`sirio.markdown_code_text`, `markdown_code_comment`, and the five named for the kinds they paint:
+  `markdown_code_keyword_function`, `markdown_code_special_escape`, `markdown_code_string_constant`,
+  `markdown_code_literal_type`, `markdown_code_invalid`; bezel's local names for them were after their hue, which is
+  not a name for what a token paints, so the final review renamed them, and the dump was regenerated: the old and the
+  new `after/sirio.tsv` differ only in those five names, 360 rows, no value; `mapping.tsv` and `mapping-proof.txt` name the
+  24 kinds, never these tokens, so they stay as they were), and `Theme::markdown_code_syntax()`
   assigns them to the 24 kinds as bezel's `SyntaxPalette::dark` and `light` do. The 24 rows prove the result.
 - The `ink` rows compare `Theme::ink` with bezel's `ink`, which follows each combination's appearance
   through the mirror, and with its method.

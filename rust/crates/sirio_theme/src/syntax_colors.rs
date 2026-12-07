@@ -97,9 +97,10 @@ impl Theme {
         }
     }
 
-    /// The palette Markdown code blocks paint with: the hues of bezel's git-graph lanes at 72%
-    /// saturation (indigo, pink, emerald, amber and a red), with light-mode values dark enough
-    /// to read as text on white.
+    /// The palette Markdown code blocks paint with: five hues (keywords and functions, special
+    /// strings and escapes, strings and constants, literals and types, invalid tokens) that
+    /// bezel took from its git-graph lanes at 72% saturation, with light-mode values dark
+    /// enough to read as text on white.
     ///
     /// bezel's `SyntaxPalette::dark` and `SyntaxPalette::light` assign the same hues to the
     /// same kinds and differ in the values they are fed, so one assignment serves both. The
@@ -108,36 +109,36 @@ impl Theme {
     pub fn markdown_code_syntax(&self) -> SyntaxColors {
         let sirio = &self.colors.sirio;
         let (text, comment) = (sirio.markdown_code_text, sirio.markdown_code_comment);
-        let indigo = sirio.markdown_code_indigo;
-        let pink = sirio.markdown_code_pink;
-        let emerald = sirio.markdown_code_emerald;
-        let amber = sirio.markdown_code_amber;
-        let red = sirio.markdown_code_red;
+        let keyword_function = sirio.markdown_code_keyword_function;
+        let special_escape = sirio.markdown_code_special_escape;
+        let string_constant = sirio.markdown_code_string_constant;
+        let literal_type = sirio.markdown_code_literal_type;
+        let invalid = sirio.markdown_code_invalid;
         SyntaxColors {
             comment,
-            keyword: indigo,
-            string: emerald,
-            string_special: pink,
-            escape: pink,
-            number: amber,
-            boolean: amber,
-            type_name: amber,
-            type_builtin: emerald,
-            constructor: amber,
-            function: indigo,
-            function_builtin: pink,
-            macro_name: pink,
-            property: amber,
-            constant: emerald,
+            keyword: keyword_function,
+            string: string_constant,
+            string_special: special_escape,
+            escape: special_escape,
+            number: literal_type,
+            boolean: literal_type,
+            type_name: literal_type,
+            type_builtin: string_constant,
+            constructor: literal_type,
+            function: keyword_function,
+            function_builtin: special_escape,
+            macro_name: special_escape,
+            property: literal_type,
+            constant: string_constant,
             variable: text,
-            variable_special: pink,
+            variable_special: special_escape,
             parameter: text,
             operator: text,
             punctuation: text,
-            tag: pink,
-            attribute: amber,
-            label: amber,
-            invalid: red,
+            tag: special_escape,
+            attribute: literal_type,
+            label: literal_type,
+            invalid,
         }
     }
 }

@@ -82,11 +82,11 @@ struct Semantic {
     sirio_diff_del: Hsla,
     sirio_diff_del_bg: Hsla,
     // The hues of the Markdown code palette, which do not move with the base colour.
-    sirio_markdown_code_indigo: Hsla,
-    sirio_markdown_code_pink: Hsla,
-    sirio_markdown_code_emerald: Hsla,
-    sirio_markdown_code_amber: Hsla,
-    sirio_markdown_code_red: Hsla,
+    sirio_markdown_code_keyword_function: Hsla,
+    sirio_markdown_code_special_escape: Hsla,
+    sirio_markdown_code_string_constant: Hsla,
+    sirio_markdown_code_literal_type: Hsla,
+    sirio_markdown_code_invalid: Hsla,
 }
 
 /// Fields that move with the base colour.
@@ -200,11 +200,11 @@ const SEMANTIC_DARK: Semantic = Semantic {
     sirio_diff_add_bg: c(0.4479035, 1.0, 0.41629604, 0.12),
     sirio_diff_del: c(0.99652225, 1.0, 0.6955762, 1.0),
     sirio_diff_del_bg: c(0.99652225, 1.0, 0.6955762, 0.12),
-    sirio_markdown_code_indigo: c(0.65408236, 0.71999997, 0.74392337, 1.0),
-    sirio_markdown_code_pink: c(0.9096365, 0.6867016, 0.6888249, 1.0),
-    sirio_markdown_code_emerald: c(0.4479035, 0.72, 0.41629604, 1.0),
-    sirio_markdown_code_amber: c(0.12120929, 0.72, 0.49999997, 1.0),
-    sirio_markdown_code_red: c(0.99652225, 0.71999997, 0.6955762, 1.0),
+    sirio_markdown_code_keyword_function: c(0.65408236, 0.71999997, 0.74392337, 1.0),
+    sirio_markdown_code_special_escape: c(0.9096365, 0.6867016, 0.6888249, 1.0),
+    sirio_markdown_code_string_constant: c(0.4479035, 0.72, 0.41629604, 1.0),
+    sirio_markdown_code_literal_type: c(0.12120929, 0.72, 0.49999997, 1.0),
+    sirio_markdown_code_invalid: c(0.99652225, 0.71999997, 0.6955762, 1.0),
 };
 
 const SEMANTIC_LIGHT: Semantic = Semantic {
@@ -275,11 +275,11 @@ const SEMANTIC_LIGHT: Semantic = Semantic {
     sirio_diff_add_bg: c(0.4443585, 1.0, 0.29946944, 0.12),
     sirio_diff_del: c(0.9922382, 1.0, 0.4532287, 1.0),
     sirio_diff_del_bg: c(0.9922382, 1.0, 0.4532287, 0.12),
-    sirio_markdown_code_indigo: c(0.672494, 0.39119187, 0.5182015, 1.0),
-    sirio_markdown_code_pink: c(0.9272534, 0.50110054, 0.36923736, 1.0),
-    sirio_markdown_code_emerald: c(0.4431416, 0.72, 0.20849968, 1.0),
-    sirio_markdown_code_amber: c(0.06915705, 0.61310035, 0.30143288, 1.0),
-    sirio_markdown_code_red: c(0.99366826, 0.72, 0.37844226, 1.0),
+    sirio_markdown_code_keyword_function: c(0.672494, 0.39119187, 0.5182015, 1.0),
+    sirio_markdown_code_special_escape: c(0.9272534, 0.50110054, 0.36923736, 1.0),
+    sirio_markdown_code_string_constant: c(0.4431416, 0.72, 0.20849968, 1.0),
+    sirio_markdown_code_literal_type: c(0.06915705, 0.61310035, 0.30143288, 1.0),
+    sirio_markdown_code_invalid: c(0.99366826, 0.72, 0.37844226, 1.0),
 };
 
 const LADDER_NEUTRAL_DARK: Ladder = Ladder {
@@ -1100,11 +1100,11 @@ pub(crate) fn preset(base: BaseColor, appearance: Appearance) -> (Palette, Sirio
         diff_add_bg: s.sirio_diff_add_bg,
         diff_del: s.sirio_diff_del,
         diff_del_bg: s.sirio_diff_del_bg,
-        markdown_code_indigo: s.sirio_markdown_code_indigo,
-        markdown_code_pink: s.sirio_markdown_code_pink,
-        markdown_code_emerald: s.sirio_markdown_code_emerald,
-        markdown_code_amber: s.sirio_markdown_code_amber,
-        markdown_code_red: s.sirio_markdown_code_red,
+        markdown_code_keyword_function: s.sirio_markdown_code_keyword_function,
+        markdown_code_special_escape: s.sirio_markdown_code_special_escape,
+        markdown_code_string_constant: s.sirio_markdown_code_string_constant,
+        markdown_code_literal_type: s.sirio_markdown_code_literal_type,
+        markdown_code_invalid: s.sirio_markdown_code_invalid,
     };
     (palette, sirio)
 }

@@ -224,17 +224,17 @@ pub struct SirioColors {
     pub markdown_code_comment: Hsla,
     /// Keywords and functions in Markdown code. The four hues of that palette
     /// do not move with the base colour.
-    pub markdown_code_indigo: Hsla,
+    pub markdown_code_keyword_function: Hsla,
     /// Special strings, escapes, built-in functions, macros, special variables
     /// and tags in Markdown code.
-    pub markdown_code_pink: Hsla,
+    pub markdown_code_special_escape: Hsla,
     /// Strings, built-in types and constants in Markdown code.
-    pub markdown_code_emerald: Hsla,
+    pub markdown_code_string_constant: Hsla,
     /// Numbers, booleans, types, constructors, properties, attributes and
     /// labels in Markdown code.
-    pub markdown_code_amber: Hsla,
+    pub markdown_code_literal_type: Hsla,
     /// Invalid tokens in Markdown code.
-    pub markdown_code_red: Hsla,
+    pub markdown_code_invalid: Hsla,
 }
 
 impl SirioColors {
@@ -271,11 +271,23 @@ impl SirioColors {
             ("settings_card", self.settings_card),
             ("markdown_code_text", self.markdown_code_text),
             ("markdown_code_comment", self.markdown_code_comment),
-            ("markdown_code_indigo", self.markdown_code_indigo),
-            ("markdown_code_pink", self.markdown_code_pink),
-            ("markdown_code_emerald", self.markdown_code_emerald),
-            ("markdown_code_amber", self.markdown_code_amber),
-            ("markdown_code_red", self.markdown_code_red),
+            (
+                "markdown_code_keyword_function",
+                self.markdown_code_keyword_function,
+            ),
+            (
+                "markdown_code_special_escape",
+                self.markdown_code_special_escape,
+            ),
+            (
+                "markdown_code_string_constant",
+                self.markdown_code_string_constant,
+            ),
+            (
+                "markdown_code_literal_type",
+                self.markdown_code_literal_type,
+            ),
+            ("markdown_code_invalid", self.markdown_code_invalid),
         ]
     }
 }
