@@ -102,8 +102,11 @@ set -eEuo pipefail
 # (scenarios/<name>.<world>.stub.log, `kind<TAB>pid<TAB>text`), logs/ (the app logs) and frames/*.png (PID-matched
 # window captures). Rerunning the script reproduces it.
 #
-# Usage: Scripts/Tests/test-chat-richer-messages-e2e.sh [--out-dir DIR] [--display :N] [--only NAME[,NAME...]]
+# Usage: Scripts/Tests/test-chat-richer-messages-e2e.sh [--out-dir DIR] [--display :N] [--only NAME[,NAME...]] [--bin-dir DIR]
 #   --display :N   the Xvfb this script starts and stops, on :140 to :159 (default :140), never $DISPLAY
+#   --bin-dir DIR  run the copies of sirio, sirioctl and sirio-host in DIR, built out of the checkout beforehand: no cargo runs
+#                  and no lock is taken. A DIR that is, or holds a link into, rust/target or CARGO_TARGET_DIR is refused (exit 2)
+#                  before anything is written; without it the script builds and runs copies from its own run directory
 #   --only         runs some scenarios and prints CHAT RICHER MESSAGES E2E PARTIAL instead
 #   SIRIO_RICHER_E2E_SKIP_WHEEL=1   (an environment variable, with --only) leaves the `headers-wheel` world out of scenario
 #                  `headers`, for mutation proofs: that world runs first and a scenario stops at its first red check, so a
@@ -111,8 +114,10 @@ set -eEuo pipefail
 #                  the world was skipped. Refused without --only: a run without the world is not a full run
 #
 # Needs: python3 with gi (GTK 3) for the clipboard, xdotool, xwininfo, xprop, xdpyinfo, import, identify, Xvfb,
-# Mesa's lavapipe, and the checkout's own build (this script runs `cargo build -p sirio --bin sirio` and
-# `cargo build -p sirio_control --bin sirioctl`). Linux and X11 only: its input and its captures are X's.
+# Mesa's lavapipe, and either --bin-dir or the checkout's own build (without --bin-dir this script builds sirio, sirioctl
+# and sirio-host under `CARGO_BUILD_JOBS=4 flock ~/.cache/sirio-wt/.cargo.lock`, which it takes itself: never wrap it in
+# a flock of your own, a nested flock on the same file hangs; it runs copies of them from its run directory). Linux and
+# X11 only: its input and its captures are X's.
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/rust/target}"
@@ -121,15 +126,38 @@ OUT_DIR="$ROOT/artifacts/chat-richer/e2e"
 DISPLAY_TARGET=":140"
 ONLY=""
 WINDOW_SIZE="2200x1000"
+BIN_DIR=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --out-dir) OUT_DIR="${2:?--out-dir needs a directory}"; shift 2 ;;
     --display) DISPLAY_TARGET="${2:?--display needs :N}"; shift 2 ;;
     --only) ONLY="${2:?--only needs scenario names}"; shift 2 ;;
-    -h|--help) sed -n '3,115p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    --bin-dir) BIN_DIR="${2:?--bin-dir needs a directory}"; shift 2 ;;
+    -h|--help) sed -n '3,120p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
+# --bin-dir names copies of sirio, sirioctl and sirio-host. Each path is resolved (a symlink or ../ cannot
+# slip a cargo target through) and one that is, or lies inside, rust/target or CARGO_TARGET_DIR is refused.
+# This comes before anything below removes or creates a file, so a refused run leaves an earlier artifact as it was.
+in_cargo_target() { # path: succeeds when its real path is a cargo target directory or inside one
+  local real target
+  real=$(realpath -m -- "$1") || return 0
+  for target in "$ROOT/rust/target" "$TARGET_DIR"; do
+    target=$(realpath -m -- "$target") || continue
+    case "$real" in "$target"|"$target"/*) return 0 ;; esac
+  done
+  return 1
+}
+if [ -n "$BIN_DIR" ]; then
+  [ -d "$BIN_DIR" ] || { echo "refused: --bin-dir $BIN_DIR is not a directory" >&2; exit 2; }
+  BIN_DIR="$(cd "$BIN_DIR" && pwd -P)"
+  in_cargo_target "$BIN_DIR" && { echo "refused: --bin-dir $BIN_DIR is inside a cargo target directory: copy the three binaries out of it and pass the copy" >&2; exit 2; }
+  for name in sirio sirioctl sirio-host; do
+    [ -x "$BIN_DIR/$name" ] || { echo "refused: no executable $name in $BIN_DIR" >&2; exit 2; }
+    in_cargo_target "$BIN_DIR/$name" && { echo "refused: $BIN_DIR/$name is a link into a cargo target directory: pass a copy" >&2; exit 2; }
+  done
+fi
 case "$OUT_DIR" in /*) ;; *) OUT_DIR="$PWD/$OUT_DIR" ;; esac
 mkdir -p "$OUT_DIR"
 OUT_DIR="$(cd "$OUT_DIR" && pwd)"
@@ -187,13 +215,32 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "building sirio and sirioctl"
-(cd "$ROOT/rust" && cargo build --quiet -p sirio --bin sirio && cargo build --quiet -p sirio_control --bin sirioctl) 2>"$RUN_DIR/build.log" \
-  || { tail -n 40 "$RUN_DIR/build.log" >&2; fail "the build failed"; }
-BIN="$TARGET_DIR/debug/sirio"
-CTL="$TARGET_DIR/debug/sirioctl"
-[ -x "$BIN" ] || fail "no $BIN"
-[ -x "$CTL" ] || fail "no $CTL"
+# What runs is always a copy (a build in progress would change a file in a cargo target directory under
+# the run): --bin-dir names the copies, else the script builds and copies them into the run's own directory.
+# sirio-host sits beside sirio either way, where the app looks for it.
+if [ -n "$BIN_DIR" ]; then
+  echo "binaries: $BIN_DIR (--bin-dir, no build)"
+else
+  echo "building sirio, sirioctl and sirio-host"
+  mkdir -p "$HOME/.cache/sirio-wt"
+  cargo_locked() { # cargo's arguments: from rust/, one build at a time on this machine, 4 jobs
+    (cd "$ROOT/rust" && CARGO_BUILD_JOBS=4 flock "$HOME/.cache/sirio-wt/.cargo.lock" cargo "$@")
+  }
+  { cargo_locked build --quiet -p sirio --bin sirio \
+    && cargo_locked build --quiet -p sirio_control --bin sirioctl \
+    && cargo_locked build --quiet -p sirio_host --bin sirio-host; } 2>"$RUN_DIR/build.log" \
+    || { tail -n 40 "$RUN_DIR/build.log" >&2; fail "the build failed"; }
+  BIN_DIR="$RUN_DIR/bin"
+  mkdir -p "$BIN_DIR"
+  for name in sirio sirioctl sirio-host; do
+    [ -x "$TARGET_DIR/debug/$name" ] || fail "no $TARGET_DIR/debug/$name"
+    cp "$TARGET_DIR/debug/$name" "$BIN_DIR/$name"
+  done
+  echo "binaries: $BIN_DIR, copied from $TARGET_DIR/debug"
+fi
+BIN="$BIN_DIR/sirio"
+CTL="$BIN_DIR/sirioctl"
+echo "sha256: sirio $(sha256sum "$BIN" | cut -d' ' -f1), sirioctl $(sha256sum "$CTL" | cut -d' ' -f1), sirio-host $(sha256sum "$BIN_DIR/sirio-host" | cut -d' ' -f1)"
 
 number="${DISPLAY_TARGET#:}"
 { [ -e "/tmp/.X11-unix/X$number" ] || [ -e "/tmp/.X$number-lock" ]; } && fail "display $DISPLAY_TARGET is taken"
