@@ -12,7 +12,8 @@ set must equal its frame of the first, pixel for pixel.
                     the four combinations, logs/ and transcript.log; a partial one (--only, --worlds) only the frames of
                     its worlds in its combinations, and it writes transcript-partial.log and logs/xvfb-partial.log. A
                     refusal that comes from the arguments or the machine (a display that is :97, your own, or taken; a
-                    missing tool) comes before the first removal, so a refused run leaves an earlier set untouched.
+                    missing tool) comes before the first removal, so such a refused run leaves an earlier set untouched; an Xvfb
+                    that exits or never answers is found only after it, so never aim a trial run at a reference set.
   --compare BEFORE AFTER [--mask-evidence BEFORE2 | --no-masks]
                     compares two such sets frame by frame, exactly (RGBA, no tolerance), outside the named MASKS
                     below. Every frame of the script's own list (WORLD_FRAMES x the four combinations) must exist on both

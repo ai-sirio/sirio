@@ -163,7 +163,7 @@ Starting from the candidates of the spec's section 3:
   `markdown_code_keyword_function`, `markdown_code_special_escape`, `markdown_code_string_constant`,
   `markdown_code_literal_type`, `markdown_code_invalid`; bezel's local names for them were after their hue, which is
   not a name for what a token paints, so the final review renamed them, and the dump was regenerated: the old and the
-  new `after/sirio.tsv` differ only in those five names, 360 rows, no value; `mapping.tsv` and `mapping-proof.txt` name the
+  new `after/sirio.tsv` differ only in those five names (180 rows: 5 tokens × 36 combinations), no value; `mapping.tsv` and `mapping-proof.txt` name the
   24 kinds, never these tokens, so they stay as they were), and `Theme::markdown_code_syntax()`
   assigns them to the 24 kinds as bezel's `SyntaxPalette::dark` and `light` do. The 24 rows prove the result.
 - The `ink` rows compare `Theme::ink` with bezel's `ink`, which follows each combination's appearance
