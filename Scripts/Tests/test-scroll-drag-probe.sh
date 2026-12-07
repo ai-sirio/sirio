@@ -33,24 +33,24 @@ set -euo pipefail
 # nonzero.
 #
 # The probe that runs is always a copy, never the file in a cargo target directory (a build in
-# progress would change it under the run). Without --bin-dir the script builds the probe under
-# `CARGO_BUILD_JOBS=4 flock ~/.cache/sirio-wt/.cargo.lock` (it takes that lock itself: do not wrap
-# the script in a flock of your own, a nested flock on the same file hangs), copies it into a
-# scratch directory under $TMPDIR and runs the copy; the transcript names it and its sha256.
+# progress would change it under the run). Without --bin-dir the script builds the probe and copies
+# it into a scratch directory under $TMPDIR in one hold of the cargo lock (build_and_copy in the
+# sourced Scripts/Tests/lib/bin-dir.sh, which also does the --bin-dir refusal; it takes the lock
+# `~/.cache/sirio-wt/.cargo.lock` itself: do not wrap the script in a flock of your own, a nested
+# flock on the same file hangs), then runs the copy; the transcript names it and its sha256.
 #
 # Usage: Scripts/Tests/test-scroll-drag-probe.sh [--xvfb | --display :N]
 #          [--no-software-vulkan] [--out-dir DIR] [--no-build] [--bin-dir DIR]
-#   --xvfb                start a private Xvfb on a free display (:90 to :99, :97 included: pass
-#                         --display for any other) and stop it on exit
+#   --xvfb                start a private Xvfb on a free display (:90 to :99, never :97) and stop it on exit
 #   --no-software-vulkan  do not force Mesa's lavapipe (on Xvfb, frames are then blank)
 #   --no-build            do not run cargo: copy out the probe the target directory already holds
 #   --bin-dir DIR         run DIR/scroll_drag_probe, a copy made out of the build: no cargo runs and
-#                         no lock is taken. A DIR that is, or holds a link into, rust/target or
-#                         CARGO_TARGET_DIR is refused (exit 2) before anything is written
+#                         no lock is taken. A DIR that is, or reaches into, a cargo target directory
+#                         (rust/target, CARGO_TARGET_DIR, any directory with cargo's CACHEDIR.TAG)
+#                         is refused (exit 2) before anything is written
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/rust/target}"
-case "$TARGET_DIR" in /*) ;; *) TARGET_DIR="$ROOT/$TARGET_DIR" ;; esac
+. "$ROOT/Scripts/Tests/lib/bin-dir.sh"  # sets TARGET_DIR; in_cargo_target, check_bin_dir, build_and_copy
 LVP=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -n 1 || true)
 OUT_DIR=""
 DISPLAY_TARGET=""
@@ -66,29 +66,14 @@ while [ $# -gt 0 ]; do
     --out-dir) OUT_DIR="$2"; shift 2 ;;
     --no-build) BUILD=0; shift ;;
     --bin-dir) BIN_DIR="${2:?--bin-dir needs a directory}"; shift 2 ;;
-    -h|--help) sed -n '3,49p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '3,50p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
-# --bin-dir names copies. Each path is resolved (a symlink or ../ cannot slip a cargo target
-# through) and one that is, or lies inside, rust/target or CARGO_TARGET_DIR is refused. This comes
-# before anything is created, so a refused run leaves an earlier artifact as it was.
-in_cargo_target() { # path: succeeds when its real path is a cargo target directory or inside one
-  local real target
-  real=$(realpath -m -- "$1") || return 0
-  for target in "$ROOT/rust/target" "$TARGET_DIR"; do
-    target=$(realpath -m -- "$target") || continue
-    case "$real" in "$target"|"$target"/*) return 0 ;; esac
-  done
-  return 1
-}
-if [ -n "$BIN_DIR" ]; then
-  [ -d "$BIN_DIR" ] || { echo "refused: --bin-dir $BIN_DIR is not a directory" >&2; exit 2; }
-  BIN_DIR="$(cd "$BIN_DIR" && pwd -P)"
-  in_cargo_target "$BIN_DIR" && { echo "refused: --bin-dir $BIN_DIR is inside a cargo target directory: copy the probe out of it and pass the copy" >&2; exit 2; }
-  [ -x "$BIN_DIR/scroll_drag_probe" ] || { echo "refused: no executable scroll_drag_probe in $BIN_DIR" >&2; exit 2; }
-  in_cargo_target "$BIN_DIR/scroll_drag_probe" && { echo "refused: $BIN_DIR/scroll_drag_probe is a link into a cargo target directory: pass a copy" >&2; exit 2; }
-fi
+# --bin-dir names a copy of the probe: check_bin_dir (lib/bin-dir.sh) refuses, exit 2, a directory in a cargo target
+# directory and a binary that resolves into one. It comes before anything is created, so a refused run leaves an earlier
+# artifact as it was.
+[ -z "$BIN_DIR" ] || check_bin_dir "$BIN_DIR" scroll_drag_probe
 # Scratch never goes to /tmp (a small tmpfs).
 export TMPDIR="${TMPDIR:-$HOME/.cache/sirio-e2e-tmp}"
 mkdir -p "$TMPDIR"
@@ -113,10 +98,10 @@ trap cleanup EXIT
 
 if [ "$START_XVFB" -eq 1 ]; then
   command -v Xvfb >/dev/null || fail "Xvfb is required for --xvfb"
-  for n in $(seq 90 99); do
+  for n in 90 91 92 93 94 95 96 98 99; do # never :97
     [ -e "/tmp/.X11-unix/X$n" ] || [ -e "/tmp/.X$n-lock" ] || { DISPLAY_TARGET=":$n"; break; }
   done
-  [ -n "$DISPLAY_TARGET" ] || fail "no free display between :90 and :99"
+  [ -n "$DISPLAY_TARGET" ] || fail "no free display between :90 and :99 (:97 is never taken)"
   Xvfb "$DISPLAY_TARGET" -screen 0 1280x800x24 >"$OUT_DIR/xvfb.log" 2>&1 &
   XVFB_PID=$!
   for _ in $(seq 1 50); do timeout 2 xdpyinfo -display "$DISPLAY_TARGET" >/dev/null 2>&1 && break; sleep 0.1; done
@@ -136,18 +121,15 @@ if [ -n "$BIN_DIR" ]; then
   PROBE="$BIN_DIR/scroll_drag_probe"
   echo "probe: $PROBE (--bin-dir, no build) sha256 $(sha256sum "$PROBE" | cut -d' ' -f1)"
 else
-  if [ "$BUILD" -eq 1 ]; then
-    echo "building scroll_drag_probe"
-    mkdir -p "$HOME/.cache/sirio-wt"
-    (cd "$ROOT/rust" && CARGO_BUILD_JOBS=4 flock "$HOME/.cache/sirio-wt/.cargo.lock" cargo build --quiet -p sirio_ui --example scroll_drag_probe)
-  fi
-  BUILT="$TARGET_DIR/debug/examples/scroll_drag_probe"
-  [ -x "$BUILT" ] || fail "no probe binary at $BUILT"
-  # What runs is a copy: the next build replaces the file in the target directory.
+  # What runs is a copy, made in one hold of the cargo lock: the next build replaces the file in the target directory.
   SCRATCH="$(mktemp -d "$TMPDIR/scroll-drag-probe-XXXXXX")"
   PROBE="$SCRATCH/scroll_drag_probe"
-  cp "$BUILT" "$PROBE"
-  echo "probe: $PROBE, copied from $BUILT, sha256 $(sha256sum "$PROBE" | cut -d' ' -f1)"
+  if [ "$BUILD" -eq 1 ]; then
+    build_and_copy scroll_drag_probe="$PROBE" || fail "the build or the copy of the probe failed"
+  else
+    build_and_copy --no-build scroll_drag_probe="$PROBE" || fail "no built probe to copy"
+  fi
+  echo "probe: $PROBE, from $TARGET_DIR/debug/examples, sha256 $(sha256sum "$PROBE" | cut -d' ' -f1)"
 fi
 [ -x "$PROBE" ] || fail "no probe binary at $PROBE"
 

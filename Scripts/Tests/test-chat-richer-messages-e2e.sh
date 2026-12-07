@@ -105,8 +105,9 @@ set -eEuo pipefail
 # Usage: Scripts/Tests/test-chat-richer-messages-e2e.sh [--out-dir DIR] [--display :N] [--only NAME[,NAME...]] [--bin-dir DIR]
 #   --display :N   the Xvfb this script starts and stops, on :140 to :159 (default :140), never $DISPLAY
 #   --bin-dir DIR  run the copies of sirio, sirioctl and sirio-host in DIR, built out of the checkout beforehand: no cargo runs
-#                  and no lock is taken. A DIR that is, or holds a link into, rust/target or CARGO_TARGET_DIR is refused (exit 2)
-#                  before anything is written; without it the script builds and runs copies from its own run directory
+#                  and no lock is taken. A DIR that is, or reaches into, a cargo target directory (rust/target, CARGO_TARGET_DIR,
+#                  any directory with cargo's CACHEDIR.TAG) is refused (exit 2) before anything is written; without it the script
+#                  builds and runs copies from its own run directory
 #   --only         runs some scenarios and prints CHAT RICHER MESSAGES E2E PARTIAL instead
 #   SIRIO_RICHER_E2E_SKIP_WHEEL=1   (an environment variable, with --only) leaves the `headers-wheel` world out of scenario
 #                  `headers`, for mutation proofs: that world runs first and a scenario stops at its first red check, so a
@@ -115,13 +116,13 @@ set -eEuo pipefail
 #
 # Needs: python3 with gi (GTK 3) for the clipboard, xdotool, xwininfo, xprop, xdpyinfo, import, identify, Xvfb,
 # Mesa's lavapipe, and either --bin-dir or the checkout's own build (without --bin-dir this script builds sirio, sirioctl
-# and sirio-host under `CARGO_BUILD_JOBS=4 flock ~/.cache/sirio-wt/.cargo.lock`, which it takes itself: never wrap it in
-# a flock of your own, a nested flock on the same file hangs; it runs copies of them from its run directory). Linux and
+# and sirio-host and copies them to its run directory in one hold of the cargo lock `~/.cache/sirio-wt/.cargo.lock`, which
+# build_and_copy in the sourced Scripts/Tests/lib/bin-dir.sh takes itself: never wrap the script in a flock of your own, a
+# nested flock on the same file hangs; it runs the copies). Linux and
 # X11 only: its input and its captures are X's.
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/rust/target}"
-case "$TARGET_DIR" in /*) ;; *) TARGET_DIR="$ROOT/$TARGET_DIR" ;; esac
+. "$ROOT/Scripts/Tests/lib/bin-dir.sh"  # sets TARGET_DIR; in_cargo_target, check_bin_dir, build_and_copy
 OUT_DIR="$ROOT/artifacts/chat-richer/e2e"
 DISPLAY_TARGET=":140"
 ONLY=""
@@ -133,31 +134,14 @@ while [ $# -gt 0 ]; do
     --display) DISPLAY_TARGET="${2:?--display needs :N}"; shift 2 ;;
     --only) ONLY="${2:?--only needs scenario names}"; shift 2 ;;
     --bin-dir) BIN_DIR="${2:?--bin-dir needs a directory}"; shift 2 ;;
-    -h|--help) sed -n '3,120p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '3,122p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
-# --bin-dir names copies of sirio, sirioctl and sirio-host. Each path is resolved (a symlink or ../ cannot
-# slip a cargo target through) and one that is, or lies inside, rust/target or CARGO_TARGET_DIR is refused.
-# This comes before anything below removes or creates a file, so a refused run leaves an earlier artifact as it was.
-in_cargo_target() { # path: succeeds when its real path is a cargo target directory or inside one
-  local real target
-  real=$(realpath -m -- "$1") || return 0
-  for target in "$ROOT/rust/target" "$TARGET_DIR"; do
-    target=$(realpath -m -- "$target") || continue
-    case "$real" in "$target"|"$target"/*) return 0 ;; esac
-  done
-  return 1
-}
-if [ -n "$BIN_DIR" ]; then
-  [ -d "$BIN_DIR" ] || { echo "refused: --bin-dir $BIN_DIR is not a directory" >&2; exit 2; }
-  BIN_DIR="$(cd "$BIN_DIR" && pwd -P)"
-  in_cargo_target "$BIN_DIR" && { echo "refused: --bin-dir $BIN_DIR is inside a cargo target directory: copy the three binaries out of it and pass the copy" >&2; exit 2; }
-  for name in sirio sirioctl sirio-host; do
-    [ -x "$BIN_DIR/$name" ] || { echo "refused: no executable $name in $BIN_DIR" >&2; exit 2; }
-    in_cargo_target "$BIN_DIR/$name" && { echo "refused: $BIN_DIR/$name is a link into a cargo target directory: pass a copy" >&2; exit 2; }
-  done
-fi
+# --bin-dir names copies of sirio, sirioctl and sirio-host: check_bin_dir (lib/bin-dir.sh) refuses, exit 2, a directory in
+# a cargo target directory and a binary that resolves into one. It comes before anything below removes or creates a
+# file, so a refused run leaves an earlier artifact as it was.
+[ -z "$BIN_DIR" ] || check_bin_dir "$BIN_DIR" sirio sirioctl sirio-host
 case "$OUT_DIR" in /*) ;; *) OUT_DIR="$PWD/$OUT_DIR" ;; esac
 mkdir -p "$OUT_DIR"
 OUT_DIR="$(cd "$OUT_DIR" && pwd)"
@@ -221,22 +205,10 @@ trap cleanup EXIT
 if [ -n "$BIN_DIR" ]; then
   echo "binaries: $BIN_DIR (--bin-dir, no build)"
 else
-  echo "building sirio, sirioctl and sirio-host"
-  mkdir -p "$HOME/.cache/sirio-wt"
-  cargo_locked() { # cargo's arguments: from rust/, one build at a time on this machine, 4 jobs
-    (cd "$ROOT/rust" && CARGO_BUILD_JOBS=4 flock "$HOME/.cache/sirio-wt/.cargo.lock" cargo "$@")
-  }
-  { cargo_locked build --quiet -p sirio --bin sirio \
-    && cargo_locked build --quiet -p sirio_control --bin sirioctl \
-    && cargo_locked build --quiet -p sirio_host --bin sirio-host; } 2>"$RUN_DIR/build.log" \
-    || { tail -n 40 "$RUN_DIR/build.log" >&2; fail "the build failed"; }
   BIN_DIR="$RUN_DIR/bin"
-  mkdir -p "$BIN_DIR"
-  for name in sirio sirioctl sirio-host; do
-    [ -x "$TARGET_DIR/debug/$name" ] || fail "no $TARGET_DIR/debug/$name"
-    cp "$TARGET_DIR/debug/$name" "$BIN_DIR/$name"
-  done
-  echo "binaries: $BIN_DIR, copied from $TARGET_DIR/debug"
+  build_and_copy sirio="$BIN_DIR/sirio" sirioctl="$BIN_DIR/sirioctl" sirio-host="$BIN_DIR/sirio-host" 2>"$RUN_DIR/build.log" \
+    || { tail -n 40 "$RUN_DIR/build.log" >&2; fail "the build failed"; }
+  echo "binaries: $BIN_DIR, built and copied from $TARGET_DIR/debug"
 fi
 BIN="$BIN_DIR/sirio"
 CTL="$BIN_DIR/sirioctl"

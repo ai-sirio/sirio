@@ -787,10 +787,13 @@ Scripts/Tests/test-ely-chat-ui-e2e.py --out-dir DIR --state-only   # -> prints "
 # full run) scenario `headers` leaves its `headers-wheel` world out and says so in the transcript, which is how a mutation proof
 # reaches the verb-driven jump checks (the wheel world runs first and the scenario stops at its first red check). Needs python3
 # with gi (GTK 3), xdotool, xwininfo, xprop, xdpyinfo, import, identify, Xvfb and lavapipe. What runs is always a copy, never a
-# file in rust/target: --bin-dir DIR runs the copies of sirio, sirioctl and sirio-host in DIR with no build (a DIR that is, or holds
-# a link into, rust/target or CARGO_TARGET_DIR is refused, exit 2, before anything is written); without it the script builds the
-# three under `CARGO_BUILD_JOBS=4 flock ~/.cache/sirio-wt/.cargo.lock` and runs copies of them from its run directory. It takes
-# that lock itself: do not wrap the script in a flock of your own, a nested flock on the same file hangs.
+# file in a cargo target directory: --bin-dir DIR runs the copies of sirio, sirioctl and sirio-host in DIR with no build (a DIR that
+# is, or reaches into, rust/target, CARGO_TARGET_DIR or any directory holding cargo's CACHEDIR.TAG is refused, exit 2, before anything
+# is written, and so is a binary that is not a regular executable file or resolves into one); without it the script builds the three
+# and copies them to its run directory in one hold of the cargo lock (`CARGO_BUILD_JOBS=4`, `~/.cache/sirio-wt/.cargo.lock`), and runs
+# the copies. The refusal and the build-and-copy are Scripts/Tests/lib/bin-dir.sh, sourced by this script, the message actions E2E,
+# the Primary rail E2E, the sidebar shell E2E and the scroll drag probe (one guard for all five). The script takes the lock itself:
+# do not wrap it in a flock of your own, a nested flock on the same file hangs.
 # The `World` that starts a Sirio and the helpers around it live in Scripts/Tests/chat_e2e_harness.py, which the message
 # actions E2E below imports too.
 Scripts/Tests/test-chat-richer-messages-e2e.sh   # -> prints "CHAT RICHER MESSAGES E2E OK (<n> checks)"
@@ -837,8 +840,8 @@ Scripts/Tests/test-chat-richer-messages-e2e.sh --only limit,thought_end   # -> p
 # `--out-dir DIR` (default artifacts/message-actions-e2e) keeps transcript.log, checks.jsonl, scenarios/<name>.json and
 # .stub.log, logs/ and frames/*.png as the richer E2E does; `--display :N` (:140 to :159, default :141) and `--only
 # NAME[,NAME]` (prints "MESSAGE ACTIONS E2E PARTIAL") likewise. Needs the same tools, and `--bin-dir DIR` (the copies of sirio,
-# sirioctl and sirio-host; refused inside rust/target, else built and copied under the flock line) works as there. Run it under
-# `env -u WAYLAND_DISPLAY`.
+# sirioctl and sirio-host; refused inside any cargo target directory, else built and copied under one hold of the cargo lock, by
+# Scripts/Tests/lib/bin-dir.sh) works as there. Run it under `env -u WAYLAND_DISPLAY`.
 Scripts/Tests/test-chat-message-actions-e2e.sh   # -> prints "MESSAGE ACTIONS E2E OK (<n> checks)"
 Scripts/Tests/test-chat-message-actions-e2e.sh --only quote   # -> prints "MESSAGE ACTIONS E2E PARTIAL (1 of 11 scenarios: quote; <n> checks)"
 
@@ -970,9 +973,10 @@ Scripts/Tests/test-open-list-e2e.sh   # -> prints "OPEN LIST E2E OK"
 # --out-dir DIR keeps the transcript, the app log, notify.log, stub.log, the
 # step 10 attention reads (step10-*.json) and PID-matched captures;
 # --appearance light|dark; --bin-dir DIR runs sirio and sirioctl from DIR (copies of the build, no sirio-host needed: the
-# app is always started from a copy of its own with none beside it; a DIR inside rust/target or a link into it is refused,
-# exit 2). Without it the script builds under `CARGO_BUILD_JOBS=4 flock ~/.cache/sirio-wt/.cargo.lock` (do not wrap the script
-# in a flock of your own: a nested flock on the same file hangs) and runs copies of what it built.
+# app is always started from a copy of its own with none beside it; a DIR inside any cargo target directory or a link into one is
+# refused, exit 2). Without it the script builds and copies in one hold of the cargo lock (Scripts/Tests/lib/bin-dir.sh, which it
+# sources; do not wrap the script in a flock of your own: a nested flock on the same file hangs) and runs the copies. It prints the
+# path and sha256 of sirio and of sirioctl.
 Scripts/Tests/test-primary-rail-e2e.sh   # -> prints "PRIMARY RAIL E2E OK"
 
 # The Zed layout parity (spec 2026-11-08-zed-layout-parity-design.md §6.1) in a
@@ -1046,8 +1050,8 @@ Scripts/Tests/test-zed-layout-e2e.sh   # -> prints "ZED LAYOUT E2E OK"
 # reported; --out-dir DIR (must be empty) keeps transcript.log, app.log,
 # measurements.tsv (case, key, expected, drawn, ok), reads/, attention-*.json and
 # PID-matched captures in frames/<what>-<appearance>.png. --bin-dir DIR runs sirio and sirioctl from DIR (as the Primary rail
-# E2E above: copies, refused inside rust/target, no build and no lock; without it the script builds under the flock line and
-# runs copies).
+# E2E above, with the same Scripts/Tests/lib/bin-dir.sh: copies, refused inside any cargo target directory, no build and no
+# lock; without it the script builds and copies in one hold of the cargo lock and runs the copies).
 Scripts/Tests/test-sidebar-shell-e2e.sh   # -> prints "SIDEBAR SHELL E2E OK (dark|light|default|state only)"; (default) is the line without --appearance
 
 # The font setting (Settings, Appearance, Interface, Font) in a real, isolated Sirio under a
@@ -1126,10 +1130,11 @@ Scripts/Tests/test-surfaces-probe.sh --xvfb   # -> prints "SURFACES PROBE OK (<n
 # px, then 120 px of travel; the thumb must have moved as far as the pointer did (4 px tolerance)
 # and a second drag of +2000 px must leave it flush with the track's end. This is the "before"
 # behaviour of every PR that changes what draws a bar (docs/testing/bezel-off.md).
-# --xvfb | --display :N, --out-dir DIR, --no-build, --no-software-vulkan; --bin-dir DIR runs DIR/scroll_drag_probe, a copy
-# of the example (a DIR inside rust/target or a link into it is refused, exit 2; no build, no lock); without it the script builds
-# the probe under `CARGO_BUILD_JOBS=4 flock ~/.cache/sirio-wt/.cargo.lock` (do not wrap the script in a flock of your own: a
-# nested flock on the same file hangs), copies it under $TMPDIR and runs the copy (--no-build copies the build already there).
+# --xvfb (a free display from :90 to :99, never :97) | --display :N, --out-dir DIR, --no-build, --no-software-vulkan; --bin-dir DIR
+# runs DIR/scroll_drag_probe, a copy of the example (a DIR inside any cargo target directory or a link into one is refused, exit 2;
+# no build, no lock); without it the script builds the probe and copies it under $TMPDIR in one hold of the cargo lock
+# (Scripts/Tests/lib/bin-dir.sh; do not wrap the script in a flock of your own: a nested flock on the same file hangs) and runs the
+# copy (--no-build copies the build already there).
 # SCROLL_DRAG_PROBE_SKEW=40 expects 40 px too much travel, and the run must fail.
 Scripts/Tests/test-scroll-drag-probe.sh --xvfb   # -> prints "SCROLL DRAG PROBE OK (3 bars)"
 
@@ -1372,7 +1377,7 @@ Scripts/bezel-off-captures.sh --out-dir DIR --xvfb   # -> prints "CAPTURES OK: D
 # Ely components (spec 2026-12-07-ely-components-design.md, section Proof), the script's second user: every
 # surface the colours of bezel-theme reach, in real isolated debug Sirios (the chat E2E harness's
 # World: its own HOME, XDG tree, database, control socket and host root, the stub claude) on a private
-# Xvfb (:91, never $DISPLAY) with Mesa's lavapipe and SIRIO_REDUCED_MOTION=1, where a frame repeats
+# Xvfb (:91 by default, --display :N; never :97 and never $DISPLAY) with Mesa's lavapipe and SIRIO_REDUCED_MOTION=1, where a frame repeats
 # byte for byte. Four combinations, Argilla (its own text ladder) and Notte, each dark and light,
 # written into the world's database before launch the way visual-sweep.sh --setting writes them;
 # 36 frames each (144 a run), in twelve worlds: the composer's chips (Fast on, a chip hovered) and the titlebar button,
@@ -1395,7 +1400,7 @@ Scripts/bezel-off-captures.sh --out-dir DIR --xvfb   # -> prints "CAPTURES OK: D
 # and a frame refused for being later fails the run. It needs a debug build (the transcript verbs are
 # debug-only), Mesa's lavapipe, Xvfb, xdotool, ImageMagick and git. --capture DIR --bin PATH
 # [--display :N] [--only argilla-dark,...] [--worlds chat,markdown,transcript,toolcall,files,terminal,
-# settings,history,picker,changes,menus,sidebar] writes DIR/<base>-<appearance>/<state>.png and DIR/transcript.log; --bin
+# settings,history,picker,changes,menus,sidebar] writes DIR/<base>-<appearance>/<state>.png, DIR/logs/ and DIR/transcript.log; --bin
 # is required (a path inside rust/target is refused): sirioctl and sirio-host are taken from beside it, so a
 # directory holding a copy of the three is a build of its own and the before frames never depend on a later
 # build. A run removes only what it writes: a partial one (--only, --worlds) only the frames of its worlds in
