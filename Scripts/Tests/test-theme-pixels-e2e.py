@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Pixel proof of the one colour source (spec 2026-12-06-theme-single-source-design.md, section 8.3).
+"""Pixel proof of two changes, each of which must leave every pixel it does not name as it was: the one colour source
+(spec 2026-12-06-theme-single-source-design.md, section 8.3) and the move to Ely components (spec
+2026-12-07-ely-components-design.md, section Proof: its worlds are menus and sidebar, with frames added to settings and files).
 
 Real, isolated debug Sirio instances on a private Xvfb, each started by the chat E2E harness's World (private HOME, XDG
 tree, database, control socket and host root, the stub claude first on PATH), drive every surface that the colours of
-bezel-theme reach and capture it. Run it on the build before the change and on the build after: each frame of the second
-set must equal its frame of the first, pixel for pixel.
+bezel-theme reach, and the menus, empty states and scroll bars that Ely components draw, and capture it. Run it on the
+build before the change and on the build after: for the colour source each frame of the second set must equal its frame of
+the first, pixel for pixel; for the Ely components the frames of a swapped surface must differ and every other must match.
 
   --capture DIR --bin PATH
                     writes DIR/<base>-<appearance>/<state>.png, DIR/logs/ and DIR/transcript.log; prints
@@ -34,7 +37,7 @@ Capture options:
   --display :N      the Xvfb this script starts and stops (default :91; never :97, never your own DISPLAY)
   --only NAME,...   captures only these combinations (argilla-dark, argilla-light, notte-dark, notte-light)
   --worlds NAME,... captures only these worlds (chat, markdown, transcript, toolcall, files, terminal, settings, history,
-                    picker, changes); for working on the script, a set that skips a world is not a set to compare
+                    picker, changes, menus, sidebar); for working on the script, a set that skips a world is not a set to compare
 
 Each combination is one isolated Sirio per world whose settings appearance.theme and appearance.baseColor are written into
 its database before it starts, the way Scripts/visual-sweep.sh --setting writes them. Argilla has its own text ladder and
@@ -48,6 +51,16 @@ transcript.log as NOT REACHED: <surface> (<why>) and covered by the nearest reac
 is never skipped silently. A frame is taken only when three captures in a row are equal; one that never settles is named
 UNSTABLE in transcript.log and fails the run. A chat message's header reads "just now" for 45 seconds: the chat is split in
 worlds that each take their frames within HEADER_BUDGET of their first message, and a frame refused for being later fails the run.
+
+The Ely components (spec 2026-12-07-ely-components-design.md) add what spec 8.3 had no frame for. The sidebar's and the tab
+strip's six menus (world menus) are each photographed fully open and still: opened, proved open by the pixels of its region,
+framed, closed by a press on the empty pane, and the region must come back to what it was before the next menu opens. The Agents
+page's empty state (settings) is its search holding a name that no agent has. The file view's Preview (files) is taken in a pane
+narrower than its 720 px page, so that the page's own horizontal bar is drawn, and the sidebar (sidebar) holds more projects than
+its list is tall. A bar is always framed held by a drag, never while it fades. Every bar is grabbed 7 px inside its edge: today's
+own bars are strips 10 px wide (the thumb's centre line 5 px from the edge) and Ely's are tracks 12 px wide (centre line 9 px),
+and 7 px lies on both, so that one set of grab points serves the build before and the build after. The terminal's bar stays
+Sirio's, and so does its point.
 
 What differs between two runs of the same binary (a clock) is named in MASKS, each with the frames it covers and why, and
 applied to both sides; comparison.txt lists them.
@@ -91,12 +104,14 @@ WORLD_FRAMES = {
     "markdown": ["chat-markdown-code", "chat-sideways-hover", "chat-sideways-drag"],
     "transcript": ["chat-transcript", "chat-turn-rail", "chat-scrollbar-hover", "chat-scrollbar-drag"],
     "toolcall": ["chat-tool-call", "chat-thought-open"],
-    "files": ["file-view-code"],
+    "files": ["file-view-code", "file-preview-sideways"],
     "terminal": ["terminal-scrollbar", "terminal-scrollbar-hover", "terminal-scrollbar-drag", "modal-close-pane"],
-    "settings": ["settings-agents", "settings-language-servers", "settings-git-hosting"],
+    "settings": ["settings-agents", "settings-language-servers", "settings-git-hosting", "settings-agents-empty"],
     "history": ["history-loading"],
     "picker": ["worktree-picker", "worktree-picker-open"],
     "changes": ["changes-diff", "changes-sideways-hover", "changes-sideways-drag"],
+    "menus": ["sidebar-context-menu", "sidebar-view-menu", "sidebar-bell-menu", "sidebar-new-chat-menu", "new-tab-menu", "tab-context-menu"],
+    "sidebar": ["sidebar-scrollbar-drag"],
 }
 
 
@@ -115,8 +130,9 @@ DIFF_MARKER = ".written-by-test-theme-pixels"
 # (frame glob, x, y, width, height, why). The glob is matched against the frame's name, <combination>/<state>. A mask stays
 # only with evidence: two captures of one binary, kept on disk, in which its region differs. `--compare BEFORE AFTER
 # --mask-evidence BEFORE2` lists that evidence per mask in comparison.txt and fails a mask without it. Two kinds of region
-# differ by themselves in the frames: the time between chat turns, and the Agents page's header, whose "Refreshed HH:MM:SS"
-# label changes width with its digits and moves the search box beside it by a few pixels.
+# differ by themselves in the frames: the time between chat turns, and the Agents page's header (in both of its frames, the
+# plain page and the one whose search matches nothing), whose "Refreshed HH:MM:SS" label changes width with its digits and
+# moves the search box beside it by a few pixels.
 # Variance that no pair of captures has shown is not masked, and a compare that meets it is a difference to re-capture over:
 # the duration on the tool-call card (`0 ms` or `1 ms`: the run measures it, the label near x=1831..1877, y=345..354 of
 # chat-tool-call and chat-thought-open) and the wrap of the description under the Agents title (x=840..1152, y=124..190 of
@@ -135,8 +151,8 @@ _TIME_LABELS = {
     "chat-thought-open": (531,),
 }
 MASKS = [(f"*/{frame}", 1518, top - 2, 44, 13, _TIME_UNDER_A_MESSAGE) for frame, tops in _TIME_LABELS.items() for top in tops]
-MASKS.append(("*/settings-agents", 1150, 92, 345, 34,
-              "the header of the Agents page: the Refreshed HH:MM:SS clock and the search box that moves with its width"))
+MASKS.append(("*/settings-agents*", 1150, 92, 345, 34,
+              "the header of the Agents page, plain or searched (settings-agents, settings-agents-empty): the Refreshed HH:MM:SS clock and the search box that moves with its width"))
 
 
 class Refused(Exception):
@@ -606,29 +622,38 @@ class Ctx:
         print(f"NOT REACHED: {surface} ({why})", flush=True)
 
 
-# The transcript's scrollbar thumb once the chat holds the Markdown reply and two short turns, and where a drag takes it.
-THUMB_AT, THUMB_TO = (1946, 740), (1946, 640)
+# The transcript's scrollbar thumb once the chat holds the Markdown reply and two short turns, and where a drag takes it. Its
+# track ends at x=1951 (the border pixel), so 1944 is 7 px inside it: on today's 10 px strip and on Ely's 12 px track.
+THUMB_AT, THUMB_TO = (1944, 740), (1944, 640)
 # Where the turn rail is hovered: in its strip, above its ticks (on a tick it opens a card with the time of the turn).
 RAIL_HOVER_Y = 330
 
 
-def thumb_states(c, state, previous, grab_at, drag_to, rect, what):
-    """A scrollbar thumb hovered, then dragged by the pointer: the other two alphas of the thumb's ink (the first frame
-    of the bar, at rest, is taken by the caller). The pointer is released and parked afterwards."""
+def hold_thumb(c, state, previous, grab_at, drag_to, rect, what, ready=None):
+    """The thumb under the pointer (which the caller has moved to grab_at) held and dragged to drag_to, framed as "state"
+    while it is held, never while a fading bar fades. "ready" runs while it is held, before the frame. The pointer is
+    released and parked afterwards."""
     H, w = c.H, c.w
-    c.hover(grab_at)
-    c.frame(f"{state}-hover", previous, rect, f"hovering the {what}")
-    previous = f"{state}-hover"
     H.x("mousedown", "1")
     time.sleep(0.3)
     for step in range(1, 7):
         H.move(w.window, grab_at[0] + (drag_to[0] - grab_at[0]) * step / 6, grab_at[1] + (drag_to[1] - grab_at[1]) * step / 6)
         time.sleep(0.15)
     time.sleep(0.5)
-    c.frame(f"{state}-drag", previous, rect, f"dragging the {what}")
+    if ready:
+        ready()
+    c.frame(state, previous, rect, what)
     H.x("mouseup", "1")
     time.sleep(0.3)
     c.park()
+
+
+def thumb_states(c, state, previous, grab_at, drag_to, rect, what):
+    """A scrollbar thumb hovered, then dragged by the pointer: the other two alphas of the thumb's ink (the first frame
+    of the bar, at rest, is taken by the caller). The pointer is released and parked afterwards."""
+    c.hover(grab_at)
+    c.frame(f"{state}-hover", previous, rect, f"hovering the {what}")
+    hold_thumb(c, f"{state}-drag", f"{state}-hover", grab_at, drag_to, rect, f"dragging the {what}")
 
 
 def remeasure(c):
@@ -709,7 +734,8 @@ def markdown_world(c):
     open_chat(c)
     send_markdown_reply(c)
     c.frame("chat-markdown-code")
-    thumb_states(c, "chat-sideways", "chat-markdown-code", (1400, 410), (1640, 410), (1224, 396, 700, 28), "sideways bar of a code block")
+    # The block's bar ends at y=416 (its border): 409 is 7 px inside it.
+    thumb_states(c, "chat-sideways", "chat-markdown-code", (1400, 409), (1640, 409), (1224, 396, 700, 28), "sideways bar of a code block")
 
 
 def transcript_world(c):
@@ -753,7 +779,7 @@ def toolcall_world(c):
 
 
 def files_world(c):
-    """The file view with highlighted Rust, and the horizontal bar along its bottom."""
+    """The file view with highlighted Rust, then a Markdown Preview in a pane narrower than its page, its horizontal bar held."""
     w = c.w
     (w.repo / "src").mkdir(exist_ok=True)
     (w.repo / "src" / "lib.rs").write_text(LIB_RS)
@@ -779,6 +805,79 @@ def files_world(c):
         print(f"NOTE: {c.combo}: no language-server toast came within 15 s", flush=True)
     time.sleep(1.0)
     c.frame("file-view-code")
+    preview_world(c)
+
+
+# The Preview's page is a fixed 720 px column, so a pane narrower than that scrolls it sideways under a bar of its own. Plain
+# prose: a table or a fence would add the Markdown sideways bars, which the chat frames already hold.
+PREVIEW_MD = """# A page wider than its pane
+
+The Preview draws a fixed column of 720 px, so a pane that is narrower than the column scrolls the page sideways instead of
+rewrapping the prose into a strip, the way the code view never wraps a source line.
+
+A second paragraph, so that the page is more than a heading and a sentence: it has the body of a short note, a few lines of
+plain words that make no table, no fence and no link.
+"""
+# The divider between the Primary and the Secondary half (6 px wide, from x=1128), dragged right to leave the Secondary 392 px wide.
+DIVIDER_AT, DIVIDER_TO = (1131, 500), (1560, 500)
+# The Preview's bar ends at y=909 (the border pixel under it): 902 is 7 px inside it, on today's 10 px strip and on Ely's 12 px
+# track. The thumb starts at the pane's left edge at offset 0; it is grabbed 12 px from there.
+PREVIEW_BAR_Y = 902
+
+
+def drag_divider(c, start, end):
+    """The divider between the halves dragged by the pointer, in steps, and the pointer released and parked."""
+    H, w = c.H, c.w
+    H.move(w.window, start[0] - 1, start[1])
+    time.sleep(0.3)
+    H.move(w.window, start[0], start[1])
+    time.sleep(0.4)
+    H.x("mousedown", "1")
+    time.sleep(0.3)
+    for step in range(1, 9):
+        H.move(w.window, start[0] + (end[0] - start[0]) * step / 8, start[1])
+        time.sleep(0.12)
+    time.sleep(0.4)
+    H.x("mouseup", "1")
+    time.sleep(0.5)
+    c.park()
+
+
+def preview_world(c):
+    """A Markdown file in Preview, in a pane narrower than its page: the page's horizontal bar, held by a drag. Taken after
+    file-view-code, in the same file view, with the file left untracked so that the first frame is what it always was."""
+    w = c.w
+    page = w.repo / "docs" / "preview.md"
+    page.parent.mkdir(exist_ok=True)
+    page.write_text(PREVIEW_MD)
+    w.ctl("surface", "editor", "open", "--path", str(page))
+    for _ in range(50):
+        state = json_of(w.ctl("surface", "editor", "state", check=False).stdout)
+        if state.get("language") == "Markdown" and state.get("mode") == "preview":
+            break
+        time.sleep(0.3)
+    c.need(state.get("language") == "Markdown" and state.get("mode") == "preview", "the file view holds docs/preview.md as a Markdown Preview",
+           f"language {state.get('language')}, mode {state.get('mode')}")
+    drag_divider(c, DIVIDER_AT, DIVIDER_TO)
+    layout = json_of(w.ctl("surface", "layout", "read").stdout)
+    c.need(int(layout["secondaryWidth"]) < 720, "the Secondary half is narrower than the Preview's 720 px column", layout["secondaryWidth"])
+    secondary = json.loads(layout["shellRects"])["secondary"]
+    # The language-server toast of this file arrives a moment after it, over the pane's lower right corner: wait for it, as for the code view's.
+    toast = (int(secondary[0]) + 140, 830, 240, 50)
+    for _ in range(50):
+        if len(set(zip(*[iter(c.crop(toast))] * 4))) > 1:
+            break
+        time.sleep(0.3)
+    else:
+        print(f"NOTE: {c.combo}: no language-server toast came over the Preview within 15 s", flush=True)
+    time.sleep(1.0)
+    page_top = (int(secondary[0]), 160, int(secondary[2]), 70)
+    before = c.crop(page_top)
+    grab = (int(secondary[0]) + 12, PREVIEW_BAR_Y)
+    c.hover(grab)
+    hold_thumb(c, "file-preview-sideways", "file-view-code", grab, (grab[0] + 130, grab[1]),
+               (int(secondary[0]), 130, int(secondary[2]), 760), "dragging the Preview's horizontal bar",
+               ready=lambda: c.need(c.crop(page_top) != before, "the page moved sideways under the held bar"))
 
 
 def json_of(text):
@@ -838,6 +937,10 @@ def terminal_world(c):
     c.frame("modal-close-pane", "terminal-scrollbar-drag", MODAL_RECT, "closing the terminal's pane")
 
 
+# The Agents page's search field (the window's pixels, its centre).
+AGENT_SEARCH = (1269, 108)
+
+
 def settings_world(c):
     """Settings: Agents, Language Servers and Git Hosting."""
     w = c.w
@@ -849,6 +952,18 @@ def settings_world(c):
         c.park((2000, 800))
         c.frame(state, previous, (400, 90, 1500, 600), f"opening Settings > {section}")
         previous = state
+    # The Agents page again, its search holding a name that no agent has: the empty state. Taken last, so that the three
+    # frames above are what they always were.
+    w.ctl("surface", "settings", "open", "--section", "agents")
+    time.sleep(1.5)
+    c.H.press(w.window, AGENT_SEARCH[0], AGENT_SEARCH[1])
+    time.sleep(0.6)
+    c.H.x("type", "--delay", "40", "zzznomatch")
+    time.sleep(0.8)
+    # The field blinks its caret while it holds the keys; a click on the page's blank margin takes them away and keeps the query.
+    c.H.press(w.window, 2000, 800)
+    c.park((2000, 800))
+    c.frame("settings-agents-empty", "settings-agents", (400, 200, 1500, 500), "searching the Agents page for a name that no agent has")
 
 
 def history_world(c):
@@ -900,12 +1015,127 @@ def changes_world(c):
     time.sleep(2.0)
     c.park()
     c.frame("changes-diff")
-    thumb_states(c, "changes-sideways", "changes-diff", (2110, 959), (2150, 959), (2060, 945, 130, 25), "diff's sideways bar")
+    # The diff's bar ends at y=965 (the panel's border): 958 is 7 px inside it.
+    thumb_states(c, "changes-sideways", "changes-diff", (2110, 958), (2150, 958), (2060, 945, 130, 25), "diff's sideways bar")
+
+
+# Where the pointer rests while a menu is photographed (the empty terminal pane: no row, trigger or tooltip under it) and where a
+# press closes it (every menu closes on a press outside it).
+MENU_PARK = (1100, 600)
+
+
+def layout_of(c):
+    return json_of(c.w.ctl("surface", "layout", "read").stdout)
+
+
+def shell_rects(c):
+    """The drawn rects of the shell and the sidebar, [x, y, w, h] in window pixels (null while one is not drawn)."""
+    return json.loads(layout_of(c)["shellRects"])
+
+
+def centre(rect):
+    return rect[0] + rect[2] / 2, rect[1] + rect[3] / 2
+
+
+def menu_frame(c, state, region, open_it):
+    """One menu fully open and still: opened by open_it, proved open by the pixels of the region (a baseline taken with the
+    pointer parked, then a crop that differs from it and holds still), framed, and closed by a press on the empty pane. The
+    region must come back to the baseline before the next menu opens, so that no frame shows one menu over another."""
+    c.park(MENU_PARK)
+    idle = c.crop(region)
+    open_it()
+    c.park(MENU_PARK)
+    c.wait_crop_changed(region, idle, f"the {state} menu opened")
+    c.frame(state)
+    c.H.press(c.w.window, *MENU_PARK)
+    c.park(MENU_PARK)
+    deadline = time.time() + 8
+    while c.crop(region) != idle:
+        if time.time() > deadline:
+            raise Failure(f"{c.combo}: {state}: the region did not come back to what it was before the menu opened")
+        time.sleep(0.3)
+    print(f"OK: {c.combo}: the {state} menu closed and its region is what it was before it opened", flush=True)
+
+
+def menus_world(c):
+    """The sidebar's context, view, bell and New Chat menus, the tab bar's "+" menu and the tab context menu, each fully open
+    and still, one at a time. The bell is empty (Nothing needs you): its entries would carry the age of a session."""
+    w, H = c.w, c.H
+    project_added(c)
+    # What New Chat offers comes from the agents the app has probed: wait until two reads a second apart agree.
+    previous = None
+    for _ in range(40):
+        agents = layout_of(c).get("openListAgents")
+        if agents and agents == previous:
+            break
+        previous = agents
+        time.sleep(1.0)
+    else:
+        raise Failure(f"{c.combo}: the agents the Open list offers never settled ({previous})")
+    c.need(agents == "claude,opencode", "the Open list offers the two stub agents", agents)
+    time.sleep(1.0)
+    shell, rail = shell_rects(c), json.loads(layout_of(c)["railRects"])
+    title, bell, new_chat, card = shell["sidebarTitle"], shell["sidebarBell"], shell["sidebarNewChat"], shell["sidebarCard"]
+    strip, new_tab = shell["primaryStrip"], rail["new"]
+    c.need(all((title, bell, new_chat, card, strip, new_tab)), "the sidebar's title, bell, New Chat and card, the tab strip and its + are drawn")
+    # The sidebar's menus hang under their triggers; the context menu opens at the press; the + menu hangs under its button.
+    under = lambda rect, height: (4, int(rect[1] + rect[3]) + 2, 300, height)
+    menu_frame(c, "sidebar-context-menu", (int(card[0]) + 90, int(card[1]) + 10, 340, 200),
+               lambda: H.press(w.window, card[0] + 95, card[1] + card[3] / 2, button="3"))
+    menu_frame(c, "sidebar-view-menu", under(title, 90), lambda: H.press(w.window, *centre(title)))
+    menu_frame(c, "sidebar-bell-menu", under(bell, 70), lambda: H.press(w.window, *centre(bell)))
+    menu_frame(c, "sidebar-new-chat-menu", under(new_chat, 90), lambda: H.press(w.window, *centre(new_chat)))
+    menu_frame(c, "new-tab-menu", (int(new_tab[0]) - 20, int(new_tab[1] + new_tab[3]) + 2, 300, 150), lambda: H.press(w.window, *centre(new_tab)))
+    menu_frame(c, "tab-context-menu", (int(strip[0]), int(strip[1] + strip[3]) + 2, 460, 430),
+               lambda: H.press(w.window, strip[0] + 40, strip[1] + strip[3] / 2, button="3"))
+
+
+# More projects than the list is tall: each adds a project row and its worktree row, 74 px in all, and 17 of them fill 1258 px of a
+# list 816 px tall.
+SIDEBAR_PROJECTS = 16
+# The list's bar ends at x=303 (the sidebar's border pixel, its thumb 291..296): 296 is 7 px inside it, on the thumb today and on
+# Ely's later. The list starts at y=149 and the thumb at offset 0 starts there; it is grabbed 12 px from there.
+SIDEBAR_BAR_X, SIDEBAR_LIST_TOP = 296, 149
+
+
+def sidebar_world(c):
+    """A sidebar that overflows, its bar held by a drag: the bar fades while it idles, so it is framed only while held."""
+    w, H = c.w, c.H
+    project_added(c)
+    for index in range(SIDEBAR_PROJECTS):
+        project = w.dir / "projects" / f"project-{index:02d}"
+        project.mkdir(parents=True, exist_ok=True)
+        for command in (["git", "init", "-q", "-b", "main"], ["git", "config", "user.email", "t@example.com"],
+                        ["git", "config", "user.name", "Tester"], ["git", "commit", "-q", "--allow-empty", "-m", "first"]):
+            subprocess.run(command, cwd=project, check=True)
+        w.ctl("project", "add", str(project))
+    for _ in range(50):
+        if len(json.loads(w.rpc("project.list")["projects"])) == SIDEBAR_PROJECTS + 1:
+            break
+        time.sleep(0.3)
+    else:
+        raise Failure(f"{c.combo}: the sidebar never listed {SIDEBAR_PROJECTS + 1} projects")
+    time.sleep(2.0)
+    c.park(MENU_PARK)
+    top = json.loads(layout_of(c)["sidebarList"])
+    c.need(top["scrolled"] is not None and abs(top["scrolled"]) < 1, "the list is scrolled to its top", top)
+    grab = (SIDEBAR_BAR_X, SIDEBAR_LIST_TOP + 12)
+    # An idle bar is invisible and still grabbable (the pointer resting on it draws nothing): the press takes the thumb where it
+    # sits, and the list scrolling under the held thumb is what proves it was taken.
+    c.hover(grab)
+
+    def held():
+        read = layout_of(c)
+        scrolled = json.loads(read["sidebarList"])["scrolled"]
+        c.need(scrolled is not None and scrolled > 50, "the held thumb scrolled the list", scrolled)
+        c.need(json.loads(read["shellRects"])["sidebarHoverCard"] is None, "no hover card is open over the list")
+
+    hold_thumb(c, "sidebar-scrollbar-drag", None, grab, (grab[0], grab[1] + 200), None, "dragging the sidebar's bar", ready=held)
 
 
 WORLDS = [("chat", chat_world), ("markdown", markdown_world), ("transcript", transcript_world), ("toolcall", toolcall_world),
           ("files", files_world), ("terminal", terminal_world), ("settings", settings_world), ("history", history_world),
-          ("picker", picker_world), ("changes", changes_world)]
+          ("picker", picker_world), ("changes", changes_world), ("menus", menus_world), ("sidebar", sidebar_world)]
 
 
 def capture_main(args):
