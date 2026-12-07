@@ -115,9 +115,9 @@ DIFF_MARKER = ".written-by-test-theme-pixels"
 # differ by themselves in the frames: the time between chat turns, and the Agents page's header, whose "Refreshed HH:MM:SS"
 # label changes width with its digits and moves the search box beside it by a few pixels.
 # Variance that no pair of captures has shown is not masked, and a compare that meets it is a difference to re-capture over:
-# the duration on the tool-call card (`0 ms` or `1 ms`: the run measures it, in x=1796, y=591..631 of chat-tool-call and
-# chat-thought-open) and the wrap of the description under the Agents title (x=840..1152, y=124..190 of settings-agents),
-# which follows the width of the header beside it.
+# the duration on the tool-call card (`0 ms` or `1 ms`: the run measures it, the label near x=1831..1877, y=345..354 of
+# chat-tool-call and chat-thought-open) and the wrap of the description under the Agents title (x=840..1152, y=124..190 of
+# settings-agents), which follows the width of the header beside it.
 _TIME_UNDER_A_MESSAGE = "the time between chat turns (HH:MM)"
 _TIME_LABELS = {
     # frame: the top of each time label, in the window's pixels

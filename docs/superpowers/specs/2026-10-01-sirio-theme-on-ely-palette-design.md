@@ -35,7 +35,7 @@ Decisions confirmed in the conversation:
 | 4 | Text input | `TextField` → `forms::TextInput` everywhere: IME, clipboard, popup anchoring |
 | 5 | Settings pages | bezel card, button and badge recipes → `settings::*`/`buttons::*`; the effort slider |
 | 6 | Navigation | Sidebar `ui::tree` → `lists::Tree`; worktree picker → `forms::Combobox` |
-| 7 | Cleanup | Remove `bezel`, `bezel-editor` and the bezel fonts from the manifests; update `CLAUDE.md` |
+| 7 | Cleanup | **Closed by `2026-12-06-theme-single-source-design.md`**: `bezel` and `bezel-editor` are out of the manifests, no UI crate reads a bezel `Theme` any more (`bezel-theme` stays in the build only as `bezel-syntax`'s dependency, named in Sirio only by `sirio_syntax`), and `CLAUDE.md` is updated. The row's "bezel fonts" are not removed: the Geist faces copied from bezel-ui are Sirio's own bundled assets in `rust/assets/fonts`, used by its font pairs, so they stay |
 
 After sub-project 7, `bezel` (the widget crate) is gone. `bezel-theme`,
 `bezel-markdown`, `bezel-syntax` and `bezel-gpui` remain:

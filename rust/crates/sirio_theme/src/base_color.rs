@@ -13,8 +13,10 @@
 //! one and the newer, nearly neutral `cds` one. Each is a hue, a ladder in both
 //! appearances and a text ladder, because Claude's text is part of the look.
 //!
-//! What each base paints is frozen in `presets.rs`. See
-//! `docs/THEME-PROVENANCE.md`, "Preset ladders".
+//! What each base paints is frozen in `presets.rs`, the only colour source: no
+//! ladder or hue in this file derives a token, and nothing builds a bezel theme
+//! from a base. Where the frozen values came from is in
+//! `docs/THEME-PROVENANCE.md`, "Where the values come from".
 
 /// One of five Tailwind base colours, or one of Sirio's own presets.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

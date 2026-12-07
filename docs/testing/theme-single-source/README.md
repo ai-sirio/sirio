@@ -13,20 +13,27 @@ end, where the before and after pixel frames are kept and how they are compared.
 | `mapping.tsv` | One row per bezel read: `read`, `sirio`, `kind`, `sites`, `status` |
 | `mapping-proof.txt` | The output of the proof on `mapping.tsv`: one line per row, then one verdict line |
 | `before/` | A fresh `theme_dump` of the tree before the change, all 9 bases (`sirio.tsv`, `ely.tsv`, `bezel.txt`, `theme.txt`). `theme_dump` no longer writes `bezel.txt`; the compare reports it as `removed` |
+| `after/` | The same dump of the final tree (`8f2866236`): `sirio.tsv`, `ely.tsv`, `theme.txt`, and no `bezel.txt` |
+| `comparison.txt` | The value compare of `after/` with `before/`: `removed: bezel.txt`, the `added:` names and `THEME DUMPS MATCH` |
 
-`rust/crates/sirio_ui/examples/theme_mapping.rs` was the proof. The commit `refactor: stop building and installing a
-bezel theme` deleted it, because it evaluates the bezel `Theme` that the UI no longer builds. `mapping-proof.txt`
-is its last output (`THEME MAPPING HOLDS (85 rows × 36 combinations, 0 pending)`, from `13f2d2cad`, the commit before
-the deletion). To read it or run it again, take it from history:
+`rust/crates/sirio_ui/examples/theme_mapping.rs` was the proof, and it can run only at the branch commits from
+`bc697aeb9` (the Sirio tokens exist) to `13f2d2cad` (the last one that still has it): the commit `8f2866236`,
+`refactor: stop building and installing a bezel theme`, deleted it, because it evaluates the bezel `Theme` that the UI no
+longer builds (`Theme::to_bezel_theme` and `Theme::syntax_palette` went with it). `mapping-proof.txt` is its recorded
+output (`THEME MAPPING HOLDS (85 rows × 36 combinations, 0 pending)`, from `13f2d2cad`).
+
+`main` is squash-merged, so those commits are not in its history. After the merge they stay reachable through the pull
+request's ref, `refs/pull/<N>/head` (`<N>` is the number of the PR that merged this work):
 
 ```bash
+git fetch origin refs/pull/<N>/head
 git show 13f2d2cad:rust/crates/sirio_ui/examples/theme_mapping.rs
-# or, whatever the hash became: the parent of the commit that deleted it
-git log --diff-filter=D --format=%H -1 -- rust/crates/sirio_ui/examples/theme_mapping.rs
+# or, from a hash that is no longer known: the parent of the commit that deleted the example (note the ^)
+git show "$(git log --diff-filter=D --format=%H -1 -- rust/crates/sirio_ui/examples/theme_mapping.rs)^:rust/crates/sirio_ui/examples/theme_mapping.rs"
 ```
 
-It builds only on a tree that still has `Theme::to_bezel_theme` and `Theme::syntax_palette`, so check that commit
-out (`git worktree add <dir> 13f2d2cad`) and run the proof command below from there.
+To run the proof again, check `13f2d2cad` out (`git worktree add <dir> 13f2d2cad`) and run the proof command below from
+there.
 
 ## Re-run
 
@@ -50,7 +57,7 @@ headers.
 
 The last line of the proof is `THEME MAPPING HOLDS (<rows> rows × 36 combinations, <p> pending)`, or
 `THEME MAPPING BROKEN` after one `BROKEN` line per failing row and combination, and the process
-exits non-zero. A table with no rows is broken too. On this tree: `THEME MAPPING HOLDS (85 rows × 36 combinations, 0 pending)`.
+exits non-zero. A table with no rows is broken too. At `13f2d2cad`: `THEME MAPPING HOLDS (85 rows × 36 combinations, 0 pending)`.
 
 The value compare of a dump of the tree after (written into a directory of your own, never into `before/`) with
 `before/`:
@@ -72,7 +79,7 @@ This is how the proof read the table; the example that did is in history (see ab
 - `read` is the bezel expression: `Theme.<field>`, `ink(α)` (the free function, which follows the
   appearance mirror), `Theme.ink(α)` (the method), a radius helper or constant, a spacing constant
   (`SPACE_XS`), `Theme.syntax.<field>` (the Markdown code palette) or `SyntaxPalette(file).<field>`
-  (the file view's palette, as `Theme::syntax_palette()` returns it today), or one of the two branches
+  (the file view's palette, as `Theme::syntax_palette()` returned it before the reads moved), or one of the two branches
   of the settings card's fill, `Theme.card_glass_bg()@opaque` and `Theme.card_glass_bg()@macos`. One read
   that paints different things at different sites has one row per meaning, each with its own `sirio` name
   and `sites`.
@@ -141,7 +148,7 @@ Starting from the candidates of the spec's section 3:
 - The four spacing steps are lengths: `SPACE_XS/SM/MD/LG` are 4, 8, 12 and 16 px, one
   row each, `spacing::XS` to `spacing::LG` on the Sirio side.
 - The file view's palette rows read `Theme::syntax_palette()` on the bezel side, which is what the file view
-  reads today, and `Theme::syntax_colors()` on the Sirio side, written separately from it so that the rows
+  read before the reads moved, and `Theme::syntax_colors()` on the Sirio side, written separately from it so that the rows
   compare two bodies.
 - The Markdown code palette is not bezel's constructors fed with Sirio tokens, as the first plan had it.
   bezel builds it from three literals (`palettes.rs`: a grey for the text, one for the comment, a red), then
@@ -259,8 +266,8 @@ is under a mask, so no frame proves that one read; the token itself (`text_muted
 Two regions varied in earlier captures (which were not kept) and not in the final pair, so they have no mask. If the after capture
 differs in one of them and nowhere else, the difference is this variance: re-capture the after build.
 
-- the duration on the tool-call card, `0 ms` or `1 ms` (the run measures it): x=1796, y=591 to 631 of `chat-tool-call`
-  and `chat-thought-open`;
+- the duration on the tool-call card, `0 ms` or `1 ms` (the run measures it): the label near x=1831 to 1877, y=345 to
+  354 of `chat-tool-call` and `chat-thought-open`;
 - the wrap of the description under the Agents title, which follows the width of the header beside it: x=840 to 1152,
   y=124 to 190 of `settings-agents`.
 
@@ -297,3 +304,95 @@ replaces only a `comparison.txt` it wrote, and only a `diff/` it marked, and ref
 build (the transcript verbs are debug-only), `Xvfb`, `xdotool`, ImageMagick, `git` and Mesa's lavapipe. The before frames
 hold the rust-analyzer toast of this machine and the paths of its scratch directory: capture the after frames on the same
 machine.
+
+## Result
+
+The tree after is `8f2866236`, run on 2026-12-07 on the machine that took the before frames. Every verdict line below is
+the output of the command beside it; the frames and logs stay under `$HOME/.cache/st/` (not in the repository).
+
+### Value proof
+
+`cd rust && cargo run -p sirio_ui --example theme_dump -- ../docs/testing/theme-single-source/after` wrote `after/`
+(`THEME DUMP OK`), and `python3 Scripts/theme/compare-theme-dumps.py docs/testing/theme-single-source/before
+docs/testing/theme-single-source/after` wrote `comparison.txt`: `removed: bezel.txt`, 22 `added:` names (8 `Radii.*`
+fields and 14 `sirio.*` tokens), and the verdict
+
+```
+THEME DUMPS MATCH
+```
+
+The 18 translucent combinations, which no Linux frame can show, are proved by this dump and by the mapping proof (all 36
+combinations).
+
+### Pixel proof
+
+```bash
+cd rust && CARGO_BUILD_JOBS=4 flock ~/.cache/sirio-wt/.cargo.lock cargo build -p sirio -p sirio_control -p sirio_host --bin sirio --bin sirioctl --bin sirio-host
+# copied to $HOME/.cache/st/theme-pixels/bin-after/ with COMMIT (8f2866236cd1712ef6b80ba07b7da1c7caa68137) and SHA256SUMS
+cd .. && export TMPDIR=$HOME/.cache/st/theme-tmp P=$HOME/.cache/st/theme-pixels
+python3 -I Scripts/Tests/test-theme-pixels-e2e.py --capture $P/before-c --bin $P/bin-before/sirio
+python3 -I Scripts/Tests/test-theme-pixels-e2e.py --compare $P/before-a $P/before-c --mask-evidence $P/before-b
+python3 -I Scripts/Tests/test-theme-pixels-e2e.py --capture $P/after --bin $P/bin-after/sirio
+python3 -I Scripts/Tests/test-theme-pixels-e2e.py --compare $P/before-a $P/after --mask-evidence $P/before-b
+python3 -I Scripts/Tests/test-theme-pixels-e2e.py --compare $P/before-c $P/after --mask-evidence $P/before-b
+```
+
+`sirio` of `bin-after/` is `56d8d30158c2f34056ac11c7bac658e529eccbf59567ca5c008abefcaeda17aa`; `sirioctl` and
+`sirio-host` have the SHA-256 of `bin-before/` (nothing they build from changed).
+
+| Compare | Verdict | Kept at (`$HOME/.cache/st/theme-pixels/`) |
+|---|---|---|
+| `before-a` against `before-c`, a third capture of the before binary taken right before the after capture (does the machine drift?) | `THEME PIXELS MATCH (108 frames)` | `before-c/`, `before-a-vs-before-c.txt` |
+| **`before-a` against `after`** | **`THEME PIXELS MATCH (108 frames)`** | `after/`, `before-a-vs-after.txt` |
+| `before-c` against `after` | `THEME PIXELS MATCH (108 frames)` | `before-c-vs-after.txt` |
+
+`before-c` matches `before-a`, so the machine did not drift between the two sets (the frames hold its Mesa lavapipe build,
+its language servers and its prompt), and `after` against `before-a` is the verdict. Each compare used the same 13 masks as
+`before-a-vs-before-b.txt`, each with its evidence (`differs in 4 of 4 frames`). The capture of `after` printed one
+`NOT REACHED` (the translucent settings card of macOS and Windows, as the before captures do), no `UNSTABLE`, and 108
+frames. The two regions this README names as variance without a mask (the tool-call card's duration and the Agents
+description's wrap) did not differ, so no capture was repeated and no mask was added.
+
+The compare is masked, so a raw check says how much the masks hide: 68 of the 108 `after` frames are byte-identical to
+`before-a`, and the 40 that are not are the nine chat frames and `settings-agents` of each combination, exactly the 40 that
+`before-a-vs-before-b-unmasked.txt` lists as differing between two captures of the before binary. Every difference lies
+under a mask, and every mask is a clock.
+
+### Neighbour E2Es
+
+All with `TMPDIR=$HOME/.cache/st/theme-tmp`, in a private Xvfb (`:92` that the runner started, or the script's own `--xvfb`,
+which took `:90`; never `:97`). Logs and artifacts are under `$HOME/.cache/st/theme-neighbours/`.
+
+Each script builds the `sirio` it runs with its own `cargo build` line, from the final tree, so these are not the
+binary the pixel proof ran: `bin-after/sirio` (`56d8d301…`) was built before the doc comment of `base_color.rs` that
+this commit changes, and the scripts' `-p` sets differ from the one that built it. The two strict font runs ran
+`975dd88c…` (the Ely chat UI E2E builds with the same line, and ran before the editor E2E); the build at the start of the
+editor E2E (its mtime on `rust/target/debug/sirio` is 04:14) replaced it with `5f3a0970…`, which the two scratch font
+runs printed as `binary sha256`. The code behind all three is the same tree.
+
+| E2E | Command (flags) | Result |
+|---|---|---|
+| Ely chat UI | `Scripts/Tests/test-ely-chat-ui-e2e.py --display :92 --out-dir …/ely-chat` (framed, with the identity lane) | `ELY CHAT UI E2E OK` |
+| Editor | `Scripts/Tests/test-editor-e2e.sh --xvfb --out-dir …/editor` (the whole suite, so `context_rows` runs: `PASS context_rows`) | `EDITOR E2E OK (47 scenarios, appearance dark, state-only 0)` |
+| Settings pages | `Scripts/Tests/test-surfaces-probe.sh --xvfb --out-dir …/surfaces` (the one entry of `docs/agents/e2e-tests.md` that draws the eight Settings pages and Git Hosting; the pixel driver frames Agents, Language Servers and Git Hosting too, and the font setting E2E drives Appearance) | `SURFACES PROBE OK (34 frames, 3 gaps)` (the three gaps are states the probe cannot reach and says so) |
+| Scroll bars (not in the brief; `Theme::ink` moved) | `Scripts/Tests/test-scroll-drag-probe.sh --xvfb` | `SCROLL DRAG PROBE OK (3 bars)` |
+| Markdown code and its sideways bar (not in the brief) | `Scripts/Tests/test-markdown-scroll-probe.sh --xvfb` | `MARKDOWN SCROLL PROBE OK` |
+| Font setting | `Scripts/Tests/test-font-setting-e2e.sh --display :92 --appearance dark` and `light` | **fails, in both**: `FAIL: step 3: choosing atkinson twice draws the same chat reply: the crops chat-atkinson-again and chat-atkinson differ` |
+
+The font setting E2E fails, and it fails the same way without this change. The two crops differ in one 83×14 px box at
+(141, 66) of the chat reply: the message header's time, `just now` in the first crop and `2 minutes ago` in the second,
+taken minutes later in the same run (the header reads `just now` for 45 s, as the pixel driver's notes above say). The
+check compares two frames taken minutes apart, so it fails whenever the header shows a time. Run with the before binary
+(`bin-before/sirio`, `e3d67174…`; the script given its `sirio` and `sirioctl` through `CARGO_TARGET_DIR` and a `cargo` that
+builds nothing), it stops at the same line with the same box. Nothing here changes that check; it is a finding. With that one line (`expect_crops_equal ... chat-$again-again`, in the
+`for again in atkinson plex` loop, so it makes two comparisons) commented out in a scratch copy (never committed, since
+removed), the rest of the script runs on the final tree and prints `FONT SETTING E2E OK (dark)` and
+`FONT SETTING E2E OK (light)`, each with `rows: 363 ok, 23 limit, 2 skip`: every other step (the seven pairs, the
+Escape and stepper steps, the relaunch, the five-digit diff numbers) passes.
+
+### The bezel check
+
+`rg -l bezel_theme rust/crates` lists `rust/crates/sirio_syntax/Cargo.toml` and `rust/crates/sirio_syntax/src/lib.rs` and
+nothing else. Three more files name `bezel-theme` in the licence line of code ported from it
+(`sirio_theme/src/appearance_mode.rs`, `sirio_theme/src/syntax_colors.rs`, `sirio_ui/src/syntax_color.rs`): an attribution,
+not a dependency.

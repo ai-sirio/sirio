@@ -11,11 +11,14 @@ new vocabulary every `ely.*` row must equal the same combination's row in `ely.t
 handed Sirio's palette.
 
 What only one side has is reported and is not a mismatch:
-  removed: NAME   a dump file only BEFORE_DIR has (`bezel.txt`: the example no longer writes it)
-  added: NAME     a dump file only AFTER_DIR has, a `theme.txt` field (`Radii.control`) or a
-                  `sirio.tsv` token (`sirio.field_fill`) only the after dump holds; a token
-                  must be in every combination the before dump has
-A value or a combination that went missing is a mismatch.
+  removed: bezel.txt   only BEFORE_DIR has it (the example no longer writes it); `bezel.txt` is
+                       the one dump file that may be on one side only, and `added: bezel.txt`
+                       is its mirror. When both sides have it, it must be byte-identical.
+  added: NAME          a `theme.txt` field (`Radii.control`) or a `sirio.tsv` token
+                       (`sirio.field_fill`) only the after dump holds; a token must be in every
+                       combination the before dump has
+`ely.tsv`, `theme.txt` and `sirio.tsv` must exist on both sides: a missing one is a mismatch, as is
+a value or a combination that went missing. A file other than these four is not looked at.
 
 Prints THEME DUMPS MATCH, or every difference and exits 1.
 """
