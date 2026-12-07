@@ -10,7 +10,9 @@ set must equal its frame of the first, pixel for pixel.
                     writes DIR/<base>-<appearance>/<state>.png, DIR/logs/ and DIR/transcript.log; prints
                     THEME PIXELS CAPTURED (<n> frames). A run removes only what it is about to write: a whole run owns
                     the four combinations, logs/ and transcript.log; a partial one (--only, --worlds) only the frames of
-                    its worlds in its combinations, and it writes transcript-partial.log and logs/xvfb-partial.log.
+                    its worlds in its combinations, and it writes transcript-partial.log and logs/xvfb-partial.log. A
+                    refusal that comes from the arguments or the machine (a display that is :97, your own, or taken; a
+                    missing tool) comes before the first removal, so a refused run leaves an earlier set untouched.
   --compare BEFORE AFTER [--mask-evidence BEFORE2 | --no-masks]
                     compares two such sets frame by frame, exactly (RGBA, no tolerance), outside the named MASKS
                     below. Every frame of the script's own list (WORLD_FRAMES x the four combinations) must exist on both
@@ -320,7 +322,9 @@ def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def start_xvfb(display, log_path):
+def check_display(display):
+    """Refuses a display the run may not use, with no effect on anything. A capture removes the set it replaces, so
+    this runs before it does: a refused display must leave an earlier set as it was."""
     number = display[1:]
     if not re.fullmatch(r":\d+", display) or number == "97":
         refuse(f"--display must be :N and never :97 (got {display})")
@@ -328,6 +332,11 @@ def start_xvfb(display, log_path):
         refuse(f"--display {display} is your own DISPLAY")
     if Path(f"/tmp/.X11-unix/X{number}").exists() or Path(f"/tmp/.X{number}-lock").exists():
         refuse(f"display {display} is taken")
+
+
+def start_xvfb(display, log_path):
+    number = display[1:]
+    check_display(display)
     process = subprocess.Popen(["Xvfb", display, "-screen", "0", SCREEN, "-nolisten", "tcp"],
                                stdout=open(log_path, "w"), stderr=subprocess.STDOUT)
     for _ in range(50):
@@ -922,6 +931,8 @@ def capture_main(args):
     for tool in ("Xvfb", "xdotool", "xwininfo", "xprop", "xdpyinfo", "import", "identify", "magick", "git"):
         if not shutil.which(tool):
             refuse(f"{tool} is required")
+    # Every refusal that depends on the arguments and the machine comes before the first removal below.
+    check_display(args.display)
     SCRATCH.mkdir(parents=True, exist_ok=True)
     run_dir = SCRATCH / "theme-pixels-run"
     lock = open(SCRATCH / "theme-pixels-run.lock", "w")
