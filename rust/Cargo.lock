@@ -7929,7 +7929,6 @@ name = "sirio_terminal"
 version = "0.51.0"
 dependencies = [
  "anyhow",
- "bezel-theme",
  "futures",
  "gpui-pre",
  "gpui-pre-platform",
@@ -7954,11 +7953,9 @@ version = "0.51.0"
 dependencies = [
  "anyhow",
  "ashpd",
- "bezel-theme",
  "ely-palette",
  "fontdb",
  "gpui-pre",
- "serde",
  "ttf-parser",
 ]
 
@@ -7969,7 +7966,6 @@ dependencies = [
  "anyhow",
  "base64 0.23.1",
  "bezel-syntax",
- "bezel-theme",
  "chrono",
  "ely-gpui-component",
  "futures",

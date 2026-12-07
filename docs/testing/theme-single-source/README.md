@@ -12,15 +12,26 @@ end, where the before and after pixel frames are kept and how they are compared.
 |---|---|
 | `mapping.tsv` | One row per bezel read: `read`, `sirio`, `kind`, `sites`, `status` |
 | `mapping-proof.txt` | The output of the proof on `mapping.tsv`: one line per row, then one verdict line |
-| `before/` | A fresh `theme_dump` of the tree before the change, all 9 bases (`sirio.tsv`, `ely.tsv`, `bezel.txt`, `theme.txt`) |
+| `before/` | A fresh `theme_dump` of the tree before the change, all 9 bases (`sirio.tsv`, `ely.tsv`, `bezel.txt`, `theme.txt`). `theme_dump` no longer writes `bezel.txt`; the compare reports it as `removed` |
 
-`rust/crates/sirio_ui/examples/theme_mapping.rs` is the proof. It is deleted in Task 6 of the plan, the
-output stays.
+`rust/crates/sirio_ui/examples/theme_mapping.rs` was the proof. The commit `refactor: stop building and installing a
+bezel theme` deleted it, because it evaluates the bezel `Theme` that the UI no longer builds. `mapping-proof.txt`
+is its last output (`THEME MAPPING HOLDS (85 rows × 36 combinations, 0 pending)`, from `13f2d2cad`, the commit before
+the deletion). To read it or run it again, take it from history:
+
+```bash
+git show 13f2d2cad:rust/crates/sirio_ui/examples/theme_mapping.rs
+# or, whatever the hash became: the parent of the commit that deleted it
+git log --diff-filter=D --format=%H -1 -- rust/crates/sirio_ui/examples/theme_mapping.rs
+```
+
+It builds only on a tree that still has `Theme::to_bezel_theme` and `Theme::syntax_palette`, so check that commit
+out (`git worktree add <dir> 13f2d2cad`) and run the proof command below from there.
 
 ## Re-run
 
-The proof, which writes `mapping-proof.txt` and is safe to run at any time. `pipefail` matters: without it
-a broken proof still ends in `tee`'s exit code, 0.
+The proof, which writes `mapping-proof.txt`; it runs on `13f2d2cad`, not on a tree after the deletion (see above).
+`pipefail` matters: without it a broken proof still ends in `tee`'s exit code, 0.
 
 ```bash
 (set -o pipefail; cd rust && cargo run -p sirio_ui --example theme_mapping -- ../docs/testing/theme-single-source/mapping.tsv | tee ../docs/testing/theme-single-source/mapping-proof.txt)
@@ -41,7 +52,22 @@ The last line of the proof is `THEME MAPPING HOLDS (<rows> rows × 36 combinatio
 `THEME MAPPING BROKEN` after one `BROKEN` line per failing row and combination, and the process
 exits non-zero. A table with no rows is broken too. On this tree: `THEME MAPPING HOLDS (85 rows × 36 combinations, 0 pending)`.
 
+The value compare of a dump of the tree after (written into a directory of your own, never into `before/`) with
+`before/`:
+
+```bash
+cd rust && cargo run -p sirio_ui --example theme_dump -- <after-dir>
+python3 Scripts/theme/compare-theme-dumps.py docs/testing/theme-single-source/before <after-dir>
+```
+
+It prints `removed: bezel.txt` (the example no longer writes it), one `added: <name>` for each `sirio.*` token and
+`Radii.*` field that `before/` lacks (14 tokens and 8 fields on this tree), and `THEME DUMPS MATCH`. Neither a
+removed file nor an added name is a mismatch. A value present on both sides that differs, or a token or field that
+went missing, is printed instead, and the script exits 1.
+
 ## How a row reads
+
+This is how the proof read the table; the example that did is in history (see above).
 
 - `read` is the bezel expression: `Theme.<field>`, `ink(α)` (the free function, which follows the
   appearance mirror), `Theme.ink(α)` (the method), a radius helper or constant, a spacing constant
@@ -133,9 +159,10 @@ Starting from the candidates of the spec's section 3:
 ## Not in the table
 
 - Fonts and installation (`to_bezel_theme`, `install_into_bezel`, the `try_global::<bezel_theme::Theme>`
-  guards, `lock_appearance`, `current_appearance`).
-- The tests whose subject is bezel's installation (`conformance.rs`, `chat/ely_tests.rs`, `ely.rs`).
-- `sirio_theme`'s own uses of bezel (its spacing constants among them): they go with the removal of the
+  guards, `lock_appearance`, `current_appearance`). All of it is deleted: no draw site reads a bezel font.
+- The tests whose subject is bezel's installation (`conformance.rs`, `chat/ely_tests.rs`, `ely.rs`): deleted with
+  the installers, the Ely halves of the ones that also checked Ely kept.
+- `sirio_theme`'s own uses of bezel (its spacing constants among them): they went with the removal of the
   ladders, not with the UI's reads.
 
 ## Pixel proof

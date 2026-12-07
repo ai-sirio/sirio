@@ -186,13 +186,6 @@ impl FontPair {
         }
     }
 
-    /// Whether the pair bundles an interface italic that bezel markdown can
-    /// use for emphasis. Geist and Red Hat do not (Red Hat's italic file is
-    /// italic only by its slant angle, so it is left out).
-    pub fn has_ui_italic(self) -> bool {
-        self.faces().iter().any(|face| face.role == FaceRole::Ui && face.italic)
-    }
-
     /// The bundled faces, interface first, in registration order.
     pub fn faces(self) -> &'static [Face] {
         match self {
@@ -204,10 +197,5 @@ impl FontPair {
             FontPair::Figtree => &FIGTREE_FACES,
             FontPair::Geist => &GEIST_FACES,
         }
-    }
-
-    /// The pair whose interface family is `family`, if any.
-    pub fn for_ui_family(family: &str) -> Option<FontPair> {
-        Self::ALL.into_iter().find(|pair| pair.ui_family() == family)
     }
 }

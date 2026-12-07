@@ -8,7 +8,7 @@ set -eEuo pipefail
 # settingsFontSizeUp) and read back over the control socket (`surface attention read`'s
 # `fonts`, `surface settings read`'s fontPair, `surface changes read`'s numberCell).
 # Every step asserts, writes its rows to measurements.tsv and captures frames/. It proves:
-#    1  a fresh database: the pair is atkinson, and Sirio's typography, Ely and bezel name
+#    1  a fresh database: the pair is atkinson, and Sirio's typography and Ely name
 #       Atkinson's families and every measured width matches its bundled files (a SKIP in
 #       --state-only when the read carries no widths); the startup line "[fonts] registered N interface faces in T"
 #       is parsed into measurements.tsv (the debug build's time)
@@ -22,7 +22,7 @@ set -eEuo pipefail
 #       Down x n and Enter, or, for figtree, a click on its row. Right after the choice, before
 #       anything else saves the settings, the database row appearance.fontPair is polled for
 #       the id. Afterwards: `fontPair` is
-#       the pair; `fonts` names the pair's families in typography, Ely and bezel; every
+#       the pair; `fonts` names the pair's families in typography and Ely; every
 #       `fonts.widths` sample (ten `m`, `a`, `0`) is within 0.5 px of ten advances that
 #       font_face_advance.py reads from the bundled file the CSS rule picks for that slot
 #       (no italic file: skipped, said in the row); the sidebar's New Chat row (interface
@@ -30,8 +30,7 @@ set -eEuo pipefail
 #       Settings closes (Escape); sheet-<id>-<appearance>.png is taken. After the second
 #       plex (and atkinson) the crops equal the first visit's; the chat reply's crop is
 #       compared like the other two, and the terminal's crop (its pane is always drawn) equals
-#       step 2's in every pair's frame. bezel's sans fallback for Red Hat equals
-#       the one Geist reads (both bundle no italic)
+#       step 2's in every pair's frame
 #    4  Escape with the list open: a crop of where the list was drawn equals the crop
 #       before it opened and Settings still reads; a second Escape closes Settings
 #    5  with plex: one click on the interface size's increase button (the size is one
@@ -562,13 +561,6 @@ elif command == "check-fonts":
     check("typography code family", code, f["code"])
     check("ely ui family", ui, f["elyUi"])
     check("ely code family", code, f["elyCode"])
-    check("bezel sans family", ui, f["bezelSans"])
-    check("bezel mono family", code, f["bezelMono"])
-    if italic:
-        check("bezel sans fallback (the pair bundles an italic)", ui, f["bezelSansFallback"])
-    else:
-        # Red Hat and Geist: bezel's default (the system face); compared across the two later.
-        row(case, "bezel sans fallback (no bundled italic: the system face)", "recorded", f["bezelSansFallback"], "ok")
     if mode == "widths":
         slots = [
             ("ui", "400", 400, False, ui), ("ui", "500", 500, False, ui), ("ui", "600", 600, False, ui),
@@ -626,12 +618,6 @@ elif command == "check-fonts":
     if bad:
         print(f"  last read: {json.dumps(f)}", file=sys.stderr)
         sys.exit(1)
-elif command == "fallback-check":
-    # Red Hat and Geist bundle no italic: bezel's sans fallback is the same system face.
-    a = json.load(open(os.path.join(READS, "fonts-pair-redhat.json")))["bezelSansFallback"]
-    b = json.load(open(os.path.join(READS, "fonts-pair-geist.json")))["bezelSansFallback"]
-    row("pairs", "bezel sans fallback of Red Hat equals Geist's", b, a, "ok" if a == b else "FAIL")
-    sys.exit(0 if a == b else 1)
 elif command == "changes-cell":
     # changes-cell: "x y w h size" of the new-number cell and the px its numbers are drawn at, once
     # the unified diff is drawn and stable.
@@ -1308,7 +1294,6 @@ for again in atkinson plex; do
   expect_crops_equal "pair-$again-again" "choosing $again twice draws the same code" "code-$again-again" "code-$again"
   expect_crops_equal "pair-$again-again" "choosing $again twice draws the same chat reply" "chat-$again-again" "chat-$again"
 done
-FS fallback-check || fail "bezel's sans fallback differs between Red Hat and Geist"
 # The sheet frames of the seven pairs in the list's order, each labelled by its title.
 SHEETS=()
 for id in "${IDS[@]}"; do SHEETS+=("$OUT_DIR/frames/sheet-$id-$TAG.png"); done

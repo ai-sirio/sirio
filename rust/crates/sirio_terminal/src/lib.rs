@@ -11171,8 +11171,10 @@ mod view_tests {
     /// `cx.set_global(Theme)` and nothing else. The thumb is a neutral overlay whose tone flips
     /// with the appearance (white on dark, black on light), so a bar that kept the tone of the
     /// theme it was first drawn under would be white on white on a light theme. The pane opens
-    /// under the light theme, so the dark step is where a bar that ignores the global shows
-    /// first.
+    /// under the light theme, then the test swaps to dark and back. A bar frozen on the opening
+    /// theme paints black at the dark step. A bar that reads no global and draws white, as the
+    /// appearance mirror bezel's `ink` read (it starts Dark) did, passes the dark step and fails
+    /// the light one: that was this test's first failure.
     #[cfg(unix)]
     #[gpui::test]
     async fn the_scrollbar_thumb_follows_a_theme_swapped_at_run_time(
@@ -11182,18 +11184,28 @@ mod view_tests {
         let (mut cx, terminal, _handle, working_directory) =
             open_scrollbar_pane(cx, "scrollbar-theme", &script);
 
+        let mut fills = Vec::new();
         for (name, theme) in [("dark", Theme::dark()), ("light", Theme::light())] {
             // No installer call: the global is the only thing that changes. The view is
             // notified the way the other scrollbar tests do, so the swap is drawn.
             cx.update(|_, cx| cx.set_global(theme));
             terminal.update(&mut cx.cx, |_, cx| cx.notify());
             cx.run_until_parked();
+            let fill = painted_thumb_fill(&mut cx);
             assert_eq!(
-                painted_thumb_fill(&mut cx),
+                fill,
                 gpui::Background::from(theme.ink(0.2)),
                 "after the swap to the {name} theme the thumb is that theme's ink"
             );
+            fills.push(fill);
         }
+        // The expectation above is computed with the `Theme::ink` the bar calls, so an ink
+        // that ignored the appearance would agree with itself in both steps. The two tones
+        // must still differ.
+        assert_ne!(
+            fills[0], fills[1],
+            "the dark and the light theme paint the thumb with one fill"
+        );
 
         terminal.update(&mut cx.cx, |terminal, _| terminal.shutdown());
         cx.run_until_parked();

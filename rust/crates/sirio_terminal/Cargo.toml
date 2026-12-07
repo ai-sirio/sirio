@@ -15,8 +15,6 @@ gpui.workspace = true
 gpui_platform = { workspace = true, features = ["font-kit"] }
 sirio_theme.workspace = true
 sirio_project.workspace = true
-# The bar's `ink` colour, reached by the theme crate's own name.
-bezel_theme.workspace = true
 anyhow.workspace = true
 futures = "0.3"
 # #301 (R2.2): the pane decodes Kitty image pixels with the same `image`

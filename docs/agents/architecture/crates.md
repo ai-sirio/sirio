@@ -35,10 +35,10 @@ sirio_lsp, sirio_syntax, sirio_claude, sirio_diagram,
 sirio_forge, sirio_privacy, sirio_ipc, sirio_host_protocol,
 sirio_term_session, sirio_chat_vocab, sirio_opencode_watch, sirio_ide
                                 (leaves — no local deps beyond sirio_perf and sirio_env;
-                                 sirio_theme takes `bezel-theme` (pinned
-                                 `=0.1.4`) and the vendored `ely-palette`;
-                                 sirio_ui takes `bezel-theme` and
-                                 `bezel-syntax`, and no bezel UI crate; it
+                                 sirio_theme takes the vendored `ely-palette`
+                                 and no bezel crate; sirio_ui takes
+                                 `bezel-syntax`, and no bezel UI crate and not
+                                 `bezel-theme`; it
                                  draws Markdown with the vendored
                                  `ely-documents` (`sirio_ui::markdown`);
                                  sirio_syntax takes `bezel-syntax` plus the
@@ -97,7 +97,7 @@ sirio_chat       (-> sirio_acp, sirio_chat_vocab, sirio_chat_child, sirio_claude
                       Claude's native transport, re-exporting the chat vocabulary, and runs the
                       user's `!` shell commands (`shell`), with `libc` / `windows-sys`; `sirio`'s
                       `claude_transport` decides which transport a chat launches)
-sirio_terminal    (-> sirio_project, sirio_theme, sirio_ui, sirio_host_client, sirio_host_protocol, sirio_term_session, and `bezel-theme` directly for its scrollbar's colour)
+sirio_terminal    (-> sirio_project, sirio_theme, sirio_ui, sirio_host_client, sirio_host_protocol, sirio_term_session)
 sirio_control    (-> sirio_chat, sirio_persistence, sirio_ipc, sirio_host_client, sirio_host_protocol)
 sirio_host       (-> sirio_ipc, sirio_host_protocol, sirio_term_session; the `sirio-host` binary)
 sirio_host_client (-> sirio_ipc, sirio_host_protocol)
@@ -119,10 +119,10 @@ sirio            (the app: main.rs — the only crate that depends on everything
 `sirio_theme` holds Sirio's palette in Ely's vocabulary: `ThemeColors` is
 `{ ely: ely_palette::Palette, sirio: SirioColors }`, with values frozen in
 `presets.rs` from what bezel's `Theme::branded` and Sirio's ladders produced
-(`docs/THEME-PROVENANCE.md`). `sirio_ui::ely` feeds Ely's theme and
-bezel-theme's registry from the `Theme` global; `Theme::to_bezel_theme` still
-derives bezel's own tokens, which only that feed and the conformance
-tests read. Every `sirio_ui` module and the terminal's scrollbar draw from
+(`docs/THEME-PROVENANCE.md`). `sirio_ui::ely` feeds Ely's theme from the `Theme` global, and nothing builds or
+installs a bezel theme: `bezel_theme` is named only under `sirio_syntax`, which
+re-exports its `HighlightKind` (`bezel-syntax` needs the crate in the build). Every
+`sirio_ui` module and the terminal's scrollbar draw from
 Sirio's own tokens (`Theme::ink`, `syntax_colors`, `markdown_code_syntax`), so a
 bezel bump changes none of them. `ThemeMode`
 is Sirio's own enum (`sirio_theme/src/appearance_mode.rs`, a port of bezel-theme's

@@ -301,82 +301,12 @@ pub struct ThemeColors {
     pub sirio: SirioColors,
 }
 
-fn bezel_theme_for(base_color: BaseColor, appearance: Appearance) -> bezel_theme::Theme {
-    let mut theme = bezel_theme::Theme::branded(
-        &bezel_theme::Brand {
-            tint: base_color.tint(),
-            ..Default::default()
-        },
-        match appearance {
-            Appearance::Dark => bezel_theme::Appearance::Dark,
-            Appearance::Light => bezel_theme::Appearance::Light,
-        },
-    );
-    if let Some(ladder) = base_color.grey_ladder(appearance) {
-        paint_grey_ladder(&mut theme, ladder);
-    } else if base_color == BaseColor::Notte && appearance == Appearance::Dark {
-        paint_notte_ladder(&mut theme);
-    }
-    theme
-}
-
-/// The one place lightness moves.
-///
-/// bezel's `Brand::apply` rotates hue and never lightness, and the Notte
-/// preset was given four surfaces that are *lighter* than bezel's dark page
-/// (`#202127` is above bezel's raised card), so no tint reaches them. They
-/// are painted here, after `branded`, onto the seven surface tokens and
-/// nothing else: the veils (`element_hover`, `border`, `input_bg`, …) are
-/// white-alpha washes that compose over whatever is beneath them, and the
-/// text ladder and semantic hues stay bezel's. These values in `base_color.rs`
-/// now feed only `to_bezel_theme`; Sirio's source is `presets.rs`. Keep the
-/// matching ladders in both files aligned until sub-project 7.
-///
-/// Mutation of the local, in bezel's own `Brand::apply` style; struct-update
-/// syntax would need every one of bezel's 72 fields restated.
-fn paint_notte_ladder(theme: &mut bezel_theme::Theme) {
-    let ladder = base_color::NOTTE_LADDER;
-    theme.bg = opaque_hsla(ladder.page);
-    theme.surface = opaque_hsla(ladder.surface);
-    // A card sits on the page, as it does in bezel's own dark
-    // (`surface_card` #0E0E0E beside `surface` #0D0D0D).
-    theme.surface_card = opaque_hsla(ladder.surface);
-    theme.surface_raised = opaque_hsla(ladder.raised);
-    theme.surface_dialog = opaque_hsla(ladder.raised);
-    theme.surface_overlay = opaque_hsla(ladder.raised);
-    theme.surface_raised_hover = opaque_hsla(ladder.raised_hover);
-}
-
-/// The solid grey ladders of `Neutral`, `Onice`, `Argilla` and `Grafite`,
-/// same mechanism as [`paint_notte_ladder`]; a ladder that brings its own
-/// text rungs paints them over bezel's tinted ones too. These `base_color.rs` values feed only
-/// `to_bezel_theme`; Sirio's matching values are hand-maintained in
-/// `presets.rs`. Keep both copies aligned until sub-project 7.
-fn paint_grey_ladder(theme: &mut bezel_theme::Theme, ladder: base_color::GreyLadder) {
-    theme.bg = opaque_hsla(ladder.page);
-    theme.surface = opaque_hsla(ladder.surface);
-    theme.surface_card = opaque_hsla(ladder.surface);
-    theme.surface_raised = opaque_hsla(ladder.raised);
-    theme.surface_dialog = opaque_hsla(ladder.raised);
-    theme.surface_overlay = opaque_hsla(ladder.raised);
-    theme.surface_raised_hover = opaque_hsla(ladder.raised_hover);
-    theme.input_bg = opaque_hsla(ladder.input);
-    theme.element_hover = opaque_hsla(ladder.hover);
-    if let Some(text) = ladder.text {
-        theme.text = opaque_hsla(text.text);
-        theme.text_muted = opaque_hsla(text.muted);
-        theme.text_faint = opaque_hsla(text.faint);
-        theme.text_dim = opaque_hsla(text.dim);
-    }
-}
-
-/// Opaque `0xRRGGBB` as the `Hsla` bezel's tokens are stored in.
+/// Opaque `0xRRGGBB` as an `Hsla`.
 fn opaque_hsla(hex: u32) -> gpui::Hsla {
     gpui::Hsla::from(rgb_hex(hex))
 }
 
-/// Sirio's source-code palette — the one place this crate owns colour rather
-/// than re-exporting bezel's.
+/// The hues of the file view's source-code palette.
 ///
 /// bezel's own `SyntaxPalette` is derived from the git history graph's lane
 /// hues (indigo, pink, emerald, amber). That reads well as *lanes*, but it
@@ -390,9 +320,7 @@ fn opaque_hsla(hex: u32) -> gpui::Hsla {
 /// `parameter` take the body text colour, `punctuation` the dimmed one, and
 /// `invalid` the theme's danger. Everything else is a fixed hue.
 ///
-/// This source-code palette is Sirio's own. Adaptive colours are also
-/// hand-maintained in `presets.rs`; a bezel change affects its widgets through
-/// `to_bezel_theme`, not Sirio's preset values.
+/// The palette is built from these in `Theme::syntax_colors` (`syntax_colors.rs`).
 mod zed_syntax {
     //! One Dark / One Light token hues, by role.
     pub const DARK_RED: u32 = 0xE06C75;
@@ -412,63 +340,6 @@ mod zed_syntax {
     pub const LIGHT_BLUE: u32 = 0x4078F2;
     pub const LIGHT_PURPLE: u32 = 0xA626A4;
     pub const LIGHT_COMMENT: u32 = 0xA0A1A7;
-}
-
-impl Theme {
-    /// The palette the file editor paints source tokens with.
-    ///
-    /// Returns bezel's `SyntaxPalette` *type* — the shape every highlighter
-    /// and renderer already speaks — carrying Sirio's hues. Swapping the
-    /// values rather than the type is what keeps `sirio_ui` free of a second
-    /// palette vocabulary.
-    pub fn syntax_palette(&self) -> bezel_theme::SyntaxPalette {
-        use zed_syntax::*;
-        let dark = self.appearance == Appearance::Dark;
-        let pick = |on_dark: u32, on_light: u32| {
-            opaque_hsla(if dark { on_dark } else { on_light })
-        };
-        let red = pick(DARK_RED, LIGHT_RED);
-        let orange = pick(DARK_ORANGE, LIGHT_ORANGE);
-        let yellow = pick(DARK_YELLOW, LIGHT_YELLOW);
-        let green = pick(DARK_GREEN, LIGHT_GREEN);
-        let cyan = pick(DARK_CYAN, LIGHT_CYAN);
-        let blue = pick(DARK_BLUE, LIGHT_BLUE);
-        let purple = pick(DARK_PURPLE, LIGHT_PURPLE);
-        let comment = pick(DARK_COMMENT, LIGHT_COMMENT);
-        // The theme's own, so a base-colour change still moves the text.
-        let text = self.colors.ely.fg;
-        let dimmed = self.colors.ely.fg_subtle;
-
-        bezel_theme::SyntaxPalette {
-            comment,
-            keyword: purple,
-            string: green,
-            string_special: cyan,
-            escape: cyan,
-            number: orange,
-            boolean: orange,
-            type_name: yellow,
-            type_builtin: yellow,
-            constructor: yellow,
-            function: blue,
-            function_builtin: blue,
-            macro_name: purple,
-            property: red,
-            constant: orange,
-            variable: text,
-            variable_special: red,
-            parameter: text,
-            operator: cyan,
-            // Muted on purpose: brackets and commas are structure, and
-            // painting them at full strength is what makes a dense line
-            // read as noise.
-            punctuation: dimmed,
-            tag: red,
-            attribute: orange,
-            label: orange,
-            invalid: self.colors.ely.danger,
-        }
-    }
 }
 
 impl ThemeColors {
@@ -1499,50 +1370,7 @@ impl Theme {
 
     /// Installs a theme, resolving `System` against the current window
     /// appearance. On Linux the resolution is dark-biased until the portal
-    /// is heard from (see [`ThemeMode::resolve_system`]).
-    /// Pushes this theme's appearance into bezel's process-wide mirror.
-    ///
-    /// bezel's `ink`, `wash` and `hairline` are free functions with no `cx`,
-    /// so they cannot read the theme they are painting for; they read a
-    /// mirror that defaults to Dark. It has to be pushed from every place
-    /// that *installs* a theme, which is not the same set as the public
-    /// entry points — `set_mode` delegates to `install`, but `follow_portal`
-    /// swaps the global on its own.
-    pub fn sync_appearance(&self) {
-        bezel_theme::set_current_appearance(match self.appearance {
-            Appearance::Light => bezel_theme::Appearance::Light,
-            Appearance::Dark => bezel_theme::Appearance::Dark,
-        });
-    }
-
-    /// The bezel theme built from `base_color.rs`'s ladders. Sirio's matching
-    /// preset values are maintained separately in `presets.rs`; keep ladder
-    /// edits aligned in both until sub-project 7.
-    ///
-    /// Its fonts follow this theme's typography: `font_sans` and `font_mono`
-    /// are the families the theme draws in, and `font_sans_fallback` (what
-    /// bezel markdown draws italic text in) is the interface family when the
-    /// pair that owns it bundles an italic. Otherwise it stays bezel's system
-    /// sans, as for Geist, whose bezel theme is therefore what it always was.
-    pub fn to_bezel_theme(&self) -> bezel_theme::Theme {
-        let mut theme = bezel_theme_for(self.base_color, self.appearance);
-        theme.font_sans = self.typography.ui_family.into();
-        theme.font_mono = self.typography.code_family.into();
-        if FontPair::for_ui_family(self.typography.ui_family)
-            .is_some_and(FontPair::has_ui_italic)
-        {
-            theme.font_sans_fallback = self.typography.ui_family.into();
-        }
-        theme
-    }
-
-    /// Installs this theme's branded palette into bezel's registry and keeps
-    /// bezel's context-free appearance mirror in sync.
-    pub fn install_into_bezel(&self, cx: &mut gpui::App) {
-        bezel_theme::Theme::install_custom(self.to_bezel_theme(), cx);
-        self.sync_appearance();
-    }
-
+    /// is heard from (see `resolve_mode_linux`).
     pub fn install(mode: ThemeMode, cx: &mut App) {
         Self::resolve_font_families(cx);
         // Both the base colour and the translucency flag are recovered from
@@ -1562,7 +1390,6 @@ impl Theme {
         let mut theme = Self::for_mode(mode, cx.window_appearance(), base);
         theme.typography = typography;
         let theme = theme.with_translucency_at(translucency, opacity);
-        theme.install_into_bezel(cx);
         cx.set_global(theme);
     }
 
@@ -1639,13 +1466,12 @@ impl Theme {
         let mut theme = Self::for_mode(mode, cx.window_appearance(), base);
         theme.typography = typography;
         let theme = theme.with_translucency_at(translucency, opacity);
-        theme.install_into_bezel(cx);
         cx.set_global(theme);
     }
 
     /// Installs the system-following theme and starts the portal follower.
     ///
-    /// The first frames are dark on Linux (see [`ThemeMode::resolve_system`]
+    /// The first frames are dark on Linux (see `resolve_mode_linux`
     /// for why); once the XDG portal answers — or proves absent — the theme
     /// is re-resolved. A missing or silent portal keeps the dark fallback.
     pub fn init(cx: &mut App) {
@@ -1681,7 +1507,6 @@ impl Theme {
                         current.translucency_enabled,
                         current.translucent_surface_opacity,
                     );
-                    next.install_into_bezel(cx);
                     cx.set_global(next);
                 }
             });
@@ -1745,9 +1570,8 @@ impl Theme {
     /// family when the text system listed it (once, after registration: see
     /// `LISTED_PAIR_FAMILIES`; the first call lists the fonts if nothing has
     /// yet), otherwise the family resolved at startup, so a pair with one
-    /// family missing keeps the other. Re-installs the theme into bezel,
-    /// whose fonts follow the typography, which refreshes every window
-    /// (bezel's `install_custom`), and sets the global.
+    /// family missing keeps the other. Sets the global; `sirio_ui::ely` carries
+    /// the typography to Ely's theme and refreshes every window when it changes.
     pub fn set_font_pair(pair: FontPair, cx: &mut App) {
         let listed = listed_pair_families(cx);
         let mut theme = *cx.global::<Self>();
@@ -1755,7 +1579,6 @@ impl Theme {
         let code = pair.code_family();
         theme.typography.ui_family = if listed.contains(ui) { ui } else { ui_family() };
         theme.typography.code_family = if listed.contains(code) { code } else { code_family() };
-        theme.install_into_bezel(cx);
         cx.set_global(theme);
     }
 
@@ -1999,23 +1822,6 @@ fn rgb_hex(hex: u32) -> Rgba {
 mod tests {
     use super::*;
 
-    /// How far the frozen body text sits back from bezel's full-contrast rung
-    /// toward its surface. Moved here from the derivation it used to
-    /// parameterise: `body_text_is_softened_off_bezels_full_contrast` still
-    /// compares the frozen `ely.fg` with the rule, so the constant and mixer
-    /// live with the preset agreement test.
-    const TEXT_SOFTENING: f32 = 0.10;
-
-    /// Mixes `fraction` of `target` into `color`, opaquely.
-    fn toward(color: Rgba, target: Rgba, fraction: f32) -> Rgba {
-        Rgba {
-            r: color.r + (target.r - color.r) * fraction,
-            g: color.g + (target.g - color.g) * fraction,
-            b: color.b + (target.b - color.b) * fraction,
-            a: color.a,
-        }
-    }
-
     #[test]
     fn named_covers_every_sirio_color_field() {
         let named = Theme::dark().sirio.named();
@@ -2037,12 +1843,9 @@ mod tests {
 
             assert_ne!(slate.sirio.canvas, neutral.sirio.canvas, "{appearance:?} page takes the tint");
             assert_ne!(slate.ely.bg, neutral.ely.bg);
-            // The borders stay verbatim, on purpose: bezel 0.1.3 tints only
-            // opaque achromatic ink — `Brand::apply`: "Translucent ink is
-            // skipped because it paints over whatever is beneath it, which is
-            // tinted already" — and both borders are 8–10% veils. Their
-            // relationship to bezel's preset values is checked across every
-            // base by `frozen_presets_match_their_bezel_ladders`.
+            // The borders stay verbatim, on purpose: the base colour's tint reaches only
+            // opaque achromatic ink, because translucent ink paints over whatever is beneath
+            // it, which is tinted already, and both borders are 8–10% veils.
             assert_eq!(slate.ely.border, neutral.ely.border);
 
             assert_eq!(
@@ -2065,9 +1868,12 @@ mod tests {
         for base in BaseColor::ALL {
             let theme = Theme::for_appearance(ThemeMode::Dark, Appearance::Dark, base);
 
-            if base.grey_ladder(Appearance::Dark).is_some() {
-                // The grey ladders' central panes are their own plane, darker
-                // than the sidebars.
+            if matches!(
+                base,
+                BaseColor::Neutral | BaseColor::Onice | BaseColor::Argilla | BaseColor::Grafite
+            ) {
+                // The bases with a solid grey ladder paint their central panes on a
+                // plane of their own, darker than the sidebars.
                 assert_eq!(
                     theme.sirio.terminal_surface, theme.sirio.canvas,
                     "{base:?} dark terminal is the central pane"
@@ -2116,77 +1922,13 @@ mod tests {
         );
     }
 
-    /// The bezel theme Notte builds, read through the path bezel's own
-    /// widgets use, so the test covers both consumers of the builder.
-    fn notte_bezel(appearance: Appearance) -> bezel_theme::Theme {
-        let mode = match appearance {
-            Appearance::Dark => ThemeMode::Dark,
-            Appearance::Light => ThemeMode::Light,
-        };
-        Theme::for_appearance(mode, appearance, BaseColor::Notte).to_bezel_theme()
-    }
-
-    /// bezel's palette rotated onto Notte's tint and nothing else — what
-    /// Notte would be if it were only a sixth base colour.
-    fn notte_tint_only(appearance: bezel_theme::Appearance) -> bezel_theme::Theme {
-        bezel_theme::Theme::branded(
-            &bezel_theme::Brand {
-                tint: BaseColor::Notte.tint(),
-                ..Default::default()
-            },
-            appearance,
-        )
-    }
-
-    #[test]
-    fn notte_light_is_only_a_tint() {
-        // Four dark surfaces were given and no light ones; inventing a light
-        // ladder was rejected (spec N3).
-        let notte = notte_bezel(Appearance::Light);
-        let tinted = notte_tint_only(bezel_theme::Appearance::Light);
-        for (name, ours, theirs) in [
-            ("bg", notte.bg, tinted.bg),
-            ("surface", notte.surface, tinted.surface),
-            ("surface_card", notte.surface_card, tinted.surface_card),
-            (
-                "surface_raised",
-                notte.surface_raised,
-                tinted.surface_raised,
-            ),
-            (
-                "surface_dialog",
-                notte.surface_dialog,
-                tinted.surface_dialog,
-            ),
-            (
-                "surface_overlay",
-                notte.surface_overlay,
-                tinted.surface_overlay,
-            ),
-            (
-                "surface_raised_hover",
-                notte.surface_raised_hover,
-                tinted.surface_raised_hover,
-            ),
-            ("text", notte.text, tinted.text),
-            ("border", notte.border, tinted.border),
-        ] {
-            assert_eq!(ours, theirs, "light {name}");
-        }
-    }
-
     #[test]
     fn notte_body_text_clears_aaa_on_every_surface() {
         let sirio = ThemeColors::for_appearance(Appearance::Dark, BaseColor::Notte);
-        let bezel = notte_bezel(Appearance::Dark);
         for (name, surface) in [
-            ("bg", sirio.sirio.canvas),
-            ("surface", sirio.ely.bg),
-            ("surface_raised", sirio.ely.surface),
-            (
-                "surface_raised_hover",
-                bezel.surface_raised_hover,
-            ),
+            ("sirio.canvas", sirio.sirio.canvas),
+            ("ely.bg", sirio.ely.bg),
+            ("ely.surface", sirio.ely.surface),
         ] {
             let ratio = contrast_ratio(sirio.ely.fg, surface);
             assert!(ratio >= 7.0, "text on {name} is {ratio:.1}:1, below AAA");
@@ -2195,14 +1937,13 @@ mod tests {
 
     #[test]
     fn notte_depth_ladder_reads_as_depth() {
-        // Ordering only: the given hover step is small, and that is the
-        // user's ladder as given (spec, Risks).
-        let bezel = notte_bezel(Appearance::Dark);
+        // Ordering only, over the three surfaces Sirio paints from the ladder as the user
+        // gave it.
+        let notte = ThemeColors::for_appearance(Appearance::Dark, BaseColor::Notte);
         let rungs = [
-            ("bg", bezel.bg),
-            ("surface", bezel.surface),
-            ("surface_raised", bezel.surface_raised),
-            ("surface_raised_hover", bezel.surface_raised_hover),
+            ("sirio.canvas", notte.sirio.canvas),
+            ("ely.bg", notte.ely.bg),
+            ("ely.surface", notte.ely.surface),
         ];
         for pair in rungs.windows(2) {
             let (lower, upper) = (pair[0], pair[1]);
@@ -2215,30 +1956,16 @@ mod tests {
         }
     }
 
-    /// The primary text rung is bezel's, softened — not bezel's as-is, and not
-    /// a hand-picked hex either.
+    /// The primary text rung sits a step back from full contrast, and the step must not
+    /// spend what it is for.
     ///
-    /// bezel paints body text at full contrast against its page. Sirio's
-    /// surfaces carry more text per screen (a sidebar, a tab strip and a file
-    /// tree at once), where that reads as glare. The target is the contrast
-    /// Sirio shipped before adopting bezel, so this pins the *relationship* —
-    /// softened toward the surface, still past AAA, still clearly ahead of
-    /// `fg_muted`.
+    /// Sirio's surfaces carry more text per screen (a sidebar, a tab strip and a file tree
+    /// at once), where full contrast reads as glare. This pins what softening must not
+    /// cost: body text still past AAA, still clearly ahead of `fg_muted`.
     #[test]
-    fn body_text_is_softened_off_bezels_full_contrast() {
-        for (appearance, bezel) in [
-            (Appearance::Dark, bezel_theme::Theme::dark()),
-            (Appearance::Light, bezel_theme::Theme::light()),
-        ] {
+    fn body_text_stays_past_aaa_and_ahead_of_muted_text() {
+        for appearance in [Appearance::Dark, Appearance::Light] {
             let sirio = ThemeColors::for_appearance(appearance, BaseColor::Neutral);
-            let full = bezel.text;
-
-            assert_ne!(
-                sirio.ely.fg, full,
-                "{appearance:?} text must not be bezel's full-contrast rung"
-            );
-            // Softer than bezel, but not into the muted rung's territory: the
-            // ladder still has a visible first step.
             let step = contrast_ratio(sirio.ely.fg, sirio.ely.bg);
             assert!(
                 step > contrast_ratio(sirio.ely.fg_muted, sirio.ely.bg),
@@ -2248,65 +1975,6 @@ mod tests {
                 step > 7.0,
                 "{appearance:?} text is {step:.1}:1 — softening must not spend WCAG AAA"
             );
-            assert!(
-                step < contrast_ratio(full, sirio.ely.bg),
-                "{appearance:?} text must be softer than bezel's"
-            );
-        }
-    }
-
-    #[test]
-    fn frozen_presets_match_their_bezel_ladders() {
-        const RGB_TOLERANCE: f32 = 0.5 / 255.0;
-
-        for base in BaseColor::ALL {
-            for appearance in [Appearance::Light, Appearance::Dark] {
-                let (ely, sirio) = presets::preset(base, appearance);
-                let bezel = bezel_theme_for(base, appearance);
-                // A preset that brings its own text ladder (Argilla, Grafite)
-                // copies an app's text as it is, so it is exempt from the
-                // softening every other base's body text takes.
-                let own_text = base
-                    .grey_ladder(appearance)
-                    .is_some_and(|ladder| ladder.text.is_some());
-                let softened_body = if own_text {
-                    bezel.text
-                } else {
-                    Hsla::from(toward(
-                        Rgba::from(bezel.text),
-                        Rgba::from(bezel.surface),
-                        TEXT_SOFTENING,
-                    ))
-                };
-                let pairs = [
-                    ("ely.bg", ely.bg, bezel.surface),
-                    ("ely.surface", ely.surface, bezel.surface_raised),
-                    ("sirio.canvas", sirio.canvas, bezel.bg),
-                    ("ely.sunken", ely.sunken, bezel.input_bg),
-                    ("ely.hover", ely.hover, bezel.element_hover),
-                    ("ely.border", ely.border, bezel.border),
-                    ("ely.fg", ely.fg, softened_body),
-                    ("ely.fg_muted", ely.fg_muted, bezel.text_muted),
-                    ("ely.fg_subtle", ely.fg_subtle, bezel.text_faint),
-                    ("sirio.text_dim", sirio.text_dim, bezel.text_dim),
-                ];
-
-                for (name, preset, bezel_origin) in pairs {
-                    let preset = Rgba::from(preset);
-                    let bezel_round_trip = Hsla::from(Rgba::from(bezel_origin));
-                    let bezel = Rgba::from(bezel_round_trip);
-                    for (channel, preset, bezel) in [
-                        ("red", preset.r, bezel.r),
-                        ("green", preset.g, bezel.g),
-                        ("blue", preset.b, bezel.b),
-                    ] {
-                        assert!(
-                            (preset - bezel).abs() <= RGB_TOLERANCE,
-                            "{base:?} {appearance:?} {name} {channel} differs: preset {preset}, bezel {bezel}"
-                        );
-                    }
-                }
-            }
         }
     }
 
@@ -2680,32 +2348,28 @@ mod tests {
         }
     }
 
-    /// The distinctions bezel's own palette does not make. Its hues come
-    /// from the git graph's lanes, which paint `fn` and a call site the same
-    /// indigo and a type the same amber as a number — the collapse this
-    /// palette exists to undo.
+    /// The distinctions the Markdown code palette does not make. Its hues come from the
+    /// git graph's lanes, which paint `fn` and a call site the same indigo and a type the
+    /// same amber as a number — the collapse the file view's palette exists to undo.
     #[test]
     fn source_tokens_keep_the_roles_zed_distinguishes() {
-        use bezel_theme::HighlightKind as Kind;
         for base in [Theme::dark(), Theme::light()] {
-            let palette = base.syntax_palette();
+            let palette = base.syntax_colors();
             let distinct = [
-                (Kind::Keyword, Kind::Function),
-                (Kind::TypeName, Kind::Number),
-                (Kind::Number, Kind::String),
-                (Kind::Property, Kind::Variable),
-                (Kind::Punctuation, Kind::Variable),
+                ("keyword", palette.keyword, "function", palette.function),
+                ("type_name", palette.type_name, "number", palette.number),
+                ("number", palette.number, "string", palette.string),
+                ("property", palette.property, "variable", palette.variable),
+                ("punctuation", palette.punctuation, "variable", palette.variable),
             ];
-            for (left, right) in distinct {
+            for (left, left_color, right, right_color) in distinct {
                 assert_ne!(
-                    palette.color(left),
-                    palette.color(right),
-                    "{left:?} and {right:?} must not share a colour"
+                    left_color, right_color,
+                    "{left} and {right} must not share a colour"
                 );
             }
             assert_eq!(
-                palette.color(Kind::Variable),
-                base.ely.fg,
+                palette.variable, base.ely.fg,
                 "a plain identifier stays the body text colour"
             );
         }

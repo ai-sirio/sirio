@@ -828,7 +828,7 @@ const LADDER_ONICE_LIGHT: Ladder = Ladder {
     sirio_markdown_code_comment: c(0.0, 0.0, 0.3665062, 1.0),
 };
 
-/// Argilla, dark: `base_color.rs`'s `ARGILLA_DARK`, read through `paint_grey_ladder`.
+/// Argilla, dark: claude.ai's `[data-theme=claude]` tokens (`docs/THEME-PROVENANCE.md`, "Preset ladders").
 const LADDER_ARGILLA_DARK: Ladder = Ladder {
     ely_bg: c(0.166666667, 0.027027027, 0.145098039, 1.0),
     ely_surface: c(0.166666667, 0.0212765957, 0.184313725, 1.0),
@@ -868,7 +868,7 @@ const LADDER_ARGILLA_DARK: Ladder = Ladder {
     sirio_markdown_code_comment: c(0.13778107, 0.010351091, 0.49906865, 1.0),
 };
 
-/// Argilla, light: `base_color.rs`'s `ARGILLA_LIGHT`, read through `paint_grey_ladder`.
+/// Argilla, light: the same palette's light tokens.
 const LADDER_ARGILLA_LIGHT: Ladder = Ladder {
     ely_bg: c(0.133333333, 0.333333333, 0.970588235, 1.0),
     ely_surface: c(0.0, 0.0, 1.0, 1.0),
@@ -908,7 +908,7 @@ const LADDER_ARGILLA_LIGHT: Ladder = Ladder {
     sirio_markdown_code_comment: c(0.13773763, 0.013446087, 0.36362654, 1.0),
 };
 
-/// Grafite, dark: `base_color.rs`'s `GRAFITE_DARK`, read through `paint_grey_ladder`.
+/// Grafite, dark: claude.ai's `cds` tokens (`docs/THEME-PROVENANCE.md`, "Preset ladders").
 const LADDER_GRAFITE_DARK: Ladder = Ladder {
     ely_bg: c(0.166666667, 0.0196078431, 0.1, 1.0),
     ely_surface: c(0.166666667, 0.0158730159, 0.123529412, 1.0),
@@ -948,7 +948,7 @@ const LADDER_GRAFITE_DARK: Ladder = Ladder {
     sirio_markdown_code_comment: c(0.16701506, 0.0036829177, 0.50061584, 1.0),
 };
 
-/// Grafite, light: `base_color.rs`'s `GRAFITE_LIGHT`, read through `paint_grey_ladder`.
+/// Grafite, light: the same palette's light tokens.
 const LADDER_GRAFITE_LIGHT: Ladder = Ladder {
     ely_bg: c(0.0, 0.0, 1.0, 1.0),
     ely_surface: c(0.0, 0.0, 1.0, 1.0),

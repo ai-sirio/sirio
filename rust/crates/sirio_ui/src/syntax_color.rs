@@ -11,7 +11,7 @@ use sirio_syntax::HighlightKind;
 use sirio_theme::SyntaxColors;
 
 /// `color(kind)` on [`SyntaxColors`].
-pub trait SyntaxColorsExt {
+pub(crate) trait SyntaxColorsExt {
     /// The colour for a token kind.
     fn color(&self, kind: HighlightKind) -> Hsla;
 }

@@ -5425,7 +5425,7 @@ fn settings_category_id(category: SettingsCategory) -> String {
 /// The persisted appearance for a selected theme mode.
 ///
 /// Both enums are `System`/`Light`/`Dark`, but they belong to different
-/// crates — `ThemeMode` is bezel's, re-exported by `sirio_theme`, and
+/// crates — `ThemeMode` is `sirio_theme`'s own, and
 /// `AppearanceMode` is `sirio_persistence`'s, which carries the serde
 /// contract with existing databases. `sirio` is the only crate that depends
 /// on both, so this pair is the single conversion point; it used to be two
@@ -16740,8 +16740,8 @@ impl SirioWorkspace {
         read
     }
 
-    /// The font pair in use, for the debug attention read: the families Sirio's typography, Ely
-    /// and bezel draw in, and the text system's width of ten `m`, ten `a` and ten `0` at 20 px
+    /// The font pair in use, for the debug attention read: the families Sirio's typography and
+    /// Ely draw in, and the text system's width of ten `m`, ten `a` and ten `0` at 20 px
     /// per role and slot (`{"m": w, "a": w, "0": w}`), so a test can tell that the bundled face
     /// of each weight and slant is the one drawn.
     fn fonts_read(&self, window: &Window, cx: &App) -> serde_json::Value {
@@ -16781,9 +16781,6 @@ impl SirioWorkspace {
             "code": code,
             "elyUi": families.ely_ui,
             "elyCode": families.ely_code,
-            "bezelSans": families.bezel_sans,
-            "bezelMono": families.bezel_mono,
-            "bezelSansFallback": families.bezel_sans_fallback,
             "widths": {
                 "ui": {
                     "400": samples(ui, 400.0, false),
@@ -37751,9 +37748,6 @@ done
         sirio_ui::combobox::init(cx);
         sirio_ui::text_selection::init(cx);
         sirio_ui::file_view::init(cx);
-        if let Some(theme) = cx.try_global::<Theme>().copied() {
-            theme.install_into_bezel(cx);
-        }
         let unique = TEST_WORKSPACE_ID.fetch_add(1, AtomicOrdering::Relaxed);
         let scratch_root = std::env::temp_dir()
             .canonicalize()

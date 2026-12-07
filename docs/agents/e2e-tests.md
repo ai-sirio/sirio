@@ -1043,7 +1043,8 @@ Scripts/Tests/test-sidebar-shell-e2e.sh   # -> prints "SIDEBAR SHELL E2E OK (dar
 # private Xvfb, by real clicks and keys: a fresh database reads atkinson in every layer (the
 # startup registration time goes to measurements.tsv); each of the seven pairs is chosen in turn
 # through the Font select (arrow keys and Enter, figtree by a click on its row), then `fonts`
-# names the pair's families in Sirio's typography, Ely and bezel, every measured width (ten `m`, `a`, `0`) is
+# names the pair's families in Sirio's typography and Ely (bezel's font consumers are gone: the read no longer
+# carries bezel's families and the script no longer checks bezel's sans fallback), every measured width (ten `m`, `a`, `0`) is
 # within 0.5 px of the advances Scripts/Tests/font_face_advance.py reads from the bundled file of
 # that slot, and the sidebar's text and the editor's code crop differently from the previous
 # pair's (plex chosen twice crops the same); Escape closes the open list only, a second Escape
