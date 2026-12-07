@@ -226,12 +226,17 @@ naming the crate it came from. In `rust/crates/sirio_ui/src/` that is:
 - `settings/scaffold.rs`: the settings page skeleton (headline, section card, rows, meta line) and its
   empty state and status dot.
 
-From `bezel-theme`, the appearance enum and the code palette:
+From `bezel-theme`, the appearance enum, the code palette, the fill ink and the settings card's fill:
 
 - `rust/crates/sirio_theme/src/appearance_mode.rs`: `ThemeMode`, bezel's `AppearanceMode`;
 - `rust/crates/sirio_theme/src/syntax_colors.rs`: the field list of `SyntaxPalette` and the assignment of its
   hues in `SyntaxPalette::dark` and `light`;
-- `rust/crates/sirio_ui/src/syntax_color.rs`: the arms of `SyntaxPalette::color`.
+- `rust/crates/sirio_ui/src/syntax_color.rs`: the arms of `SyntaxPalette::color`;
+- `rust/crates/sirio_theme/src/lib.rs`, `Theme::ink`: `paint::ink_for` (`paint.rs`), white on dark and black on
+  light at a scale of the alpha;
+- `rust/crates/sirio_theme/src/lib.rs`, `Theme::settings_card_fill`: `Theme::card_glass_bg` (`theme/glass.rs`),
+  whose glass test read the `FROST` alpha of `theme/layout.rs`; the 40% a frosted window thins the card to is
+  `card_glass_bg`'s own.
 
 The vendored Ely tree (`rust/vendor/ely/crates/ely-core/`) holds ported `bezel-ui` code too, each piece
 marked by a comment naming bezel-ui 0.1.4's `src/input.rs`:

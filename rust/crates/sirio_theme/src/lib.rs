@@ -1353,6 +1353,7 @@ impl Theme {
         lanes[index % lanes.len()]
     }
 
+    // Ported from bezel-theme 0.1.4 (MIT), `paint::ink_for`. See THIRD_PARTY_NOTICES.md.
     /// Translucent fill ink for interactive states and chip plates: white on dark and black
     /// on light, at `alpha` of the dark tuning. The alphas at the call sites are quoted in
     /// dark terms; the light value is derived, and only the tone flips.
@@ -1366,6 +1367,8 @@ impl Theme {
         }
     }
 
+    // Ported from bezel-theme 0.1.4 (MIT), `Theme::card_glass_bg` and the `FROST` alpha its glass
+    // test read. See THIRD_PARTY_NOTICES.md.
     /// The fill of a settings card. `frosted` says the window shows the desktop through a
     /// blur (macOS): the card then thins to 40% of its tone so that it does not float as a
     /// solid slab on the frost; elsewhere it keeps its own tone. The caller decides, because

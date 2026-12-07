@@ -37,10 +37,13 @@ Decisions confirmed in the conversation:
 | 6 | Navigation | Sidebar `ui::tree` → `lists::Tree`; worktree picker → `forms::Combobox` |
 | 7 | Cleanup | **Closed by `2026-12-06-theme-single-source-design.md`**: `bezel` and `bezel-editor` are out of the manifests, no UI crate reads a bezel `Theme` any more (`bezel-theme` stays in the build only as `bezel-syntax`'s dependency, named in Sirio only by `sirio_syntax`), and `CLAUDE.md` is updated. The row's "bezel fonts" are not removed: the Geist faces copied from bezel-ui are Sirio's own bundled assets in `rust/assets/fonts`, used by its font pairs, so they stay |
 
-After sub-project 7, `bezel` (the widget crate) is gone. `bezel-theme`,
-`bezel-markdown`, `bezel-syntax` and `bezel-gpui` remain:
-`bezel-markdown` and `bezel-syntax` depend on `bezel-theme` and read
-`bezel_theme::Theme::of(cx)` when they paint.
+After sub-project 7, `bezel` (the widget crate) is gone, and so are
+`bezel-markdown` (Markdown draws with `ely-documents`) and `bezel-gpui` (the
+engine is `gpui-pre`). Three bezel pieces remain: `bezel-theme` (vendored,
+repointed at `gpui-pre`; it holds the `HighlightKind` that names the token kinds),
+`bezel-syntax` and `bezel-zed-http-client-tls`. Nothing paints through them: no
+code reads `bezel_theme::Theme::of(cx)`, and `sirio_ui`'s own
+`SyntaxColorsExt::color` maps a kind to a colour.
 
 ## §1 What exists today
 

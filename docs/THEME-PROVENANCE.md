@@ -80,15 +80,18 @@ did not move).
 Link and focus are Claude's blues (`accent-000`/`accent-100`,
 `text-accent`/`fill-accent`); the primary fill stays monochrome, as in
 Claude, and Claude's clay never enters the chrome, because in Sirio it is
-the Claude agent's brand mark. The tint is the mean oklch hue and chroma of
+the Claude agent's brand mark. The tint was the mean oklch hue and chroma of
 each dark ladder's four Claude surfaces, an achromatic rung counting for
-chroma only. The semantic colours (borders, success/warning/danger, diff,
+chroma only; nothing computes it any more, and what it produced is among the
+frozen values of `presets.rs`. The semantic colours (borders, success/warning/danger, diff,
 ANSI, syntax, selection) stay the shared `Semantic` block.
 
 ## The vocabulary
 
 Sirio's colours are held in Ely's `Palette` vocabulary (`ely-palette`), plus
-the 21 `SirioColors` for the colours Ely has no field for, or whose value
+the 35 `SirioColors` (21 when the vocabulary was introduced; the rest are the
+colours the UI read from bezel's theme, frozen as tokens of their own on
+2026-12-06) for the colours Ely has no field for, or whose value
 differs from the Ely field of the same meaning (spec §3.2). Every colour
 token is a `gpui::Hsla`.
 
