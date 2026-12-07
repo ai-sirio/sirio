@@ -1004,10 +1004,11 @@ print(x + g, y + 280, min(400, w - g - 100), 190)' "$x" "$y" "$w" "$gutter")
 # 366 tall, so it ends 560 px below it. Both clocks are left out in every pair. The reply's header
 # ("Claude Code", then a relative time that reads "just now" for 45 s and "2 minutes ago" minutes
 # later, which is the time between two visits of one pair) is the row 175 to 189 px below the pane's
-# content top in all seven pairs (measured on each pair's frame), and the first prose line starts
-# 200 px or more below it, so the crop starts between the two. The absolute clock under the reply is
-# below the crop's end. The "TODAY" line and the prompt bubble are above. A wrapping pair pushes the prose
-# down, not the header.
+# content top in all seven pairs (measured in the columns the time is drawn in, on each pair's crop),
+# and the first prose line starts 200 px or more below it, so the crop starts between the two (the
+# bottom edge of the reply's avatar, which is the same in both visits of a pair, can show in its top-left
+# corner). The absolute clock under the reply is below the crop's end. The "TODAY" line and the prompt
+# bubble are above. A wrapping pair pushes the prose down, not the header.
 chat_crop() { # frame crop-name
   crop_frame "$1" "$2" $(python3 -I -c 'import sys
 x, y, w, h = (float(v) for v in sys.argv[1:5])

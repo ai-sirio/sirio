@@ -175,8 +175,12 @@ Starting from the candidates of the spec's section 3:
   guards, `lock_appearance`, `current_appearance`). All of it is deleted: no draw site reads a bezel font.
 - The tests whose subject is bezel's installation (`conformance.rs`, `chat/ely_tests.rs`, `ely.rs`): deleted with
   the installers, the Ely halves of the ones that also checked Ely kept. `conformance.rs` held that one test and
-  125 lines of prose about a retired waku measurement suite; the final review removed the module with the prose
-  (history: `git show cc565fe58:rust/crates/sirio_ui/src/conformance.rs`).
+  125 lines of prose: a note on a retired measurement suite, a ledger of where sizes depart from the waku frames
+  (partly out of date, as the tab strip it gives as 32 px is 31 px in the tree, and its baseline, `docs/linux-rewrite/`,
+  is not in the tree) and a note that the headless text system of `#[gpui::test]` returns one advance for every glyph
+  (measured on bezel-gpui in 2026-08, not since). The final review removed the module and did not move the prose,
+  because no `docs/agents/architecture/*.md` file concerns UI tests or size baselines; it stays at
+  `git show cc565fe58:rust/crates/sirio_ui/src/conformance.rs`.
 - `sirio_theme`'s own uses of bezel (its spacing constants among them): they went with the removal of the
   ladders, not with the UI's reads.
 
