@@ -374,6 +374,15 @@ the caret pickers.
   rest.
 - **`Page`** is not adopted (decided on approval, 1).
 
+## Amendments from planning (2026-12-07)
+
+- **Worktree picker label.** The picker is drawn only while no worktree is selected, and a pick selects one. So the face keeps today's text, "Select a worktree", rather than showing a current choice.
+- **Settings Git Hosting.** The existing `settings-git-hosting` frame shows Git Hosting's empty state, since the isolated world has no forge host. It is expected to differ.
+- **Sidebar fading bars.** The change is timing only (the bar is already Ely's thumb), so its still frame is expected to match. The tests and `test-sidebar-shell-e2e.sh` prove it instead.
+- **Selectors and grab points.** Each Ely bar sits in a Sirio wrapper with a unique selector, because Ely's `scrollbar-thumb` is one selector shared by every thumb. The pixel script's grab points move to where both thumbs overlap.
+- **Menu triggers.** Triggers record their press in gpui's capture phase, so a second press closes a menu that now closes at once.
+- **E2E binaries.** The five E2E scripts this work runs gain `--bin-dir` and run copied binaries.
+
 ## Left to the builder
 
 - **Per-site menu choices:** whether a site's rows move to `MenuPanel` (the net-negative
