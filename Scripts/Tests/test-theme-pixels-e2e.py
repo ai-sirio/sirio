@@ -58,12 +58,14 @@ framed, closed by a press on the empty pane, and the region must come back to wh
 page's empty state (settings) is its search holding a name that no agent has. The file view's Preview (files) is taken in a pane
 narrower than its 720 px page, so that the page's own horizontal bar is drawn, and the sidebar (sidebar) holds more projects than
 its list is tall. The frames added of a bar are taken held by a drag, never while it fades (the older bar worlds keep their -hover
-frames too), and a held drag is framed only if the content moved under the thumb: a press that missed it fails the run. Every bar
-is grabbed 7 px inside its edge. The bars of the chat transcript, of the Markdown fences, of the Changes diff and of the file
-view's Preview are today Sirio's own strips 10 px wide (the thumb's centre line 5 px from the edge); Ely's are tracks 12 px wide
-(centre line 9 px); 7 px lies on both, so that one set of grab points serves the build before and the build after. The sidebar's
-bar is already Ely's (its thumb 291..296, the track's end at x=303) and is grabbed at the same 7 px. The terminal's bar stays
-Sirio's, and so does its point.
+frames too), and a held drag is framed only if something that only a thumb drag moves did move while it was held: the thumb's own
+ink along its strip, as long as it was (the fences, the Changes diff, the terminal), the rows the transcript paints, the Preview's
+page, the sidebar's list. A press that missed the thumb, and started a text selection beside it, fails the run. Every bar is
+grabbed 7 px inside its edge. The bars of the chat transcript, of the Markdown fences, of the Changes diff and of the file view's
+Preview are today Sirio's own strips 10 px wide (the thumb's centre line 5 px from the edge); Ely's are tracks 12 px wide (centre
+line 9 px); 7 px lies on both, so that one set of grab points serves the build before and the build after. The sidebar's bar is
+already Ely's (its thumb 291..296, the track's end at x=303) and is grabbed at the same 7 px. The terminal's bar stays Sirio's, and
+so does its point.
 
 What differs between two runs of the same binary (a clock) is named in MASKS, each with the frames it covers and why, and
 applied to both sides; comparison.txt lists them.
@@ -655,17 +657,81 @@ def hold_thumb(c, state, previous, grab_at, drag_to, rect, what, ready=None):
     c.park()
 
 
-def thumb_states(c, state, previous, grab_at, drag_to, rect, what, content):
+def thumb_ink(c, vertical, fixed, track):
+    """A thumb along the line the pointer grabs it on, as (first, last) in window pixels, or None. The line is one pixel thick,
+    at x=fixed (vertical) or y=fixed, from track[0] to track[1]; track[2] is a pixel of it that is bare track, which neither the
+    thumb at rest nor the thumb dragged covers. The thumb is the longest run of pixels that are not that pixel's colour."""
+    first, last, bare = track
+    rect = (fixed, first, 1, last - first) if vertical else (first, fixed, last - first, 1)
+    pixels = list(zip(*[iter(c.crop(rect))] * 4))
+    track_colour = pixels[bare - first]
+    best, start = None, None
+    for i, pixel in enumerate(pixels + [track_colour]):
+        if pixel != track_colour:
+            if start is None:
+                start = i
+        elif start is not None:
+            if best is None or i - start > best[1] - best[0]:
+                best = (start, i)
+            start = None
+    return (first + best[0], first + best[1] - 1) if best and best[1] - best[0] >= 8 else None
+
+
+def thumb_slid(track):
+    """The proof of a drag for a thumb that is drawn on its strip: where the thumb's ink is with the pointer on it, and the check,
+    run while it is held, that the ink slid along the strip in the drag's direction by at least a quarter of the drag and is as long
+    as it was. Only a thumb that was taken moves its own ink. A press beside the strip starts a text selection in the content: the
+    ink stays, and the selection, which the pane paints under the strip too, makes the run along the line longer than the thumb."""
+    def prove(c, what, grab_at, drag_to):
+        vertical = drag_to[0] == grab_at[0]
+        axis = 1 if vertical else 0
+        fixed = grab_at[0] if vertical else grab_at[1]
+        drag = drag_to[axis] - grab_at[axis]
+        rest = thumb_ink(c, vertical, fixed, track)
+        c.need(rest is not None, f"the thumb of the {what} is drawn on the line the pointer grabs it on", f"line {track}")
+
+        def check():
+            held = thumb_ink(c, vertical, fixed, track)
+            slid = held[0] - rest[0] if held else 0
+            length = rest[1] - rest[0]
+            same = held is not None and abs((held[1] - held[0]) - length) <= max(6, length // 10)
+            print(f"step: the thumb of the {what} was {rest} and is {held} while held: {slid} px for a drag of {drag} px, "
+                  f"{'as long as it was' if same else 'NOT as long as it was'}", flush=True)
+            c.need(same and slid * drag > 0 and abs(slid) >= max(8, abs(drag) / 4), f"the held thumb of the {what} slid along its strip",
+                   f"{rest} -> {held}: {slid} px for a drag of {drag} px")
+        return check
+    return prove
+
+
+def rows_scrolled(c, what, grab_at, drag_to):
+    """The proof of a drag of the transcript's thumb: the text rows the transcript paints (the control socket's painted rows),
+    and the check, run while it is held, that rows moved by more than 20 px or that other rows are painted. A press that missed
+    the thumb scrolls nothing, and a selection does not move a painted row."""
+    def painted():
+        rows = {}
+        for row in c.w.read()["painted"]:
+            rows.setdefault(row["text"], float(row["y"]))
+        return rows
+    before = painted()
+    c.need(bool(before), f"the transcript of the {what} paints text rows")
+
+    def check():
+        now = painted()
+        moved = {text: round(y - before[text]) for text, y in now.items() if text in before and abs(y - before[text]) > 20}
+        print(f"step: the transcript of the {what} paints {len(before)} rows, {len(now)} while held; moved: {moved}", flush=True)
+        c.need(bool(moved) or set(now) != set(before), f"the held thumb scrolled the rows of the {what}")
+    return check
+
+
+def thumb_states(c, state, previous, grab_at, drag_to, rect, what, proof):
     """A scrollbar thumb hovered, then dragged by the pointer: the other two alphas of the thumb's ink (the first frame
-    of the bar, at rest, is taken by the caller). "content" is a region the bar scrolls and that holds no part of the bar: it
-    must differ while the thumb is held from what it was before the press, or the press missed the thumb and the run fails,
-    as no frame of the thumb's ink proves (the ink changes under a pointer that only hovers). The pointer is released and
-    parked afterwards."""
+    of the bar, at rest, is taken by the caller). The drag is framed only if "proof" (thumb_slid or rows_scrolled, called with the
+    pointer on the thumb) finds, while it is held, something that only a thumb drag moves. No frame of the ink proves it (the ink
+    changes under a pointer that only hovers), nor does a change in the content (a press beside the bar selects text there). The
+    pointer is released and parked afterwards."""
     c.hover(grab_at)
     c.frame(f"{state}-hover", previous, rect, f"hovering the {what}")
-    before = c.crop(content)
-    hold_thumb(c, f"{state}-drag", f"{state}-hover", grab_at, drag_to, rect, f"dragging the {what}",
-               ready=lambda: c.need(c.crop(content) != before, f"the held thumb moved what the {what} scrolls"))
+    hold_thumb(c, f"{state}-drag", f"{state}-hover", grab_at, drag_to, rect, f"dragging the {what}", ready=proof(c, what, grab_at, drag_to))
 
 
 def remeasure(c):
@@ -747,9 +813,9 @@ def markdown_world(c):
     send_markdown_reply(c)
     c.frame("chat-markdown-code")
     # The block's bar ends at y=416 (its border): 409 is 7 px inside it.
-    # The code row (y 393..401) moves under the thumb; the content region ends above the bar's strip (y 406..415).
+    # The thumb rests at the strip's start (x=1224..1574 on y=409) and the track is bare at x=1860: it slides right by the drag.
     thumb_states(c, "chat-sideways", "chat-markdown-code", (1400, 409), (1640, 409), (1224, 396, 700, 28), "sideways bar of a code block",
-                 (1224, 380, 700, 24))
+                 thumb_slid((1224, 1890, 1860)))
 
 
 def transcript_world(c):
@@ -766,8 +832,7 @@ def transcript_world(c):
     c.hover_until((row["root"][0] + 7, RAIL_HOVER_Y), rail, c.crop(rail), "hovering the left margin of the transcript")
     c.frame("chat-turn-rail", "chat-transcript", rail, "hovering the left margin of the transcript")
     c.park()
-    thumb_states(c, "chat-scrollbar", "chat-transcript", THUMB_AT, THUMB_TO, (1930, 100, 30, 750), "transcript's scrollbar",
-                 (1224, 100, 700, 750))
+    thumb_states(c, "chat-scrollbar", "chat-transcript", THUMB_AT, THUMB_TO, (1930, 100, 30, 750), "transcript's scrollbar", rows_scrolled)
 
 
 def toolcall_world(c):
@@ -810,18 +875,22 @@ def files_world(c):
     c.need(state.get("language") == "Rust", "the file view holds src/lib.rs as Rust", state.get("language"))
     c.park()
     # No language server starts in the isolated world, and the file view says so in a toast over its lower right corner.
-    # It comes a moment after the file, so wait for it (the region is one colour until it does) and let it settle.
-    wait_for_toast(c, (1525, 840, 395, 40), "the code view")
+    # It comes a moment after the file, so wait for it and let it settle. The region is the toast's right end, right of the
+    # file view's vertical rule at x=1852 (which is there with the toast and without it): one colour until the toast comes.
+    wait_for_toast(c, (1858, 836, 66, 52), "the code view")
     time.sleep(1.0)
     c.frame("file-view-code")
     preview_world(c)
 
 
 def wait_for_toast(c, region, what):
-    """Waits for the language-server toast over a file view's lower right corner: the region is one colour until it comes.
-    A toast that never comes is a Failure, not a frame of a file view without it."""
-    for _ in range(50):
+    """Waits for the language-server toast over a file view's lower right corner. The region must be one colour without the toast
+    and hold part of its text: anything else in it (a rule, a line of code) makes it pass at once and prove nothing. The polls it
+    took are printed, so that a wait that never waited shows. A toast that never comes is a Failure, not a frame of a file view
+    without it."""
+    for polls in range(50):
         if len(set(zip(*[iter(c.crop(region))] * 4))) > 1:
+            print(f"OK: {c.combo}: {what}: the toast came after {polls} polls of 0.3 s", flush=True)
             return
         time.sleep(0.3)
     raise Failure(f"{c.combo}: {what}: no language-server toast came within 15 s")
@@ -885,9 +954,9 @@ def preview_world(c):
     wait_for_toast(c, (int(secondary[0]) + 140, 830, 240, 50), "the Preview")
     time.sleep(1.0)
     page_top = (int(secondary[0]), 160, int(secondary[2]), 70)
-    before = c.crop(page_top)
     grab = (int(secondary[0]) + 12, PREVIEW_BAR_Y)
     c.hover(grab)
+    before = c.crop(page_top)
     # No frame to compare against: the page moving sideways under the held thumb is what proves the thumb was taken.
     hold_thumb(c, "file-preview-sideways", None, grab, (grab[0] + 130, grab[1]), None, "dragging the Preview's horizontal bar",
                ready=lambda: c.need(c.crop(page_top) != before, "the page moved sideways under the held bar"))
@@ -931,8 +1000,10 @@ def terminal_world(c):
     c.park()
     time.sleep(1.0)
     c.frame("terminal-scrollbar")
+    # The thumb rests at the strip's end (y=856..965 on x=1946, the pane's border row last: the line stops there, because the status
+    # bar below it is not the track's colour in every theme), the track is bare at y=300: the thumb slides up with the drag.
     thumb_states(c, "terminal-scrollbar", "terminal-scrollbar", (1946, 910), (1946, 700), (1930, 80, 30, 885), "terminal's scrollbar",
-                 (310, 80, 1618, 880))
+                 thumb_slid((80, 966, 300)))
     # Sirio's own modal sheet (render_modal): ctrl+alt+w on the focused terminal holds the close of its pane, here of its
     # tab, for confirmation. Closing a tab from the tab bar goes to the platform's prompt instead, which on X11 is gpui's
     # fallback card in colours of its own, so it would prove nothing about modal.rs.
@@ -1029,10 +1100,10 @@ def changes_world(c):
     time.sleep(2.0)
     c.park()
     c.frame("changes-diff")
-    # The diff's bar ends at y=965 (the panel's border): 958 is 7 px inside it.
-    # The diff's lines move sideways under the thumb; the content region ends above the strip (y 955..964).
+    # The diff's bar ends at y=965 (the panel's border): 958 is 7 px inside it. Its thumb (x=2097..2121 on y=958) slides right with
+    # the drag; the track is bare at x=1970.
     thumb_states(c, "changes-sideways", "changes-diff", (2110, 958), (2150, 958), (2060, 945, 130, 25), "diff's sideways bar",
-                 (1960, 200, 235, 750))
+                 thumb_slid((1962, 2190, 1970)))
 
 
 # Where the pointer rests while a menu is photographed (the empty terminal pane: no row, trigger or tooltip under it) and where a
