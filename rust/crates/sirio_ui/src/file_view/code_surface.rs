@@ -736,8 +736,8 @@ fn code_highlighter(
             Vec::new()
         };
         let theme = Theme::get(cx);
-        let palette = theme.syntax_palette();
-        let highlights = line_highlights(spans, &links, theme, &palette);
+        let colors = theme.syntax_colors();
+        let highlights = line_highlights(spans, &links, theme, &colors);
         if index == 0 {
             drawn.set(Some((language, highlights.len())));
         }

@@ -4973,6 +4973,7 @@ impl gpui::Render for TerminalView {
                         terminal.scroll_metrics(),
                         &terminal.last_bounds,
                         &self.scrollbar,
+                        &theme,
                         move |row, cx| {
                             scrolled.update(cx, |view, _| view.scroll_to_row(row));
                         },
@@ -10960,6 +10961,9 @@ mod view_tests {
         PathBuf,
     ) {
         cx.set_global(Theme::light());
+        // The app's own theme wiring: its `observe_global::<Theme>` is what redraws every window
+        // when the theme global is swapped, so a pane here must run with it, as it does in the app.
+        cx.update(sirio_ui::ely::init);
         let working_directory =
             std::env::temp_dir().join(format!("sirio-terminal-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&working_directory).expect("create PTY directory");
@@ -11129,6 +11133,83 @@ mod view_tests {
             }),
             "dragging the thumb past the bottom must return to the live screen: {:?}",
             handle.scroll_metrics()
+        );
+
+        terminal.update(&mut cx.cx, |terminal, _| terminal.shutdown());
+        cx.run_until_parked();
+        let _ = std::fs::remove_dir_all(working_directory);
+    }
+
+    /// The paint of the thumb on screen, as the scene holds it: the fill of the quad that
+    /// sits where the thumb was laid out. Fails when no quad does, so that a thumb that was
+    /// never painted cannot pass for one of the wrong colour.
+    #[cfg(unix)]
+    fn painted_thumb_fill(cx: &mut VisualTestContext) -> gpui::Background {
+        let thumb = cx
+            .debug_bounds("terminal-scrollbar-thumb")
+            .expect("the scrollbar has a thumb");
+        let (quads, scale) = cx.update(|window, _| (window.painted_quads(), window.scale_factor()));
+        let near = |painted: gpui::ScaledPixels, laid_out: Pixels| {
+            (f64::from(painted) - f64::from(f32::from(laid_out) * scale)).abs() < 1.0
+        };
+        let fills: Vec<gpui::Background> = quads
+            .iter()
+            .filter(|quad| {
+                near(quad.bounds.origin.x, thumb.origin.x)
+                    && near(quad.bounds.origin.y, thumb.origin.y)
+                    && near(quad.bounds.size.width, thumb.size.width)
+                    && near(quad.bounds.size.height, thumb.size.height)
+            })
+            .map(|quad| quad.background)
+            .collect();
+        assert_eq!(
+            fills.len(),
+            1,
+            "exactly one quad is painted where the thumb is laid out ({thumb:?}): {fills:?}"
+        );
+        fills[0]
+    }
+
+    /// Switching theme at run time (Settings, or the portal following the OS) is
+    /// `cx.set_global(Theme)` and nothing else, and the swap must repaint the bar on its own:
+    /// the pane is never told to redraw here, so what redraws it is the `observe_global::<Theme>`
+    /// observer of `sirio_ui::ely::init` (the one the app runs), whose Ely update ends in a
+    /// window refresh. The thumb is a neutral overlay whose tone flips with the appearance (white
+    /// on dark, black on light), so a bar that kept the tone of the theme it was first drawn
+    /// under would be white on white on a light theme. The pane opens under the light theme, then
+    /// the test swaps to dark and back. A swap that redraws nothing leaves the light thumb
+    /// (black) on screen at the dark step. A bar that reads no global and draws white, as the
+    /// appearance mirror bezel's `ink` read (it starts Dark) did, passes the dark step and fails
+    /// the light one: that was this test's first failure.
+    #[cfg(unix)]
+    #[gpui::test]
+    async fn the_scrollbar_thumb_follows_a_theme_swapped_at_run_time(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let script = format!("{TWO_HUNDRED_LINES}; exec sleep 60");
+        let (mut cx, terminal, _handle, working_directory) =
+            open_scrollbar_pane(cx, "scrollbar-theme", &script);
+
+        let mut fills = Vec::new();
+        for (name, theme) in [("dark", Theme::dark()), ("light", Theme::light())] {
+            // The global is the only thing that changes: no installer call and no notify of
+            // the view, so a swap that redraws nothing is read from the old frame below.
+            cx.update(|_, cx| cx.set_global(theme));
+            cx.run_until_parked();
+            let fill = painted_thumb_fill(&mut cx);
+            assert_eq!(
+                fill,
+                gpui::Background::from(theme.ink(0.2)),
+                "after the swap to the {name} theme the thumb is that theme's ink"
+            );
+            fills.push(fill);
+        }
+        // The expectation above is computed with the `Theme::ink` the bar calls, so an ink
+        // that ignored the appearance would agree with itself in both steps. The two tones
+        // must still differ.
+        assert_ne!(
+            fills[0], fills[1],
+            "the dark and the light theme paint the thumb with one fill"
         );
 
         terminal.update(&mut cx.cx, |terminal, _| terminal.shutdown());

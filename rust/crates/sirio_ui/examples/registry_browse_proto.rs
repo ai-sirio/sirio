@@ -4,7 +4,6 @@
 //! Its small model intentionally lives here instead of depending on
 //! `sirio_registry`: this is a surface to look at, not a new product seam.
 
-use bezel_theme::Theme as BezelTheme;
 use gpui::{
     App, AppContext, Bounds, Context, CursorStyle, Div, Entity, FocusHandle, FontWeight,
     Hsla, KeyDownEvent, MouseButton, Render, TitlebarOptions, Window, WindowBounds, WindowOptions,
@@ -13,7 +12,7 @@ use gpui::{
 use sirio_ui::app_platform::application;
 use serde_json::Value;
 use sirio_agents::AgentAvailability;
-use sirio_theme::{Theme, ThemeMode};
+use sirio_theme::{Theme, ThemeMode, spacing};
 use sirio_ui::{
     controls,
     sidebar::icons::{Icon, IconElement, IconSize},
@@ -1002,16 +1001,16 @@ impl RegistryBrowseProto {
     fn render_browse(&self, theme: Theme, entity: Entity<Self>, window: &Window) -> Div {
         let mut card = controls::card(theme).child(
             div()
-                .px(px(BezelTheme::SPACE_MD))
-                .py(px(BezelTheme::SPACE_MD))
+                .px(px(spacing::MD))
+                .py(px(spacing::MD))
                 .child(self.render_search(theme, entity.clone(), window)),
         );
         let visible = visible_registry_agents(&self.registry, &self.search);
         if visible.is_empty() {
             card = card.child(controls::separator(theme)).child(
                 div()
-                    .px(px(BezelTheme::SPACE_MD))
-                    .py(px(BezelTheme::SPACE_MD))
+                    .px(px(spacing::MD))
+                    .py(px(spacing::MD))
                     .text_size(theme.typography.footnote)
                     .text_color(theme.ely.fg_muted)
                     .child("No agents match this search."),

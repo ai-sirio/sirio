@@ -119,7 +119,6 @@ impl Chat {
         } = row;
         let _perf = sirio_perf::span("Chat.render_entry", entry_index as u64);
         let typography = theme.typography;
-        let bezel_theme = theme.to_bezel_theme();
         let interaction = TranscriptInteraction {
             chat: entity.clone(),
             focus: transcript_focus,
@@ -392,7 +391,6 @@ impl Chat {
                         &interaction,
                         scroll,
                         theme,
-                        &bezel_theme,
                     ));
                 }
                 div()
@@ -440,7 +438,6 @@ impl Chat {
                 source_start,
                 Some(interaction.clone()),
                 theme,
-                &bezel_theme,
                 entity.clone(),
                 tool_output_scroll,
             ),
@@ -458,7 +455,6 @@ impl Chat {
                 parts,
                 expanded,
                 theme,
-                &bezel_theme,
                 entity.clone(),
                 tool_output_scroll,
             ),

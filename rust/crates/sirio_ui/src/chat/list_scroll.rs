@@ -6,7 +6,7 @@
 //! `*_for_scrollbar` hooks. This is a bar with the hooks in place of the
 //! handle: the geometry (`scroll::thumb`, `scroll::offset_for_thumb`,
 //! `MIN_THUMB`) and the drag payload (`ScrollbarDrag`) are
-//! [`crate::scroll`]'s, ported from bezel's, and the paint is [`ink`] — a
+//! [`crate::scroll`]'s, ported from bezel's, and the paint is [`Theme::ink`] — a
 //! scrollbar is a neutral overlay, not a toned surface. The strip and thumb
 //! keep the widths bezel's bar had, a pixel or two off Ely's.
 //!
@@ -18,11 +18,11 @@ use std::{cell::Cell, rc::Rc};
 
 use crate::motion::Painter;
 use crate::scroll::{self, MIN_THUMB, ScrollbarDrag};
-use bezel_theme::ink;
 use gpui::{
     AnyElement, App, Context, DragMoveEvent, Empty, FollowMode, ListState, MouseButton, Pixels,
     SharedString, Window, canvas, div, point, prelude::*, px,
 };
+use sirio_theme::Theme;
 
 use super::Chat;
 
@@ -50,11 +50,7 @@ impl Chat {
     /// A click asks the list to follow again — `set_follow_mode(Tail)` both
     /// scrolls to the end and re-pins, the same contract the scroll handler
     /// in `Chat::new` restores when a wheel lands back on the tail.
-    pub(crate) fn render_jump_to_latest(
-        &self,
-        _bezel_theme: &bezel_theme::Theme,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    pub(crate) fn render_jump_to_latest(&self, cx: &mut Context<Self>) -> AnyElement {
         let fresh = (!self.at_newest_row()).then(|| self.fresh_since_left());
         #[cfg(debug_assertions)]
         self.jump_drawn.set(fresh);
@@ -168,6 +164,7 @@ pub(crate) fn list_scrollbar(
     top: Pixels,
     list: &ListState,
     state: &ListScrollbarState,
+    theme: &Theme,
 ) -> AnyElement {
     let id = id.into();
     let viewport = list.viewport_bounds().size.height;
@@ -178,6 +175,7 @@ pub(crate) fn list_scrollbar(
     };
     let size = range.end - range.start;
     let dragging = state.dragging();
+    let (rest, hover, held) = (theme.ink(0.2), theme.ink(0.32), theme.ink(0.38));
 
     let track_id = id.clone();
     let drag_list = list.clone();
@@ -218,8 +216,8 @@ pub(crate) fn list_scrollbar(
                 .h(size)
                 .w(px(THUMB))
                 .rounded_full()
-                .bg(if dragging { ink(0.38) } else { ink(0.2) })
-                .hover(|s| s.bg(ink(0.32)))
+                .bg(if dragging { held } else { rest })
+                .hover(|s| s.bg(hover))
                 .on_drag(ScrollbarDrag(id.clone()), |_, _, _, cx| cx.new(|_| Empty)),
         )
         .child(

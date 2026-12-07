@@ -8,13 +8,12 @@
 //! gpui panics on a second `hover`, so [`card_row_hover`] is the default wash
 //! for the caller to hand to `.hover(..)`.
 
-use bezel_theme::{Theme, ink};
 use ely_gpui_component::{
     primitives::{Icon, IconName},
     theme::IconSize,
 };
 use gpui::{AnyElement, Div, Hsla, SharedString, StyleRefinement, div, prelude::*, px};
-use sirio_theme::Typography;
+use sirio_theme::{Theme, Typography};
 
 pub(crate) trait Scaffolding {
     /// Page headline row: a semibold title and, when there is one, a count sharing
@@ -30,7 +29,7 @@ pub(crate) trait Scaffolding {
     fn page_subtitle(&self, copy: impl Into<SharedString>, typography: &Typography) -> Div;
 
     /// The section card: bordered, rounded, and the card tone thinned to a
-    /// translucent tint over glass ([`Theme::card_glass_bg`]), so it reads as
+    /// translucent tint over glass ([`Theme::settings_card_fill`]), so it reads as
     /// frost on macOS instead of a solid slab.
     fn group_box(&self) -> Div;
 
@@ -61,14 +60,14 @@ impl Scaffolding for Theme {
                 div()
                     .text_size(typography.scaled(16.0))
                     .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(self.text)
+                    .text_color(self.sirio.title_text)
                     .child(title.into()),
             )
             .when_some(count, |el, count| {
                 el.child(
                     div()
                         .text_size(typography.scaled(13.0))
-                        .text_color(self.text_muted.opacity(0.7))
+                        .text_color(self.ely.fg_muted.opacity(0.7))
                         .child(format!("{count}")),
                 )
             })
@@ -78,17 +77,17 @@ impl Scaffolding for Theme {
         div()
             .mt(px(4.0))
             .text_size(typography.scaled(13.0))
-            .text_color(self.text_muted)
+            .text_color(self.ely.fg_muted)
             .child(copy.into())
     }
 
     fn group_box(&self) -> Div {
         div()
             .mt(px(24.0))
-            .rounded(px(Theme::surface_radius()))
+            .rounded(self.radii.settings_card)
             .border_1()
-            .border_color(self.border)
-            .bg(self.card_glass_bg())
+            .border_color(self.ely.border)
+            .bg(self.settings_card_fill(cfg!(target_os = "macos")))
             .overflow_hidden()
             .flex()
             .flex_col()
@@ -98,7 +97,7 @@ impl Scaffolding for Theme {
         div()
             .px(px(20.0))
             .py(px(14.0))
-            .when(!first, |el| el.border_t_1().border_color(self.border))
+            .when(!first, |el| el.border_t_1().border_color(self.ely.border))
             .flex()
             .flex_row()
             .items_center()
@@ -111,7 +110,7 @@ impl Scaffolding for Theme {
             .truncate()
             .text_size(typography.scaled(13.5))
             .font_weight(gpui::FontWeight::MEDIUM)
-            .text_color(self.text)
+            .text_color(self.sirio.title_text)
             .child(title.into())
     }
 
@@ -125,13 +124,13 @@ impl Scaffolding for Theme {
             .gap_x(px(8.0))
             .gap_y(px(2.0))
             .text_size(typography.scaled(11.5))
-            .text_color(self.text_muted.opacity(0.65));
+            .text_color(self.ely.fg_muted.opacity(0.65));
         let mut first = true;
         for fragment in fragments {
             if !first {
                 line = line.child(
                     div()
-                        .text_color(self.text_muted.opacity(0.3))
+                        .text_color(self.ely.fg_muted.opacity(0.3))
                         .child(SharedString::from("·")),
                 );
             }
@@ -142,9 +141,13 @@ impl Scaffolding for Theme {
     }
 }
 
-/// The default card-row hover wash.
-pub(crate) fn card_row_hover(style: StyleRefinement) -> StyleRefinement {
-    style.bg(ink(0.015))
+/// The default card-row hover wash, for the caller to hand to `.hover(..)`. The wash is the
+/// theme's ink, so it follows the theme the row is drawn with.
+pub(crate) fn card_row_hover(
+    theme: &Theme,
+) -> impl Fn(StyleRefinement) -> StyleRefinement + 'static {
+    let wash = theme.ink(0.015);
+    move |style| style.bg(wash)
 }
 
 /// The centered "nothing here yet" panel: an icon, a headline and one line of
@@ -164,18 +167,22 @@ pub(crate) fn empty_state(
         .justify_center()
         .gap(px(6.0))
         .py(px(40.0))
-        .child(Icon::new(icon).size(IconSize::Xl).color(theme.text_faint))
+        .child(
+            Icon::new(icon)
+                .size(IconSize::Xl)
+                .color(theme.ely.fg_subtle),
+        )
         .child(
             div()
                 .text_size(typography.scaled(13.5))
                 .font_weight(gpui::FontWeight::MEDIUM)
-                .text_color(theme.text)
+                .text_color(theme.sirio.title_text)
                 .child(title.into()),
         )
         .child(
             div()
                 .text_size(typography.scaled(12.5))
-                .text_color(theme.text_muted)
+                .text_color(theme.ely.fg_muted)
                 .child(hint.into()),
         )
 }

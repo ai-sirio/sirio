@@ -208,13 +208,12 @@ fn means_text(row: &HostRow) -> String {
 
 impl Settings {
     pub(crate) fn render_git_hosting(&self, theme: Theme, entity: Entity<Self>) -> gpui::Div {
-        let bezel_theme = theme.to_bezel_theme();
-        let mut card = bezel_theme
+        let mut card = theme
             .group_box()
             .debug_selector(|| "settings-git-hosting-card".to_string());
         if self.git_hosting.loaded && self.git_hosting.hosts.is_empty() {
             card = card.child(empty_state(
-                &bezel_theme,
+                &theme,
                 &theme.typography,
                 IconName::Search,
                 "No forge hosts yet",
@@ -239,7 +238,7 @@ impl Settings {
                     div()
                         .flex()
                         .flex_col()
-                        .child(bezel_theme.row_title(host.clone(), &theme.typography))
+                        .child(theme.row_title(host.clone(), &theme.typography))
                         .child(
                             div()
                                 .text_size(theme.typography.footnote)
@@ -348,7 +347,7 @@ impl Settings {
                 None => None,
             };
             card = card.child(
-                bezel_theme
+                theme
                     .card_row(index == 0)
                     .id(("settings-git-host-row", index))
                     .flex_wrap()
@@ -370,8 +369,8 @@ impl Settings {
             .w(px(CONTENT_WIDTH))
             .pt(px(DETAIL_TOP_PADDING))
             .pb(px(DETAIL_BOTTOM_PADDING))
-            .child(bezel_theme.page_header("Git Hosting", None, &theme.typography))
-            .child(bezel_theme.page_subtitle(
+            .child(theme.page_header("Git Hosting", None, &theme.typography))
+            .child(theme.page_subtitle(
                 "The forges your projects' remotes live on, and how Sirio signs in to each: the forge's CLI (gh, glab) or a personal access token. Tokens are kept in Sirio's credential store, never in settings.",
                 &theme.typography,
             ))

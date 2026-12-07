@@ -101,8 +101,7 @@ use gpui::{
     App, Context, Decorations, EventEmitter, FontWeight, MouseButton, Pixels, Point, Render,
     Hsla, Rgba, SharedString, Window, WindowControlArea, div, prelude::*, px,
 };
-use bezel_theme::Theme as BezelTheme;
-use sirio_theme::{BrowserChrome, Theme, WindowsCaption};
+use sirio_theme::{BrowserChrome, Theme, WindowsCaption, spacing};
 use std::rc::Rc;
 use std::sync::OnceLock;
 
@@ -703,10 +702,10 @@ impl Render for Titlebar {
             hover: theme.ely.hover,
             pressed: theme.ely.active,
         };
-        let control_radius = px(BezelTheme::BASE_RADIUS * 0.5); // 4.0
+        let control_radius = theme.radii.titlebar_button; // 4.0
         let button_size = theme.spacing.compact_action;
         let icon_size = IconSize::Medium;
-        let trailing_inset = px(BezelTheme::SPACE_MD); // 12.0
+        let trailing_inset = px(spacing::MD); // 12.0
         let caption_family = caption_font_family(cx);
         let entity = cx.entity();
 

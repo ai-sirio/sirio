@@ -207,10 +207,11 @@ licences, as listed by the nerd-fonts project for this font:
 | Power Symbols IEC | https://github.com/jloughry/Unicode | MIT |
 | Weather Icons | https://github.com/erikflowers/weather-icons | OFL 1.1 |
 
-## bezel-ui and bezel-motion (ported code)
+## bezel-ui, bezel-motion and bezel-theme (ported code)
 
-Code ported into Sirio from [`bezel-ui`](https://crates.io/crates/bezel-ui) and
-[`bezel-motion`](https://crates.io/crates/bezel-motion) 0.1.4 carries a header
+Code ported into Sirio from [`bezel-ui`](https://crates.io/crates/bezel-ui),
+[`bezel-motion`](https://crates.io/crates/bezel-motion) and
+[`bezel-theme`](https://crates.io/crates/bezel-theme) 0.1.4 carries a header
 naming the crate it came from. In `rust/crates/sirio_ui/src/` that is:
 
 - `motion/`: the frame clock, the hover fades, the cubic-bezier curves and the
@@ -225,13 +226,25 @@ naming the crate it came from. In `rust/crates/sirio_ui/src/` that is:
 - `settings/scaffold.rs`: the settings page skeleton (headline, section card, rows, meta line) and its
   empty state and status dot.
 
+From `bezel-theme`, the appearance enum, the code palette, the fill ink and the settings card's fill:
+
+- `rust/crates/sirio_theme/src/appearance_mode.rs`: `ThemeMode`, bezel's `AppearanceMode`;
+- `rust/crates/sirio_theme/src/syntax_colors.rs`: the field list of `SyntaxPalette` and the assignment of its
+  hues in `SyntaxPalette::dark` and `light`;
+- `rust/crates/sirio_ui/src/syntax_color.rs`: the arms of `SyntaxPalette::color`;
+- `rust/crates/sirio_theme/src/lib.rs`, `Theme::ink`: `paint::ink_for` (`paint.rs`), white on dark and black on
+  light at a scale of the alpha;
+- `rust/crates/sirio_theme/src/lib.rs`, `Theme::settings_card_fill`: `Theme::card_glass_bg` (`theme/glass.rs`),
+  whose glass test read the `FROST` alpha of `theme/layout.rs`; the 40% a frosted window thins the card to is
+  `card_glass_bg`'s own.
+
 The vendored Ely tree (`rust/vendor/ely/crates/ely-core/`) holds ported `bezel-ui` code too, each piece
 marked by a comment naming bezel-ui 0.1.4's `src/input.rs`:
 
 - `crates/ely-core/src/forms/text/actions.rs`: the `DeleteWordRight`, `DeleteToLineStart` and `DeleteToLineEnd` handlers;
 - `crates/ely-core/src/forms/text/edit.rs`: `is_word`, the word unit that word motion and deletion share.
 
-Both crates are by clearloop ([crabtalk/bezel](https://github.com/crabtalk/bezel))
+All three crates are by clearloop ([crabtalk/bezel](https://github.com/crabtalk/bezel))
 and are licensed under the MIT licence below, which is the `LICENSE` of the repository's `v0.1.4` tag
 (the published crates do not ship it). The second
 copyright line is bezel-ui's own, for the portions it extracted from

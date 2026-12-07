@@ -36,7 +36,7 @@ const OUTPUT_MAX_HEIGHT: f32 = 256.0;
 /// scrolling past it, monospaced, under a hairline, with a body that can be
 /// selected.
 pub(crate) fn output_well(
-    theme: &bezel_theme::Theme,
+    theme: &Theme,
     text_size: gpui::Pixels,
     id: impl Into<ElementId>,
     text: impl Into<SharedString>,
@@ -46,12 +46,12 @@ pub(crate) fn output_well(
         .max_h(px(OUTPUT_MAX_HEIGHT))
         .overflow_y_scroll()
         .border_t_1()
-        .border_color(theme.border)
+        .border_color(theme.ely.border)
         .px(px(OUTPUT_PAD_X))
         .py(px(OUTPUT_PAD_Y))
-        .font_family(theme.font_mono.clone())
+        .font_family(theme.typography.code_family)
         .text_size(text_size)
-        .text_color(theme.text_muted)
+        .text_color(theme.ely.fg_muted)
         .child(selectable_text(text))
 }
 
@@ -281,7 +281,6 @@ impl Chat {
         source_start: usize,
         interaction: Option<TranscriptInteraction>,
         theme: &Theme,
-        bezel_theme: &bezel_theme::Theme,
         entity: Entity<Chat>,
         output_scrolls: &HashMap<String, ScrollHandle>,
     ) -> AnyElement {
@@ -325,7 +324,6 @@ impl Chat {
                     title,
                     status,
                     theme,
-                    bezel_theme,
                     entity,
                     output_scrolls,
                 )
@@ -371,7 +369,6 @@ impl Chat {
         title: &str,
         status: &str,
         theme: &Theme,
-        bezel_theme: &bezel_theme::Theme,
         entity: Entity<Chat>,
         output_scrolls: &HashMap<String, ScrollHandle>,
     ) -> AnyElement {
@@ -409,7 +406,7 @@ impl Chat {
                     let output_id = format!("{output_base}-{output_ordinal}");
                     let debug_id = output_id.clone();
                     let mut well = output_well(
-                        bezel_theme,
+                        theme,
                         typography.scaled(12.0),
                         SharedString::from(output_id.clone()),
                         text.clone(),
@@ -530,7 +527,6 @@ impl Chat {
         entry: &Entry,
         transcript_focus: FocusHandle,
         theme: &Theme,
-        bezel_theme: &bezel_theme::Theme,
         entity: Entity<Chat>,
     ) -> AnyElement {
         let Entry::ToolCall {
@@ -577,12 +573,11 @@ impl Chat {
                 painted: source_start,
             }),
             theme,
-            bezel_theme,
             entity,
             &self.tool_output_scroll,
         );
         // An MCP Apps widget lives under the row of its own call.
-        match self.widget_slot_element(id, entry_index, theme, bezel_theme) {
+        match self.widget_slot_element(id, entry_index, theme) {
             Some(slot) => {
                 div().w_full().flex().flex_col().child(row).child(slot).into_any_element()
             }
@@ -602,7 +597,6 @@ impl Chat {
         parts: Vec<SubagentPart>,
         expanded: bool,
         theme: &Theme,
-        bezel_theme: &bezel_theme::Theme,
         entity: Entity<Chat>,
         output_scrolls: &HashMap<String, ScrollHandle>,
     ) -> AnyElement {
@@ -664,7 +658,6 @@ impl Chat {
                         0,
                         None,
                         theme,
-                        bezel_theme,
                         entity.clone(),
                         output_scrolls,
                     ),
@@ -712,7 +705,7 @@ impl Chat {
                                     .pl(px(12.0))
                                     .pr(px(14.0))
                                     .border_l_1()
-                                    .border_color(bezel_theme.border)
+                                    .border_color(theme.ely.border)
                                     .text_size(theme.typography.callout)
                                     .text_color(theme.ely.fg_muted.opacity(0.7))
                                     .child(SharedString::from(text))
@@ -724,7 +717,7 @@ impl Chat {
                 });
             }
         }
-        Self::run_box(bezel_theme)
+        Self::run_box(theme)
             .id(("tool-run", task_index))
             .debug_selector(move || format!("tool-run-{task_index}"))
             .child(group)
@@ -732,12 +725,12 @@ impl Chat {
     }
 
     /// The box a run shares: rounded, bordered, clipping whatever it holds.
-    fn run_box(bezel_theme: &bezel_theme::Theme) -> Div {
+    fn run_box(theme: &Theme) -> Div {
         div()
             .w_full()
-            .rounded(px(bezel_theme::Theme::panel_radius()))
+            .rounded(theme.radii.tool_run_box)
             .border_1()
-            .border_color(bezel_theme.border)
+            .border_color(theme.ely.border)
             .overflow_hidden()
             .flex()
             .flex_col()
@@ -752,7 +745,6 @@ impl Chat {
         members: Vec<(usize, usize, Entry)>,
         transcript_focus: FocusHandle,
         theme: &Theme,
-        bezel_theme: &bezel_theme::Theme,
         entity: Entity<Chat>,
     ) -> AnyElement {
         let Some((run_start, _, _)) = members.first() else {
@@ -783,7 +775,6 @@ impl Chat {
                     entry,
                     transcript_focus.clone(),
                     theme,
-                    bezel_theme,
                     entity.clone(),
                 ));
                 first_in_box = false;
@@ -842,7 +833,6 @@ impl Chat {
                         entry,
                         transcript_focus.clone(),
                         theme,
-                        bezel_theme,
                         entity.clone(),
                     ));
                 }
@@ -850,7 +840,7 @@ impl Chat {
             children.push(fold.into_any_element());
             first_in_box = false;
         }
-        Self::run_box(bezel_theme)
+        Self::run_box(theme)
             .id(("tool-run", run_start))
             .debug_selector(move || format!("tool-run-{run_start}"))
             .children(children)

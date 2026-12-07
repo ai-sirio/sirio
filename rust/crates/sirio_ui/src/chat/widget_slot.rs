@@ -902,7 +902,6 @@ impl Chat {
         id: &str,
         entry_index: usize,
         theme: &Theme,
-        bezel_theme: &bezel_theme::Theme,
     ) -> Option<AnyElement> {
         let slot = self.widgets.slot(id)?;
         let view = slot.view();
@@ -1013,7 +1012,7 @@ impl Chat {
             div()
                 .w_full()
                 .border_t_1()
-                .border_color(bezel_theme.border)
+                .border_color(theme.ely.border)
                 .child(body)
                 .into_any_element(),
         )

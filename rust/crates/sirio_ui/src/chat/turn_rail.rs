@@ -7,10 +7,9 @@
 //! clicking it scrolls the transcript to that turn.
 //!
 //! Everything that decides *what* the rail shows is pure and lives up here;
-//! the element itself is built from bezel's tokens in `Chat::render_turn_rail`.
+//! the element itself is built from Sirio's tokens in `Chat::render_turn_rail`.
 
 use crate::motion::{Fade, Painter, hover_listener, hover_t};
-use bezel_theme::ink;
 use chrono::{DateTime, Local};
 use ely_gpui_component::buttons::{Button, ButtonVariant};
 use ely_gpui_component::theme::{ActiveTheme as _, ControlSize};
@@ -18,6 +17,7 @@ use gpui::{
     AnyElement, AnyView, App, Context, Empty, Entity, FontWeight, ListOffset, Pixels,
     SharedString, Stateful, Window, canvas, div, prelude::*, px,
 };
+use sirio_theme::Theme;
 
 use super::{Chat, Entry, quote};
 use crate::popup::menu_card;
@@ -247,11 +247,7 @@ impl Chat {
     /// all a render pass can see. The canvas at the end asks for one more
     /// frame when the list's fresh layout disagrees, so the rail is right on
     /// the frame after it first appears rather than after the next scroll.
-    pub(crate) fn render_turn_rail(
-        &self,
-        bezel_theme: &bezel_theme::Theme,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    pub(crate) fn render_turn_rail(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let ticks = turn_ticks(&self.entries);
         if ticks.is_empty() {
             return Empty.into_any_element();
@@ -283,6 +279,7 @@ impl Chat {
         let count = ticks.len();
         let reveal = Fade::new(Painter::of(cx), "turn-rail");
         let shown = hover_t(&reveal);
+        let (idle_tick, hovered_tick) = (theme.ink(0.28), theme.ink(0.6));
 
         let mut rail = div()
             .id("turn-rail")
@@ -327,11 +324,11 @@ impl Chat {
                 .w(tick_width(is_active, shown))
                 .rounded_full()
                 .bg(if is_active {
-                    bezel_theme.text
+                    theme.sirio.turn_tick_active
                 } else {
-                    ink(0.28)
+                    idle_tick
                 })
-                .group_hover(group.clone(), |s| s.bg(ink(0.6)));
+                .group_hover(group.clone(), |s| s.bg(hovered_tick));
             rail = rail.child(
                 div()
                     .id(("turn-tick", index))

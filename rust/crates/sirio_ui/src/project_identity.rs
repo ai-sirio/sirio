@@ -8,7 +8,6 @@
 //! `../../../docs/linux-rewrite/SEAMS.md` for the mount seam and the avatar
 //! network-fetch seam this file deliberately does not build.
 
-use bezel_theme::Theme as BezelTheme;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -16,7 +15,7 @@ use gpui::{
     ClickEvent, Context, Entity, FocusHandle, KeyDownEvent, MouseButton, PathPromptOptions, Render,
     Window, div, prelude::*, px, text,
 };
-use sirio_theme::Theme;
+use sirio_theme::{Theme, spacing};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::caret;
@@ -749,7 +748,7 @@ impl ProjectIconPicker {
         let mut grid = div()
             .flex()
             .flex_wrap()
-            .gap(px(BezelTheme::SPACE_MD));
+            .gap(px(spacing::MD));
         for glyph in ProjectGlyph::ALL {
             let glyph_entity = entity.clone();
             let active = selected_glyph == Some(glyph);
@@ -799,7 +798,7 @@ impl ProjectIconPicker {
         div()
             .flex()
             .flex_col()
-            .gap(px(BezelTheme::SPACE_LG))
+            .gap(px(spacing::LG))
             .child(grid)
             .child(controls::row("Colour", None, tint_picker, theme))
             .child(controls::action_row(
@@ -819,7 +818,7 @@ impl ProjectIconPicker {
             .track_focus(&self.emoji_focus)
             .w(px(96.0))
             .min_h(px(32.0))
-            .px(px(BezelTheme::SPACE_MD))
+            .px(px(spacing::MD))
             .rounded(theme.radii.control)
             .bg(theme.ely.sunken)
             .border_1()
@@ -846,12 +845,12 @@ impl ProjectIconPicker {
         let mut column = div()
             .flex()
             .flex_col()
-            .gap(px(BezelTheme::SPACE_LG))
+            .gap(px(spacing::LG))
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(BezelTheme::SPACE_MD))
+                    .gap(px(spacing::MD))
                     .when(self.bare, |row| row.flex_wrap())
                     .child(field)
                     .child(controls::button(
@@ -911,7 +910,7 @@ impl ProjectIconPicker {
         let mut grid = div()
             .flex()
             .flex_wrap()
-            .gap(px(BezelTheme::SPACE_SM));
+            .gap(px(spacing::SM));
         for emoji in &matches {
             let emoji = *emoji;
             let pick_entity = entity.clone();
@@ -947,10 +946,10 @@ impl ProjectIconPicker {
             .id("project-icon-emoji-grid")
             .debug_selector(|| "project-icon-emoji-grid".into())
             .w_full()
-            .p(px(BezelTheme::SPACE_MD))
+            .p(px(spacing::MD))
             .flex()
             .flex_col()
-            .gap(px(BezelTheme::SPACE_MD))
+            .gap(px(spacing::MD))
             .rounded(theme.radii.control)
             .border_1()
             .border_color(theme.ely.border)
@@ -960,7 +959,7 @@ impl ProjectIconPicker {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .gap(px(BezelTheme::SPACE_MD))
+                    .gap(px(spacing::MD))
                     .child(
                         div()
                             .id("project-icon-emoji-grid-query")
@@ -968,7 +967,7 @@ impl ProjectIconPicker {
                             .track_focus(&self.emoji_grid_focus)
                             .flex_1()
                             .min_h(px(28.0))
-                            .px(px(BezelTheme::SPACE_MD))
+                            .px(px(spacing::MD))
                             .flex()
                             .items_center()
                             .rounded(theme.radii.control)
@@ -1061,23 +1060,21 @@ impl ProjectIconPicker {
             _ => None,
         };
 
-        let mut column =
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(BezelTheme::SPACE_LG))
-                .child(controls::action_row(
-                    controls::button(
-                        "project-icon-choose-png",
-                        "Choose PNG…",
-                        theme,
-                        move |_, window, cx| {
-                            choose_entity
-                                .update(cx, |picker, cx| picker.choose_local_png(window, cx));
-                        },
-                    ),
+        let mut column = div()
+            .flex()
+            .flex_col()
+            .gap(px(spacing::LG))
+            .child(controls::action_row(
+                controls::button(
+                    "project-icon-choose-png",
+                    "Choose PNG…",
                     theme,
-                ));
+                    move |_, window, cx| {
+                        choose_entity.update(cx, |picker, cx| picker.choose_local_png(window, cx));
+                    },
+                ),
+                theme,
+            ));
 
         if let Some(error) = &self.png_error {
             column = column.child(
@@ -1220,7 +1217,7 @@ impl ProjectIconPicker {
             .track_focus(focus)
             .w(px(220.0))
             .min_h(px(32.0))
-            .px(px(BezelTheme::SPACE_MD))
+            .px(px(spacing::MD))
             .rounded(theme.radii.control)
             .bg(theme.ely.sunken)
             .border_1()
@@ -1244,7 +1241,7 @@ impl ProjectIconPicker {
         let mut row = div()
             .flex()
             .items_center()
-            .gap(px(BezelTheme::SPACE_MD))
+            .gap(px(spacing::MD))
             .when(self.bare, |row| row.flex_wrap())
             .child(field)
             .child(controls::button(
@@ -1328,7 +1325,7 @@ impl Render for ProjectIconPicker {
         surface
             .child(controls::row("Project icon", None, mode_switch, theme))
             .child(controls::separator(theme))
-            .child(div().p(px(BezelTheme::SPACE_LG)).child(body))
+            .child(div().p(px(spacing::LG)).child(body))
     }
 }
 

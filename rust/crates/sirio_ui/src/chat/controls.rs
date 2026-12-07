@@ -548,7 +548,6 @@ impl Chat {
         let narrow = layout.is_narrow();
         let minimal = layout.is_minimal();
         let typography = theme.typography;
-        let bezel_theme = bezel_theme::Theme::of(cx).clone();
         let entity = cx.entity();
 
         // Swift's `modePill` (ComposerControlBar.swift) pairs a status dot
@@ -652,7 +651,7 @@ impl Chat {
                 let hover = if danger {
                     theme.ely.danger.opacity(0.22)
                 } else {
-                    bezel_theme.element_hover
+                    theme.ely.hover
                 };
                 this.hover(move |style| style.bg(hover)).on_click(cx.listener(
                     |this, _, window, cx| {
@@ -731,7 +730,7 @@ impl Chat {
                 // row is one line and goes Compact, then Narrow, instead of
                 // wrapping.
                 .min_w(px(MODEL_FLOOR))
-                .hover(|style| style.bg(bezel_theme.element_hover))
+                .hover(|style| style.bg(theme.ely.hover))
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.toggle_model_picker(window, cx);
                 }))
@@ -830,7 +829,7 @@ impl Chat {
                     .px(px(CHIP_PAD_X))
                     .rounded(theme.radii.control)
                     .text_size(typography.ui_size)
-                    .hover(|style| style.bg(bezel_theme.element_hover))
+                    .hover(|style| style.bg(theme.ely.hover))
                     .on_click(move |_, window, cx| {
                         effort_entity.update(cx, |chat, cx| chat.toggle_effort_picker(window, cx));
                     })
@@ -919,9 +918,8 @@ impl Chat {
                 let label_colour: gpui::Hsla = match (&blocked, fast.enabled) {
                     (Some(_), _) => theme.ely.fg_subtle,
                     // On, the chip is filled with the theme's own accent
-                    // pair rather than a colour of Sirio's: the palette is
-                    // bezel's, all of it.
-                    (None, true) => bezel_theme.on_solid,
+                    // pair: `toggle_on_fill` behind `toggle_on_label`.
+                    (None, true) => theme.sirio.toggle_on_label,
                     (None, false) => theme.ely.fg,
                 };
                 div()
@@ -936,10 +934,10 @@ impl Chat {
                     .rounded(theme.radii.control)
                     .text_size(typography.ui_size)
                     .when(fast.enabled && blocked.is_none(), |chip| {
-                        chip.bg(bezel_theme.solid)
+                        chip.bg(theme.sirio.toggle_on_fill)
                     })
                     .when(blocked.is_none(), |chip| {
-                        chip.hover(|style| style.bg(bezel_theme.element_hover))
+                        chip.hover(|style| style.bg(theme.ely.hover))
                             .on_click(move |_, _, cx| {
                                 fast_entity.update(cx, |chat, cx| chat.toggle_fast_mode(cx));
                             })
@@ -974,7 +972,7 @@ impl Chat {
                 .text_size(typography.ui_size)
                 .text_color(theme.ely.fg_subtle)
                 .cursor(gpui::CursorStyle::PointingHand)
-                .hover(|style| style.bg(bezel_theme.element_hover))
+                .hover(|style| style.bg(theme.ely.hover))
                 .tooltip(crate::controls::tooltip(background_tasks_label(running)))
                 .on_click(move |_, window, cx| {
                     background_entity
@@ -1015,7 +1013,7 @@ impl Chat {
                 .px(px(CHIP_PAD_X))
                 .rounded(theme.radii.control)
                 .text_size(typography.ui_size)
-                .hover(|style| style.bg(bezel_theme.element_hover))
+                .hover(|style| style.bg(theme.ely.hover))
                 .on_click(move |_, window, cx| {
                     thinking_entity.update(cx, |chat, cx| chat.toggle_thinking_picker(window, cx));
                 })

@@ -4,12 +4,13 @@
 //! into <out-dir>:
 //! - `sirio.tsv`: Sirio's own tokens, `combo\ttoken\th\ts\tl\ta`;
 //! - `ely.tsv`: the `Palette` in Ely's global, same columns;
-//! - `bezel.txt`: bezel-theme's installed `Theme`, Debug-printed per combo;
 //! - `theme.txt`: the non-colour tokens (spacing, radii, typography, chrome).
 //!
 //! A colour is the `Hsla` gpui paints, each f32 printed with `{:?}`, which
 //! round-trips exactly. Evidence for the theme migration:
-//! docs/testing/theme-ely-palette/README.md.
+//! docs/testing/theme-ely-palette/README.md. A dump made while a bezel theme was
+//! installed also holds `bezel.txt`; `Scripts/theme/compare-theme-dumps.py` reports
+//! it as `removed`.
 //!
 //!     cargo run -p sirio_ui --example theme_dump -- <out-dir>
 
@@ -84,8 +85,7 @@ fn main() {
         sirio_ui::chat::init(cx);
     });
     cx.run_until_parked();
-    let (mut sirio, mut ely, mut bezel, mut theme_txt) =
-        (String::new(), String::new(), String::new(), String::new());
+    let (mut sirio, mut ely, mut theme_txt) = (String::new(), String::new(), String::new());
     cx.update(|cx| {
         let t = Theme::get(cx);
         writeln!(
@@ -118,7 +118,6 @@ fn main() {
                     for (token, color) in ely_tokens(&cx.global::<ElyTheme>().colors) {
                         push(&mut ely, &combo, &token, color);
                     }
-                    writeln!(bezel, "== {combo}\n{:#?}", bezel_theme::Theme::of(cx)).unwrap();
                 });
             }
         }
@@ -126,7 +125,6 @@ fn main() {
     for (name, text) in [
         ("sirio.tsv", sirio),
         ("ely.tsv", ely),
-        ("bezel.txt", bezel),
         ("theme.txt", theme_txt),
     ] {
         std::fs::write(out.join(name), text).expect("write a dump file");

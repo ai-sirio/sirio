@@ -20,12 +20,11 @@
 //! rules (trim-and-no-op-on-empty, in both current uses) in one place.
 
 use crate::text_selection::selectable_text;
-use bezel_theme::Theme as BezelTheme;
 use gpui::{
     AnyElement, App, ClickEvent, FocusHandle, FontWeight, KeyDownEvent, MouseButton, Window, div,
     prelude::*, px,
 };
-use sirio_theme::Theme;
+use sirio_theme::{Theme, spacing};
 
 /// Visual weight of a [`ModalButton`] — which theme fill, and therefore
 /// which semantic role, it draws with. Three states rather than a bare
@@ -155,7 +154,7 @@ pub fn render_modal(spec: ModalSpec, theme: Theme) -> AnyElement {
     let mut sheet = div()
         .flex()
         .flex_col()
-        .gap(px(BezelTheme::SPACE_MD))
+        .gap(px(spacing::MD))
         .child(
             div()
                 .text_size(theme.typography.headline)
@@ -267,7 +266,7 @@ pub fn render_modal(spec: ModalSpec, theme: Theme) -> AnyElement {
         .child(
             div()
                 .w(px(360.0))
-                .rounded(px(BezelTheme::BASE_RADIUS))
+                .rounded(theme.radii.modal_sheet)
                 .overflow_hidden()
                 .bg(theme.sirio.floating_surface)
                 .p(px(16.0))

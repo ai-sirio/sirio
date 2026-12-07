@@ -81,6 +81,12 @@ struct Semantic {
     sirio_diff_add_bg: Hsla,
     sirio_diff_del: Hsla,
     sirio_diff_del_bg: Hsla,
+    // The hues of the Markdown code palette, which do not move with the base colour.
+    sirio_markdown_code_keyword_function: Hsla,
+    sirio_markdown_code_special_escape: Hsla,
+    sirio_markdown_code_string_constant: Hsla,
+    sirio_markdown_code_literal_type: Hsla,
+    sirio_markdown_code_invalid: Hsla,
 }
 
 /// Fields that move with the base colour.
@@ -112,6 +118,18 @@ struct Ladder {
     sirio_quantity: Hsla,
     sirio_solid: Hsla,
     sirio_on_solid: Hsla,
+    // The tokens below were frozen by hand from bezel's resolved theme (the dump kept in
+    // docs/testing/theme-single-source/before), one per thing they paint, for the UI that read
+    // bezel's fields. None of them depends on translucency.
+    sirio_title_text: Hsla,
+    sirio_turn_tick_active: Hsla,
+    sirio_select_value_text: Hsla,
+    sirio_field_fill: Hsla,
+    sirio_toggle_on_fill: Hsla,
+    sirio_toggle_on_label: Hsla,
+    sirio_settings_card: Hsla,
+    sirio_markdown_code_text: Hsla,
+    sirio_markdown_code_comment: Hsla,
 }
 
 const SEMANTIC_DARK: Semantic = Semantic {
@@ -182,6 +200,11 @@ const SEMANTIC_DARK: Semantic = Semantic {
     sirio_diff_add_bg: c(0.4479035, 1.0, 0.41629604, 0.12),
     sirio_diff_del: c(0.99652225, 1.0, 0.6955762, 1.0),
     sirio_diff_del_bg: c(0.99652225, 1.0, 0.6955762, 0.12),
+    sirio_markdown_code_keyword_function: c(0.65408236, 0.71999997, 0.74392337, 1.0),
+    sirio_markdown_code_special_escape: c(0.9096365, 0.6867016, 0.6888249, 1.0),
+    sirio_markdown_code_string_constant: c(0.4479035, 0.72, 0.41629604, 1.0),
+    sirio_markdown_code_literal_type: c(0.12120929, 0.72, 0.49999997, 1.0),
+    sirio_markdown_code_invalid: c(0.99652225, 0.71999997, 0.6955762, 1.0),
 };
 
 const SEMANTIC_LIGHT: Semantic = Semantic {
@@ -252,6 +275,11 @@ const SEMANTIC_LIGHT: Semantic = Semantic {
     sirio_diff_add_bg: c(0.4443585, 1.0, 0.29946944, 0.12),
     sirio_diff_del: c(0.9922382, 1.0, 0.4532287, 1.0),
     sirio_diff_del_bg: c(0.9922382, 1.0, 0.4532287, 0.12),
+    sirio_markdown_code_keyword_function: c(0.672494, 0.39119187, 0.5182015, 1.0),
+    sirio_markdown_code_special_escape: c(0.9272534, 0.50110054, 0.36923736, 1.0),
+    sirio_markdown_code_string_constant: c(0.4431416, 0.72, 0.20849968, 1.0),
+    sirio_markdown_code_literal_type: c(0.06915705, 0.61310035, 0.30143288, 1.0),
+    sirio_markdown_code_invalid: c(0.99366826, 0.72, 0.37844226, 1.0),
 };
 
 const LADDER_NEUTRAL_DARK: Ladder = Ladder {
@@ -282,6 +310,15 @@ const LADDER_NEUTRAL_DARK: Ladder = Ladder {
     sirio_quantity: c(0.0, 0.0, 0.5880892, 1.0),
     sirio_solid: c(0.0, 0.0, 0.8981607, 1.0),
     sirio_on_solid: c(0.0, 0.0, 0.05490196, 1.0),
+    sirio_title_text: c(0.0, 0.0, 0.8981607, 1.0),
+    sirio_turn_tick_active: c(0.0, 0.0, 0.8981607, 1.0),
+    sirio_select_value_text: c(0.0, 0.0, 0.8981607, 1.0),
+    sirio_field_fill: c(0.0, 0.0, 0.14117648, 1.0),
+    sirio_toggle_on_fill: c(0.0, 0.0, 0.8981607, 1.0),
+    sirio_toggle_on_label: c(0.0, 0.0, 0.05490196, 1.0),
+    sirio_settings_card: c(0.0, 0.0, 0.07450981, 1.0),
+    sirio_markdown_code_text: c(0.0, 0.0, 0.8981607, 1.0),
+    sirio_markdown_code_comment: c(0.0, 0.0, 0.5021107, 1.0),
 };
 
 const LADDER_NEUTRAL_LIGHT: Ladder = Ladder {
@@ -312,6 +349,15 @@ const LADDER_NEUTRAL_LIGHT: Ladder = Ladder {
     sirio_quantity: c(0.0, 0.0, 0.4008044, 1.0),
     sirio_solid: c(0.0, 0.0, 0.09052741, 1.0),
     sirio_on_solid: c(0.0, 0.0, 0.980256, 1.0),
+    sirio_title_text: c(0.0, 0.0, 0.13149941, 1.0),
+    sirio_turn_tick_active: c(0.0, 0.0, 0.13149941, 1.0),
+    sirio_select_value_text: c(0.0, 0.0, 0.13149941, 1.0),
+    sirio_field_fill: c(0.0, 0.0, 1.0, 1.0),
+    sirio_toggle_on_fill: c(0.0, 0.0, 0.09052741, 1.0),
+    sirio_toggle_on_label: c(0.0, 0.0, 0.980256, 1.0),
+    sirio_settings_card: c(0.0, 0.0, 0.9098039, 1.0),
+    sirio_markdown_code_text: c(0.0, 0.0, 0.13149941, 1.0),
+    sirio_markdown_code_comment: c(0.0, 0.0, 0.3665062, 1.0),
 };
 
 const LADDER_STONE_DARK: Ladder = Ladder {
@@ -342,6 +388,15 @@ const LADDER_STONE_DARK: Ladder = Ladder {
     sirio_quantity: c(0.06941205, 0.06691659, 0.5863528, 1.0),
     sirio_solid: c(0.06930759, 0.28926405, 0.8963903, 1.0),
     sirio_on_solid: c(0.07011665, 0.36405167, 0.05297657, 1.0),
+    sirio_title_text: c(0.06930759, 0.28926396, 0.8963903, 1.0),
+    sirio_turn_tick_active: c(0.06930759, 0.28926396, 0.8963903, 1.0),
+    sirio_select_value_text: c(0.06930759, 0.28926396, 0.8963903, 1.0),
+    sirio_field_fill: c(0.0, 0.0, 1.0, 0.03),
+    sirio_toggle_on_fill: c(0.06930759, 0.28926396, 0.8963903, 1.0),
+    sirio_toggle_on_label: c(0.070116654, 0.3640516, 0.052976567, 1.0),
+    sirio_settings_card: c(0.06907512, 0.38445812, 0.049251232, 1.0),
+    sirio_markdown_code_text: c(0.06930759, 0.28926396, 0.8963903, 1.0),
+    sirio_markdown_code_comment: c(0.069458805, 0.05381612, 0.5003797, 1.0),
 };
 
 const LADDER_STONE_LIGHT: Ladder = Ladder {
@@ -372,6 +427,15 @@ const LADDER_STONE_LIGHT: Ladder = Ladder {
     sirio_quantity: c(0.069534905, 0.06469233, 0.3990741, 1.0),
     sirio_solid: c(0.07033694, 0.23145992, 0.088603064, 1.0),
     sirio_on_solid: c(0.06928008, 0.99999857, 0.97907054, 1.0),
+    sirio_title_text: c(0.07008374, 0.16621615, 0.12965277, 1.0),
+    sirio_turn_tick_active: c(0.07008374, 0.16621615, 0.12965277, 1.0),
+    sirio_select_value_text: c(0.07008374, 0.16621615, 0.12965277, 1.0),
+    sirio_field_fill: c(0.13235293, 0.998776, 0.9999756, 1.0),
+    sirio_toggle_on_fill: c(0.070336945, 0.23145989, 0.088603064, 1.0),
+    sirio_toggle_on_label: c(0.06928018, 0.99999857, 0.97907054, 1.0),
+    sirio_settings_card: c(0.06929421, 0.6925939, 0.95619214, 1.0),
+    sirio_markdown_code_text: c(0.07008374, 0.16621615, 0.12965277, 1.0),
+    sirio_markdown_code_comment: c(0.06956683, 0.06966336, 0.364774, 1.0),
 };
 
 const LADDER_ZINC_DARK: Ladder = Ladder {
@@ -402,6 +466,15 @@ const LADDER_ZINC_DARK: Ladder = Ladder {
     sirio_quantity: c(0.6665791, 0.054502558, 0.6053871, 1.0),
     sirio_solid: c(0.6661474, 0.28116328, 0.91691995, 1.0),
     sirio_on_solid: c(0.6719423, 0.22602223, 0.066357106, 1.0),
+    sirio_title_text: c(0.6661474, 0.28116328, 0.91691995, 1.0),
+    sirio_turn_tick_active: c(0.6661474, 0.28116328, 0.91691995, 1.0),
+    sirio_select_value_text: c(0.6661474, 0.28116328, 0.91691995, 1.0),
+    sirio_field_fill: c(0.0, 0.0, 1.0, 0.03),
+    sirio_toggle_on_fill: c(0.6661474, 0.28116328, 0.91691995, 1.0),
+    sirio_toggle_on_label: c(0.6719423, 0.2260222, 0.066357106, 1.0),
+    sirio_settings_card: c(0.67216426, 0.23889256, 0.06232783, 1.0),
+    sirio_markdown_code_text: c(0.6661474, 0.28116328, 0.91691995, 1.0),
+    sirio_markdown_code_comment: c(0.6667761, 0.043392356, 0.51888794, 1.0),
 };
 
 const LADDER_ZINC_LIGHT: Ladder = Ladder {
@@ -432,6 +505,15 @@ const LADDER_ZINC_LIGHT: Ladder = Ladder {
     sirio_quantity: c(0.6670956, 0.04807159, 0.4168576, 1.0),
     sirio_solid: c(0.6704538, 0.15435003, 0.102828175, 1.0),
     sirio_on_solid: c(0.66549236, 0.99999183, 0.9890367, 1.0),
+    sirio_title_text: c(0.6694162, 0.11546765, 0.14456937, 1.0),
+    sirio_turn_tick_active: c(0.6694162, 0.11546765, 0.14456937, 1.0),
+    sirio_select_value_text: c(0.6694162, 0.11546765, 0.14456937, 1.0),
+    sirio_field_fill: c(0.67521363, 0.98734176, 0.9999976, 1.0),
+    sirio_toggle_on_fill: c(0.6704538, 0.15435003, 0.102828175, 1.0),
+    sirio_toggle_on_label: c(0.66549236, 0.99999726, 0.98903674, 1.0),
+    sirio_settings_card: c(0.66607696, 0.99999875, 0.9766851, 1.0),
+    sirio_markdown_code_text: c(0.6694162, 0.11546765, 0.14456937, 1.0),
+    sirio_markdown_code_comment: c(0.66723436, 0.051588256, 0.38228303, 1.0),
 };
 
 const LADDER_GRAY_DARK: Ladder = Ladder {
@@ -462,6 +544,15 @@ const LADDER_GRAY_DARK: Ladder = Ladder {
     sirio_quantity: c(0.61108637, 0.12713446, 0.60627246, 1.0),
     sirio_solid: c(0.6109757, 0.6626039, 0.91805565, 1.0),
     sirio_on_solid: c(0.61391824, 0.51565754, 0.066626504, 1.0),
+    sirio_title_text: c(0.6109757, 0.6626039, 0.91805565, 1.0),
+    sirio_turn_tick_active: c(0.6109757, 0.6626039, 0.91805565, 1.0),
+    sirio_select_value_text: c(0.6109757, 0.6626039, 0.91805565, 1.0),
+    sirio_field_fill: c(0.0, 0.0, 1.0, 0.03),
+    sirio_toggle_on_fill: c(0.6109757, 0.6626039, 0.91805565, 1.0),
+    sirio_toggle_on_label: c(0.61391824, 0.5156576, 0.066626504, 1.0),
+    sirio_settings_card: c(0.6148999, 0.53849244, 0.06284033, 1.0),
+    sirio_markdown_code_text: c(0.6109757, 0.6626039, 0.91805565, 1.0),
+    sirio_markdown_code_comment: c(0.61114156, 0.101156816, 0.5196929, 1.0),
 };
 
 const LADDER_GRAY_LIGHT: Ladder = Ladder {
@@ -492,6 +583,15 @@ const LADDER_GRAY_LIGHT: Ladder = Ladder {
     sirio_quantity: c(0.6112358, 0.11159109, 0.41756546, 1.0),
     sirio_solid: c(0.61254793, 0.35580882, 0.103009306, 1.0),
     sirio_on_solid: c(0.61071396, 0.9999938, 0.98561275, 1.0),
+    sirio_title_text: c(0.6120911, 0.26660156, 0.14485687, 1.0),
+    sirio_turn_tick_active: c(0.6120911, 0.26660156, 0.14485687, 1.0),
+    sirio_select_value_text: c(0.6120911, 0.26660156, 0.14485687, 1.0),
+    sirio_field_fill: c(0.5, 0.996997, 0.99999005, 1.0),
+    sirio_toggle_on_fill: c(0.61254793, 0.35580882, 0.103009306, 1.0),
+    sirio_toggle_on_label: c(0.61071384, 0.9999979, 0.9856128, 1.0),
+    sirio_settings_card: c(0.6108175, 0.99999905, 0.9693248, 1.0),
+    sirio_markdown_code_text: c(0.6120911, 0.26660156, 0.14485687, 1.0),
+    sirio_markdown_code_comment: c(0.611279, 0.11970506, 0.382953, 1.0),
 };
 
 const LADDER_SLATE_DARK: Ladder = Ladder {
@@ -522,6 +622,15 @@ const LADDER_SLATE_DARK: Ladder = Ladder {
     sirio_quantity: c(0.5982947, 0.23298775, 0.61074674, 1.0),
     sirio_solid: c(0.5983144, 0.99999887, 0.91925716, 1.0),
     sirio_on_solid: c(0.60647005, 0.8639927, 0.070249036, 1.0),
+    sirio_title_text: c(0.59831446, 0.99999964, 0.9192572, 1.0),
+    sirio_turn_tick_active: c(0.59831446, 0.99999964, 0.9192572, 1.0),
+    sirio_select_value_text: c(0.59831446, 0.99999964, 0.9192572, 1.0),
+    sirio_field_fill: c(0.0, 0.0, 1.0, 0.03),
+    sirio_toggle_on_fill: c(0.59831446, 0.99999964, 0.9192572, 1.0),
+    sirio_toggle_on_label: c(0.60647005, 0.8639928, 0.07024903, 1.0),
+    sirio_settings_card: c(0.60841763, 0.8841127, 0.06708693, 1.0),
+    sirio_markdown_code_text: c(0.59831446, 0.99999964, 0.9192572, 1.0),
+    sirio_markdown_code_comment: c(0.59828943, 0.18504153, 0.5238148, 1.0),
 };
 
 const LADDER_SLATE_LIGHT: Ladder = Ladder {
@@ -552,6 +661,15 @@ const LADDER_SLATE_LIGHT: Ladder = Ladder {
     sirio_quantity: c(0.59828454, 0.20099524, 0.4211792, 1.0),
     sirio_solid: c(0.59801215, 0.6686284, 0.10283105, 1.0),
     sirio_on_solid: c(0.5983568, 0.9999942, 0.98451877, 1.0),
+    sirio_title_text: c(0.5981596, 0.49115926, 0.14571747, 1.0),
+    sirio_turn_tick_active: c(0.5981596, 0.49115926, 0.14571747, 1.0),
+    sirio_select_value_text: c(0.5981596, 0.49115926, 0.14571747, 1.0),
+    sirio_field_fill: c(0.5, 0.9975787, 0.99998766, 1.0),
+    sirio_toggle_on_fill: c(0.59801215, 0.6686283, 0.10283106, 1.0),
+    sirio_toggle_on_label: c(0.59835666, 0.9999981, 0.9845188, 1.0),
+    sirio_settings_card: c(0.59836805, 0.9999991, 0.96695924, 1.0),
+    sirio_markdown_code_text: c(0.5981596, 0.49115926, 0.14571747, 1.0),
+    sirio_markdown_code_comment: c(0.59828335, 0.21573894, 0.3863626, 1.0),
 };
 
 const LADDER_NOTTE_DARK: Ladder = Ladder {
@@ -582,6 +700,15 @@ const LADDER_NOTTE_DARK: Ladder = Ladder {
     sirio_quantity: c(0.62362766, 0.056289442, 0.5986976, 1.0),
     sirio_solid: c(0.62351733, 0.27114955, 0.90968436, 1.0),
     sirio_on_solid: c(0.62522846, 0.2504962, 0.062078122, 1.0),
+    sirio_title_text: c(0.62351733, 0.27114946, 0.90968436, 1.0),
+    sirio_turn_tick_active: c(0.62351733, 0.27114946, 0.90968436, 1.0),
+    sirio_select_value_text: c(0.62351733, 0.27114946, 0.90968436, 1.0),
+    sirio_field_fill: c(0.0, 0.0, 1.0, 0.03),
+    sirio_toggle_on_fill: c(0.62351733, 0.27114946, 0.90968436, 1.0),
+    sirio_toggle_on_label: c(0.62522846, 0.2504962, 0.062078122, 1.0),
+    sirio_settings_card: c(0.64285713, 0.09859154, 0.1392157, 1.0),
+    sirio_markdown_code_text: c(0.62351733, 0.27114946, 0.90968436, 1.0),
+    sirio_markdown_code_comment: c(0.6236794, 0.044975523, 0.51240057, 1.0),
 };
 
 const LADDER_NOTTE_LIGHT: Ladder = Ladder {
@@ -612,6 +739,15 @@ const LADDER_NOTTE_LIGHT: Ladder = Ladder {
     sirio_quantity: c(0.62376285, 0.051227387, 0.41066182, 1.0),
     sirio_solid: c(0.62474567, 0.16833189, 0.09818281, 1.0),
     sirio_on_solid: c(0.6233083, 0.9999978, 0.9865781, 1.0),
+    sirio_title_text: c(0.6244251, 0.12486682, 0.13959818, 1.0),
+    sirio_turn_tick_active: c(0.6244251, 0.12486682, 0.13959818, 1.0),
+    sirio_select_value_text: c(0.6244251, 0.12486682, 0.13959818, 1.0),
+    sirio_field_fill: c(0.50384617, 0.99616855, 0.9999922, 1.0),
+    sirio_toggle_on_fill: c(0.62474567, 0.16833194, 0.09818281, 1.0),
+    sirio_toggle_on_label: c(0.62330824, 0.9999978, 0.9865781, 1.0),
+    sirio_settings_card: c(0.6235047, 0.8167485, 0.9696412, 1.0),
+    sirio_markdown_code_text: c(0.6244251, 0.12486682, 0.13959818, 1.0),
+    sirio_markdown_code_comment: c(0.62380034, 0.055018205, 0.3761989, 1.0),
 };
 
 const LADDER_ONICE_DARK: Ladder = Ladder {
@@ -642,6 +778,15 @@ const LADDER_ONICE_DARK: Ladder = Ladder {
     sirio_quantity: c(0.0, 0.0, 0.5880892, 1.0),
     sirio_solid: c(0.0, 0.0, 0.8981607, 1.0),
     sirio_on_solid: c(0.0, 0.0, 0.05490196, 1.0),
+    sirio_title_text: c(0.0, 0.0, 0.8981607, 1.0),
+    sirio_turn_tick_active: c(0.0, 0.0, 0.8981607, 1.0),
+    sirio_select_value_text: c(0.0, 0.0, 0.8981607, 1.0),
+    sirio_field_fill: c(0.0, 0.0, 0.11764706, 1.0),
+    sirio_toggle_on_fill: c(0.0, 0.0, 0.8981607, 1.0),
+    sirio_toggle_on_label: c(0.0, 0.0, 0.05490196, 1.0),
+    sirio_settings_card: c(0.0, 0.0, 0.039215688, 1.0),
+    sirio_markdown_code_text: c(0.0, 0.0, 0.8981607, 1.0),
+    sirio_markdown_code_comment: c(0.0, 0.0, 0.5021107, 1.0),
 };
 
 const LADDER_ONICE_LIGHT: Ladder = Ladder {
@@ -672,9 +817,18 @@ const LADDER_ONICE_LIGHT: Ladder = Ladder {
     sirio_quantity: c(0.0, 0.0, 0.4008044, 1.0),
     sirio_solid: c(0.0, 0.0, 0.09052741, 1.0),
     sirio_on_solid: c(0.0, 0.0, 0.980256, 1.0),
+    sirio_title_text: c(0.0, 0.0, 0.13149941, 1.0),
+    sirio_turn_tick_active: c(0.0, 0.0, 0.13149941, 1.0),
+    sirio_select_value_text: c(0.0, 0.0, 0.13149941, 1.0),
+    sirio_field_fill: c(0.0, 0.0, 1.0, 1.0),
+    sirio_toggle_on_fill: c(0.0, 0.0, 0.09052741, 1.0),
+    sirio_toggle_on_label: c(0.0, 0.0, 0.980256, 1.0),
+    sirio_settings_card: c(0.0, 0.0, 0.9098039, 1.0),
+    sirio_markdown_code_text: c(0.0, 0.0, 0.13149941, 1.0),
+    sirio_markdown_code_comment: c(0.0, 0.0, 0.3665062, 1.0),
 };
 
-/// Argilla, dark: `base_color.rs`'s `ARGILLA_DARK`, read through `paint_grey_ladder`.
+/// Argilla, dark: claude.ai's `[data-theme=claude]` tokens (`docs/THEME-PROVENANCE.md`, "Preset ladders").
 const LADDER_ARGILLA_DARK: Ladder = Ladder {
     ely_bg: c(0.166666667, 0.027027027, 0.145098039, 1.0),
     ely_surface: c(0.166666667, 0.0212765957, 0.184313725, 1.0),
@@ -703,9 +857,18 @@ const LADDER_ARGILLA_DARK: Ladder = Ladder {
     sirio_quantity: c(0.136363636, 0.0718954248, 0.7, 1.0),
     sirio_solid: c(0.133333333, 0.333333333, 0.970588235, 1.0),
     sirio_on_solid: c(0.0833333333, 0.0333333333, 0.117647059, 1.0),
+    sirio_title_text: c(0.13333334, 0.333333, 0.9705882, 1.0),
+    sirio_turn_tick_active: c(0.13333334, 0.333333, 0.9705882, 1.0),
+    sirio_select_value_text: c(0.13333334, 0.333333, 0.9705882, 1.0),
+    sirio_field_fill: c(0.16666667, 0.021276593, 0.18431373, 1.0),
+    sirio_toggle_on_fill: c(0.13784917, 0.054603938, 0.8947781, 1.0),
+    sirio_toggle_on_label: c(0.13732435, 0.0714773, 0.05267982, 1.0),
+    sirio_settings_card: c(0.16666667, 0.027027024, 0.14509805, 1.0),
+    sirio_markdown_code_text: c(0.13784917, 0.054603938, 0.8947781, 1.0),
+    sirio_markdown_code_comment: c(0.13778107, 0.010351091, 0.49906865, 1.0),
 };
 
-/// Argilla, light: `base_color.rs`'s `ARGILLA_LIGHT`, read through `paint_grey_ladder`.
+/// Argilla, light: the same palette's light tokens.
 const LADDER_ARGILLA_LIGHT: Ladder = Ladder {
     ely_bg: c(0.133333333, 0.333333333, 0.970588235, 1.0),
     ely_surface: c(0.0, 0.0, 1.0, 1.0),
@@ -734,9 +897,18 @@ const LADDER_ARGILLA_LIGHT: Ladder = Ladder {
     sirio_quantity: c(0.166666667, 0.0277777778, 0.282352941, 1.0),
     sirio_solid: c(0.166666667, 0.0256410256, 0.0764705882, 1.0),
     sirio_on_solid: c(0.145833333, 0.285714286, 0.945098039, 1.0),
+    sirio_title_text: c(0.16666667, 0.025641022, 0.07647059, 1.0),
+    sirio_turn_tick_active: c(0.16666667, 0.025641022, 0.07647059, 1.0),
+    sirio_select_value_text: c(0.16666667, 0.025641022, 0.07647059, 1.0),
+    sirio_field_fill: c(0.0, 0.0, 1.0, 1.0),
+    sirio_toggle_on_fill: c(0.13744624, 0.04505769, 0.0881841, 1.0),
+    sirio_toggle_on_label: c(0.1378556, 0.25194088, 0.9768176, 1.0),
+    sirio_settings_card: c(0.13333334, 0.333333, 0.9705882, 1.0),
+    sirio_markdown_code_text: c(0.13753623, 0.03230323, 0.12904212, 1.0),
+    sirio_markdown_code_comment: c(0.13773763, 0.013446087, 0.36362654, 1.0),
 };
 
-/// Grafite, dark: `base_color.rs`'s `GRAFITE_DARK`, read through `paint_grey_ladder`.
+/// Grafite, dark: claude.ai's `cds` tokens (`docs/THEME-PROVENANCE.md`, "Preset ladders").
 const LADDER_GRAFITE_DARK: Ladder = Ladder {
     ely_bg: c(0.166666667, 0.0196078431, 0.1, 1.0),
     ely_surface: c(0.166666667, 0.0158730159, 0.123529412, 1.0),
@@ -765,9 +937,18 @@ const LADDER_GRAFITE_DARK: Ladder = Ladder {
     sirio_quantity: c(0.15, 0.0625, 0.68627451, 1.0),
     sirio_solid: c(0.125, 0.117647059, 0.933333333, 1.0),
     sirio_on_solid: c(0.0, 0.0, 0.0823529412, 1.0),
+    sirio_title_text: c(0.125, 0.11764706, 0.93333334, 1.0),
+    sirio_turn_tick_active: c(0.125, 0.11764706, 0.93333334, 1.0),
+    sirio_select_value_text: c(0.125, 0.11764706, 0.93333334, 1.0),
+    sirio_field_fill: c(0.16666667, 0.015873045, 0.12352942, 1.0),
+    sirio_toggle_on_fill: c(0.16706939, 0.019780245, 0.8964977, 1.0),
+    sirio_toggle_on_label: c(0.1666168, 0.024754534, 0.053815544, 1.0),
+    sirio_settings_card: c(0.16666667, 0.019607842, 0.1, 1.0),
+    sirio_markdown_code_text: c(0.16706939, 0.019780245, 0.8964977, 1.0),
+    sirio_markdown_code_comment: c(0.16701506, 0.0036829177, 0.50061584, 1.0),
 };
 
-/// Grafite, light: `base_color.rs`'s `GRAFITE_LIGHT`, read through `paint_grey_ladder`.
+/// Grafite, light: the same palette's light tokens.
 const LADDER_GRAFITE_LIGHT: Ladder = Ladder {
     ely_bg: c(0.0, 0.0, 1.0, 1.0),
     ely_surface: c(0.0, 0.0, 1.0, 1.0),
@@ -796,6 +977,15 @@ const LADDER_GRAFITE_LIGHT: Ladder = Ladder {
     sirio_quantity: c(0.1, 0.0267379679, 0.366666667, 1.0),
     sirio_solid: c(0.0, 0.0, 0.0431372549, 1.0),
     sirio_on_solid: c(0.166666667, 0.142857143, 0.98627451, 1.0),
+    sirio_title_text: c(0.0, 0.0, 0.043137256, 1.0),
+    sirio_turn_tick_active: c(0.0, 0.0, 0.043137256, 1.0),
+    sirio_select_value_text: c(0.0, 0.0, 0.043137256, 1.0),
+    sirio_field_fill: c(0.0, 0.0, 1.0, 1.0),
+    sirio_toggle_on_fill: c(0.16672929, 0.015752887, 0.0893797, 1.0),
+    sirio_toggle_on_label: c(0.16707714, 0.09710201, 0.97856545, 1.0),
+    sirio_settings_card: c(0.0, 0.0, 1.0, 1.0),
+    sirio_markdown_code_text: c(0.16681106, 0.011351641, 0.13029477, 1.0),
+    sirio_markdown_code_comment: c(0.16698073, 0.0047651734, 0.36509174, 1.0),
 };
 
 /// The palette Ely holds and Sirio's own tokens, for one base colour and appearance.
@@ -894,6 +1084,15 @@ pub(crate) fn preset(base: BaseColor, appearance: Appearance) -> (Palette, Sirio
         quantity: l.sirio_quantity,
         solid: l.sirio_solid,
         on_solid: l.sirio_on_solid,
+        title_text: l.sirio_title_text,
+        turn_tick_active: l.sirio_turn_tick_active,
+        select_value_text: l.sirio_select_value_text,
+        field_fill: l.sirio_field_fill,
+        toggle_on_fill: l.sirio_toggle_on_fill,
+        toggle_on_label: l.sirio_toggle_on_label,
+        settings_card: l.sirio_settings_card,
+        markdown_code_text: l.sirio_markdown_code_text,
+        markdown_code_comment: l.sirio_markdown_code_comment,
         brand_coral: s.sirio_brand_coral,
         code_wash: s.sirio_code_wash,
         tree_guide: s.sirio_tree_guide,
@@ -901,6 +1100,11 @@ pub(crate) fn preset(base: BaseColor, appearance: Appearance) -> (Palette, Sirio
         diff_add_bg: s.sirio_diff_add_bg,
         diff_del: s.sirio_diff_del,
         diff_del_bg: s.sirio_diff_del_bg,
+        markdown_code_keyword_function: s.sirio_markdown_code_keyword_function,
+        markdown_code_special_escape: s.sirio_markdown_code_special_escape,
+        markdown_code_string_constant: s.sirio_markdown_code_string_constant,
+        markdown_code_literal_type: s.sirio_markdown_code_literal_type,
+        markdown_code_invalid: s.sirio_markdown_code_invalid,
     };
     (palette, sirio)
 }

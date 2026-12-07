@@ -7,7 +7,6 @@ use crate::loading;
 use crate::sidebar::icons::{Icon, IconElement, IconSize};
 use crate::status_bar::{UpdateState, UpdateStatus};
 use crate::text_selection::selectable_text;
-use bezel_theme::Theme as BezelTheme;
 use ely_gpui_component::forms::{Choice, InputEvent, Select, TextInput};
 use ely_gpui_component::theme::{
     ControlSize, IconSize as ElyIconSize, TextSize, Theme as ElyTheme,
@@ -19,7 +18,7 @@ use gpui::{
 };
 use sirio_agents::{AgentAvailability, DiscoveryError, try_discover_availability};
 use sirio_privacy::{PermissionAction, PermissionKind, PermissionStatus};
-use sirio_theme::{FontPair, Theme, ThemeMode};
+use sirio_theme::{FontPair, Theme, ThemeMode, spacing};
 use sirio_usage::{
     AgentAccountIdentity, CredentialStore, CredentialStoreError, LocalAccountState,
     OllamaCloudUsageFetcher, OpenCodeGoUsageFetcher, UsageProvider, codex_auth_file_path,
@@ -113,8 +112,8 @@ fn install_report_lines(id: &'static str, report: &str, theme: Theme) -> impl In
     let mut lines = div()
         .id(id)
         .debug_selector(move || id.into())
-        .px(px(BezelTheme::SPACE_MD))
-        .py(px(BezelTheme::SPACE_XS))
+        .px(px(spacing::MD))
+        .py(px(spacing::XS))
         .flex()
         .flex_col()
         .gap(px(2.0))
@@ -3140,8 +3139,8 @@ impl Settings {
                 div()
                     .id(format!("provider-account-error-{title}"))
                     .debug_selector(move || format!("provider-account-error-{title}"))
-                    .px(px(BezelTheme::SPACE_MD))
-                    .py(px(BezelTheme::SPACE_XS))
+                    .px(px(spacing::MD))
+                    .py(px(spacing::XS))
                     .text_size(theme.typography.footnote)
                     .text_color(theme.ely.danger)
                     .child(selectable_text(error.clone())),
@@ -3158,7 +3157,7 @@ impl Settings {
             div()
                 .flex()
                 .items_center()
-                .gap(px(BezelTheme::SPACE_MD))
+                .gap(px(spacing::MD))
                 .child(
                     div()
                         .id(format!("account-login-pending-{title}"))
@@ -3358,8 +3357,8 @@ impl Settings {
         div()
             .id(id)
             .debug_selector(move || id.to_string())
-            .px(px(BezelTheme::SPACE_MD))
-            .pb(px(BezelTheme::SPACE_XS))
+            .px(px(spacing::MD))
+            .pb(px(spacing::XS))
             .text_size(theme.typography.footnote)
             .text_color(theme.ely.fg_muted)
             .child(selectable_text(caption))
@@ -3410,8 +3409,8 @@ impl Settings {
             .child(
                 div()
                     .w_full()
-                    .px(px(BezelTheme::SPACE_MD))
-                    .py(px(BezelTheme::SPACE_SM))
+                    .px(px(spacing::MD))
+                    .py(px(spacing::SM))
                     .flex()
                     .items_center()
                     .justify_between()
@@ -3450,8 +3449,8 @@ impl Settings {
                 div()
                     .id("provider-opencode-cookie-error")
                     .debug_selector(|| "provider-opencode-cookie-error".to_string())
-                    .px(px(BezelTheme::SPACE_MD))
-                    .py(px(BezelTheme::SPACE_XS))
+                    .px(px(spacing::MD))
+                    .py(px(spacing::XS))
                     .text_size(theme.typography.footnote)
                     .text_color(theme.ely.danger)
                     .child(selectable_text(error)),
@@ -3485,8 +3484,8 @@ impl Settings {
         card.child(
             div()
                 .w_full()
-                .px(px(BezelTheme::SPACE_MD))
-                .py(px(BezelTheme::SPACE_SM))
+                .px(px(spacing::MD))
+                .py(px(spacing::SM))
                 .flex()
                 .items_center()
                 .justify_between()
@@ -3552,8 +3551,8 @@ impl Settings {
             .child(
                 div()
                     .w_full()
-                    .px(px(BezelTheme::SPACE_MD))
-                    .py(px(BezelTheme::SPACE_SM))
+                    .px(px(spacing::MD))
+                    .py(px(spacing::SM))
                     .flex()
                     .items_center()
                     .justify_between()
@@ -3592,8 +3591,8 @@ impl Settings {
                 div()
                     .id("provider-ollama-cookie-error")
                     .debug_selector(|| "provider-ollama-cookie-error".to_string())
-                    .px(px(BezelTheme::SPACE_MD))
-                    .py(px(BezelTheme::SPACE_XS))
+                    .px(px(spacing::MD))
+                    .py(px(spacing::XS))
                     .text_size(theme.typography.footnote)
                     .text_color(theme.ely.danger)
                     .child(selectable_text(error)),
@@ -4155,8 +4154,8 @@ impl Settings {
                 div()
                     .id("general-install-skill-status")
                     .debug_selector(|| "general-install-skill-status".into())
-                    .px(px(BezelTheme::SPACE_MD))
-                    .py(px(BezelTheme::SPACE_XS))
+                    .px(px(spacing::MD))
+                    .py(px(spacing::XS))
                     .text_size(theme.typography.footnote)
                     .text_color(theme.ely.fg_muted)
                     .child(selectable_text(
@@ -4189,8 +4188,8 @@ impl Settings {
             .child(
                 div()
                     .id("general-install-hooks-caption")
-                    .px(px(BezelTheme::SPACE_MD))
-                    .py(px(BezelTheme::SPACE_XS))
+                    .px(px(spacing::MD))
+                    .py(px(spacing::XS))
                     .text_size(theme.typography.footnote)
                     .text_color(theme.ely.fg_muted)
                     .child(selectable_text(
@@ -4209,8 +4208,8 @@ impl Settings {
                 div()
                     .id("general-install-hooks-status")
                     .debug_selector(|| "general-install-hooks-status".into())
-                    .px(px(BezelTheme::SPACE_MD))
-                    .py(px(BezelTheme::SPACE_XS))
+                    .px(px(spacing::MD))
+                    .py(px(spacing::XS))
                     .text_size(theme.typography.footnote)
                     .text_color(theme.ely.fg_muted)
                     .child(selectable_text(
@@ -4256,8 +4255,8 @@ impl Settings {
                             div()
                                 .id("settings-update-notes")
                                 .debug_selector(|| "settings-update-notes".into())
-                                .px(px(BezelTheme::SPACE_MD))
-                                .py(px(BezelTheme::SPACE_SM))
+                                .px(px(spacing::MD))
+                                .py(px(spacing::SM))
                                 .text_size(theme.typography.footnote)
                                 .text_color(theme.ely.fg_muted)
                                 .child(selectable_text("Nightly builds track main")),
@@ -4267,8 +4266,8 @@ impl Settings {
                             div()
                                 .id("settings-update-notes")
                                 .debug_selector(|| "settings-update-notes".into())
-                                .px(px(BezelTheme::SPACE_MD))
-                                .py(px(BezelTheme::SPACE_SM))
+                                .px(px(spacing::MD))
+                                .py(px(spacing::SM))
                                 .text_size(theme.typography.footnote)
                                 .text_color(theme.ely.fg_muted)
                                 .child(selectable_text(notes.clone())),
@@ -4338,8 +4337,8 @@ impl Settings {
             .child(
                 div()
                     .w_full()
-                    .px(px(BezelTheme::SPACE_MD))
-                    .py(px(BezelTheme::SPACE_SM))
+                    .px(px(spacing::MD))
+                    .py(px(spacing::SM))
                     .flex()
                     .items_center()
                     .justify_between()
@@ -4471,8 +4470,8 @@ impl Settings {
         let revoke_all = div()
             .id("settings-revoke-all-browser-origins")
             .debug_selector(|| "settings-revoke-all-browser-origins".into())
-            .px(px(BezelTheme::SPACE_MD))
-            .py(px(BezelTheme::SPACE_XS))
+            .px(px(spacing::MD))
+            .py(px(spacing::XS))
             .rounded(theme.radii.control)
             .text_size(theme.typography.callout)
             .text_color(if origins.is_empty() {
@@ -4503,8 +4502,8 @@ impl Settings {
                     .debug_selector(|| "settings-browser-grants-empty".into())
                     .min_h(px(44.0))
                     .w_full()
-                    .px(px(BezelTheme::SPACE_MD))
-                    .py(px(BezelTheme::SPACE_SM))
+                    .px(px(spacing::MD))
+                    .py(px(spacing::SM))
                     .flex()
                     .items_center()
                     .text_size(theme.typography.callout)
@@ -4522,8 +4521,8 @@ impl Settings {
             let revoke = div()
                 .id(format!("settings-revoke-browser-origin-{index}"))
                 .debug_selector(move || format!("settings-revoke-browser-origin-{index}"))
-                .px(px(BezelTheme::SPACE_MD))
-                .py(px(BezelTheme::SPACE_XS))
+                .px(px(spacing::MD))
+                .py(px(spacing::XS))
                 .rounded(theme.radii.control)
                 .text_size(theme.typography.callout)
                 .text_color(theme.ely.fg)
@@ -4541,8 +4540,8 @@ impl Settings {
                     .debug_selector(move || format!("settings-browser-grant-{index}"))
                     .min_h(px(44.0))
                     .w_full()
-                    .px(px(BezelTheme::SPACE_MD))
-                    .py(px(BezelTheme::SPACE_SM))
+                    .px(px(spacing::MD))
+                    .py(px(spacing::SM))
                     .flex()
                     .items_center()
                     .justify_between()

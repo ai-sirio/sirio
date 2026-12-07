@@ -922,7 +922,6 @@ impl Chat {
         &self,
         view: QuestionView,
         theme: &Theme,
-        bezel_theme: &bezel_theme::Theme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let typography = theme.typography;
@@ -961,7 +960,7 @@ impl Chat {
                         .justify_center()
                         .rounded(theme.radii.control)
                         .border_1()
-                        .border_color(bezel_theme.border)
+                        .border_color(theme.ely.border)
                         .when(highlighted, |badge| badge.bg(theme.sirio.border_strong))
                         .text_size(typography.caption2)
                         .text_color(if highlighted {

@@ -27,6 +27,8 @@ use gpui::{
     px,
 };
 
+use sirio_theme::Theme;
+
 use crate::horizontal_scroll::{self, HorizontalBarState};
 
 /// Shortest a thumb may get, however long the document — below this it stops
@@ -277,6 +279,7 @@ pub(crate) fn horizontal_bar<V: 'static>(
     id: &'static str,
     handle: &ScrollHandle,
     state: &HorizontalBarState,
+    theme: &Theme,
     entity: Entity<V>,
 ) -> AnyElement {
     let has_overflow = |handle: &ScrollHandle| {
@@ -309,6 +312,7 @@ pub(crate) fn horizontal_bar<V: 'static>(
         handle.max_offset().x,
         handle.offset().x,
         state,
+        theme,
         move |x, cx| {
             drag_handle.set_offset(point(x, drag_handle.offset().y));
             entity.update(cx, |_, cx| cx.notify());

@@ -1,7 +1,6 @@
 //! Sirio's boundary with Ely. Sirio remains the token authority: the host
-//! installs Sirio's `Theme`, and this module keeps Ely's theme and
-//! bezel-theme's registry following it, and serves Ely's assets beside
-//! Sirio's own.
+//! installs Sirio's `Theme`, and this module keeps Ely's theme following it, and
+//! serves Ely's assets beside Sirio's own.
 use crate::chat::identity;
 use ely_gpui_component::theme::{Mode, Theme as ElyTheme, ThemeMetrics};
 use gpui::{App, AssetSource, Global};
@@ -50,26 +49,19 @@ pub fn init(cx: &mut App) {
     cx.defer(sync_theme_if_changed);
 }
 
-/// The families Ely's and bezel's themes draw in, for the debug read of the font pair (Sirio's
-/// own are in `Theme::typography`).
+/// The families Ely's theme draws in, for the debug read of the font pair (Sirio's own are in
+/// `Theme::typography`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FontFamilies {
     pub ely_ui: String,
     pub ely_code: String,
-    pub bezel_sans: String,
-    pub bezel_mono: String,
-    pub bezel_sans_fallback: String,
 }
 
 pub fn font_families(cx: &App) -> FontFamilies {
     let ely = cx.global::<ElyTheme>();
-    let bezel = bezel_theme::Theme::of(cx);
     FontFamilies {
         ely_ui: ely.font_family.to_string(),
         ely_code: ely.mono_family.to_string(),
-        bezel_sans: bezel.font_sans.to_string(),
-        bezel_mono: bezel.font_mono.to_string(),
-        bezel_sans_fallback: bezel.font_sans_fallback.to_string(),
     }
 }
 
@@ -86,9 +78,9 @@ pub(crate) fn sync_theme_if_changed(cx: &mut App) {
         return;
     }
     cx.global_mut::<LastTheme>().0 = Some((theme, reduced));
-    // Installers already do this; a global swapped without one (the portal
-    // follower's path) reaches bezel here.
-    theme.install_into_bezel(cx);
+    // This observer is what redraws every window after a theme swap, the portal
+    // follower's included: Sirio's own `ink` surfaces read the global when they draw,
+    // and the `set_mode_now` and `update` calls below end in a window refresh.
     let mode = match theme.appearance {
         Appearance::Light => Mode::Light,
         Appearance::Dark => Mode::Dark,
@@ -133,24 +125,15 @@ mod tests {
         cx.run_until_parked();
     }
 
-    fn bezel_holds(cx: &App, theme: &Theme) -> bool {
-        format!("{:?}", bezel_theme::Theme::of(cx)) == format!("{:?}", theme.to_bezel_theme())
-    }
-
-    /// What the Linux portal follower does: build the next theme and set it,
-    /// with no installer in between.
+    /// What the Linux portal follower does: build the next theme and set the global, and
+    /// nothing else. The observer alone must carry Ely's palette and mode to it.
     #[gpui::test]
-    async fn a_theme_swapped_without_an_installer_reaches_both_consumers(cx: &mut TestAppContext) {
+    async fn a_theme_set_as_the_global_reaches_ely(cx: &mut TestAppContext) {
         boot(cx);
         let next = Theme::for_mode(ThemeMode::Light, WindowAppearance::Light, BaseColor::Slate);
         cx.update(|cx| cx.set_global(next));
         cx.run_until_parked();
         cx.update(|cx| {
-            assert!(bezel_holds(cx, &next), "bezel kept the previous theme");
-            assert_eq!(
-                bezel_theme::current_appearance(),
-                bezel_theme::Appearance::Light
-            );
             let ely = cx.global::<ElyTheme>();
             assert!(!ely.is_dark());
             assert_eq!(ely.colors, next.colors.ely, "Ely is not on Sirio's palette");
@@ -176,7 +159,7 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn translucency_reaches_ely_faded_and_bezel_opaque(cx: &mut TestAppContext) {
+    async fn translucency_reaches_ely_faded(cx: &mut TestAppContext) {
         boot(cx);
         let opaque = cx.update(|cx| *Theme::get(cx));
         let faded = opaque.with_translucency(true);
@@ -190,7 +173,6 @@ mod tests {
                 opaque.colors.ely.surface.a * faded.translucent_surface_opacity
             );
             assert_eq!(ely.colors.overlay, opaque.colors.ely.overlay, "Ely's dialogs must not fade");
-            assert!(bezel_holds(cx, &opaque), "bezel must never fade");
         });
     }
 }

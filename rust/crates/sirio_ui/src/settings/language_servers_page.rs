@@ -202,9 +202,8 @@ fn action_for(server: &ServerState) -> RowAction {
 
 impl Settings {
     pub(crate) fn render_language_servers(&self, theme: Theme, entity: Entity<Self>) -> gpui::Div {
-        let bezel_theme = theme.to_bezel_theme();
         let rows = language_server_rows(&self.lsp_servers);
-        let mut card = bezel_theme
+        let mut card = theme
             .group_box()
             .debug_selector(|| "settings-language-servers-card".to_string());
         for (index, row) in rows.iter().enumerate() {
@@ -216,7 +215,7 @@ impl Settings {
             fragments.push(
                 div()
                     .debug_selector(move || format!("settings-language-server-command-{index}"))
-                    .font_family(bezel_theme.font_mono.clone())
+                    .font_family(theme.typography.code_family)
                     .text_size(theme.typography.scaled(11.0))
                     .child(selectable_text(row.command.clone()))
                     .into_any_element(),
@@ -256,12 +255,12 @@ impl Settings {
                 .flex()
                 .flex_col()
                 .child(
-                    bezel_theme
+                    theme
                         .row_title(row.language.clone(), &theme.typography)
                         .debug_selector(move || format!("settings-language-server-name-{index}")),
                 )
                 .child(
-                    bezel_theme
+                    theme
                         .meta_line(fragments, &theme.typography)
                         .debug_selector(move || format!("settings-language-server-meta-{index}")),
                 );
@@ -274,14 +273,14 @@ impl Settings {
                 .items_center()
                 .gap(px(6.0))
                 .child(status_dot(if row.origin.is_here() {
-                    bezel_theme.success
+                    theme.ely.success
                 } else {
-                    bezel_theme.danger
+                    theme.ely.danger
                 }))
                 .child(
                     div()
                         .text_size(theme.typography.scaled(12.0))
-                        .text_color(bezel_theme.text_muted)
+                        .text_color(theme.ely.fg_muted)
                         .child(selectable_text(row.origin.label())),
                 );
             let mut tail = div()
@@ -369,9 +368,9 @@ impl Settings {
                         ),
                 );
             }
-            let mut row_el = bezel_theme
+            let mut row_el = theme
                 .card_row(index == 0)
-                .hover(card_row_hover)
+                .hover(card_row_hover(&theme))
                 .id(("settings-language-server-row", index))
                 .debug_selector(move || format!("settings-language-server-row-{index}"))
                 .flex_wrap()
@@ -421,7 +420,7 @@ impl Settings {
                                     .items_baseline()
                                     .gap(px(10.0))
                                     .child(
-                                        bezel_theme
+                                        theme
                                             .page_header("Language Servers", None, &theme.typography)
                                             .id("language-servers-page-title")
                                             .debug_selector(|| {
@@ -435,12 +434,12 @@ impl Settings {
                                                 "language-servers-page-count".to_string()
                                             })
                                             .text_size(theme.typography.scaled(13.0))
-                                            .text_color(bezel_theme.text_muted.opacity(0.7))
+                                            .text_color(theme.ely.fg_muted.opacity(0.7))
                                             .child(selectable_text(format!("{count}"))),
                                     ),
                             )
                             .child(
-                                bezel_theme
+                                theme
                                     .page_subtitle(
                                         "The server Sirio names for every language the editor can open. Each row reads your PATH first, then Sirio's own installs.",
                                         &theme.typography,

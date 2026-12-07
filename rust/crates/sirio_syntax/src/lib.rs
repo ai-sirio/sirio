@@ -12,9 +12,10 @@
 //! through [`Lang::highlight`] — the same path the built-in rows take" — and
 //! that is exactly what happens below. The consequence worth stating: spans
 //! from a grammar added here are `bezel_theme::HighlightKind` values
-//! indistinguishable from bezel's own, so they reach
-//! [`SyntaxPalette::color`](bezel_theme::SyntaxPalette::color) and the theme with
-//! no second code path and no second palette to keep in step.
+//! indistinguishable from bezel's own, so they reach `sirio_ui`'s
+//! `SyntaxColorsExt::color` (the kind-to-colour mapping, plain text here because this
+//! crate cannot link `sirio_ui`) and the theme with no second code path and no second
+//! palette to keep in step.
 //!
 //! [`highlight`] is the whole surface. It answers bezel first, so a language
 //! bezel carries keeps bezel's hand-tuned query; ours are the grammar

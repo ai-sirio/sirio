@@ -1009,7 +1009,6 @@ impl Chat {
     ) -> AnyElement {
         let _perf = sirio_perf::span("Chat.render_composer", cx.entity_id().as_u64());
         let typography = theme.typography;
-        let bezel_theme = bezel_theme::Theme::of(cx).clone();
         let placeholder = self.composer_placeholder();
         if placeholder != self.composer_placeholder_shown {
             self.composer_placeholder_shown = placeholder.clone();
@@ -1357,7 +1356,7 @@ impl Chat {
         let composer_context_menu = self
             .composer_context_menu
             .get()
-            .map(|_| self.render_composer_context_menu(&bezel_theme, cx));
+            .map(|_| self.render_composer_context_menu(cx));
 
         // Pictures waiting to be sent, as Ely attachment chips above the
         // editor. The agent gets the base64 payload; the chip only needs a

@@ -16,7 +16,6 @@
 //! .detach();
 //! ```
 
-use bezel_theme::Theme as BezelTheme;
 use ely_gpui_component::{
     forms::{Input, InputEvent, TextInput},
     primitives::{Icon, IconName},
@@ -228,7 +227,7 @@ impl Focusable for Combobox {
 
 impl Render for Combobox {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = BezelTheme::of(cx).clone();
+        let theme = *sirio_theme::Theme::get(cx);
         let open = self.menu.is_open() || self.menu.is_closing();
         let label = match self.chosen {
             Some(item) => self.filter.items()[item].clone(),
@@ -271,7 +270,12 @@ impl Render for Combobox {
                         cx.listener(|combobox, _, _, _| combobox.menu.note_trigger_press()),
                     )
                     .on_click(cx.listener(|combobox, _, window, cx| combobox.toggle(window, cx)))
-                    .child(select_trigger(&theme, label, open, sirio_theme::Theme::get(cx).typography.scaled(13.0))),
+                    .child(select_trigger(
+                        &theme,
+                        label,
+                        open,
+                        theme.typography.scaled(13.0),
+                    )),
             )
             .when_some(card, |trigger, card| {
                 trigger.child(hang_below(
@@ -287,8 +291,13 @@ impl Render for Combobox {
 
 /// The closed face of a select: the current value and a chevron, shaped and
 /// toned like a text field so a form of fields and selects reads as one
-/// system. Ely has no such trigger, so this stays bezel-theme's.
-fn select_trigger(theme: &BezelTheme, label: SharedString, open: bool, text_size: gpui::Pixels) -> Div {
+/// system. Ely has no such trigger, so it is drawn here from Sirio's tokens.
+fn select_trigger(
+    theme: &sirio_theme::Theme,
+    label: SharedString,
+    open: bool,
+    text_size: gpui::Pixels,
+) -> Div {
     div()
         .flex()
         .flex_row()
@@ -297,17 +306,21 @@ fn select_trigger(theme: &BezelTheme, label: SharedString, open: bool, text_size
         .gap(px(8.0))
         .px(px(10.0))
         .py(px(7.0))
-        .rounded(px(BezelTheme::button_radius()))
-        .bg(theme.input_bg)
+        .rounded(theme.radii.select_trigger)
+        .bg(theme.sirio.field_fill)
         .border_1()
-        .border_color(if open { theme.ring } else { theme.border })
+        .border_color(if open {
+            theme.sirio.ring
+        } else {
+            theme.ely.border
+        })
         .text_size(text_size)
-        .text_color(theme.text)
+        .text_color(theme.sirio.select_value_text)
         .cursor_pointer()
         .child(div().min_w_0().truncate().child(label))
         .child(
             Icon::new(IconName::ChevronDown)
                 .size(IconSize::Sm)
-                .color(theme.text_muted),
+                .color(theme.ely.fg_muted),
         )
 }

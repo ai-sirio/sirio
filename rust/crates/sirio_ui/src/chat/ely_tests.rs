@@ -7,30 +7,21 @@ struct ThemeProbe {
     chat: Entity<Chat>,
 }
 impl Render for ThemeProbe {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
             .size_full()
             .flex()
             .flex_col()
-            .child(
-                div()
-                    .flex()
-                    .child(ely_gpui_component::buttons::Button::new(
-                        "ely-theme-probe",
-                        "Ely",
-                    ))
-                    .child(
-                        div()
-                            .text_color(bezel_theme::Theme::of(cx).text)
-                            .child("Bezel"),
-                    ),
-            )
+            .child(div().flex().child(ely_gpui_component::buttons::Button::new(
+                "ely-theme-probe",
+                "Ely",
+            )))
             .child(self.chat.clone())
     }
 }
 
 #[gpui::test]
-async fn ely_theme_change_preserves_chat_state_and_bezel_palette(cx: &mut TestAppContext) {
+async fn ely_theme_change_preserves_chat_state(cx: &mut TestAppContext) {
     let dir = TempDir::new();
     cx.update(Theme::init);
     cx.update(crate::ely::init);
@@ -111,11 +102,6 @@ async fn ely_theme_change_preserves_chat_state_and_bezel_palette(cx: &mut TestAp
     assert!(!chat.read_with(&cx.cx, |v, _| v.list_state.is_following_tail()));
     cx.update(|_, cx| {
         let resolved = *Theme::get(cx);
-        let expected = resolved.to_bezel_theme();
-        let bezel = bezel_theme::Theme::of(cx);
-        assert_eq!(bezel.text, expected.text);
-        assert_eq!(bezel.surface, expected.surface);
-        assert_eq!(bezel.border, expected.border);
         let ely = cx.global::<ely_gpui_component::theme::Theme>();
         assert_eq!(ely.font_family.as_ref(), resolved.typography.ui_family);
         assert_eq!(ely.colors.bg, resolved.colors.ely.bg);

@@ -1,9 +1,9 @@
 //! Reusable controls used by the settings surface and sidebars.
 //!
-//! This file's spacing and radii come from [`bezel_theme`]'s scale rather
-//! than bare `px()` literals. They used to come from COSMIC's, which had the
-//! same four steps at the same four values; only the source moved. Two kinds
-//! of literal remain deliberately:
+//! This file's spacing and radii come from [`sirio_theme`]'s scale
+//! ([`sirio_theme::spacing`] and [`sirio_theme::Radii`]) rather than bare `px()`
+//! literals. They used to come from COSMIC's, which had the same four steps at the
+//! same four values; only the source moved. Two kinds of literal remain deliberately:
 //!
 //! - **Component geometry** — a control's own fixed footprint (a toggle's
 //!   36×20 track, a stepper's 28px buttons, the 20×20 colour picker swatch)
@@ -14,15 +14,14 @@
 //!   doc comment applies here too (the swatch's `radius(10)` for a 20×20
 //!   box, the toggle's `radius(7)` for a 14×14 knob).
 //! - **Content spacing** (gaps, padding, margins between elements) reads
-//!   `BezelTheme::SPACE_*`, rounded to the nearest step from its original
+//!   `spacing::*`, rounded to the nearest step from its original
 //!   waku value.
 
-use bezel_theme::Theme as BezelTheme;
 use ely_gpui_component::primitives::Tooltip;
 use gpui::{
     App, ClickEvent, CursorStyle, Div, FontWeight, Hsla, Window, div, prelude::*, px, text,
 };
-use sirio_theme::Theme;
+use sirio_theme::{Theme, spacing};
 use std::rc::Rc;
 
 use crate::sidebar::icons::{Icon, IconElement, IconSize};
@@ -56,10 +55,10 @@ pub fn section(title: &'static str, card: Div, theme: Theme) -> impl IntoElement
     div()
         .id(format!("settings-section-{title}"))
         .w_full()
-        .mb(px(BezelTheme::SPACE_LG * 2.0))
+        .mb(px(spacing::LG * 2.0))
         .child(
             div()
-                .mb(px(BezelTheme::SPACE_SM))
+                .mb(px(spacing::SM))
                 .text_size(theme.typography.headline)
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme.ely.fg)
@@ -75,7 +74,7 @@ pub fn section(title: &'static str, card: Div, theme: Theme) -> impl IntoElement
 pub fn card(theme: Theme) -> Div {
     div()
         .w_full()
-        .rounded(px(BezelTheme::BASE_RADIUS)) // 8.0
+        .rounded(theme.radii.settings_controls_card) // 8.0
         .overflow_hidden()
         .bg(theme.ely.surface)
 }
@@ -95,7 +94,7 @@ fn row_label(label: &'static str, description: Option<String>, theme: Theme) -> 
     if let Some(description) = description {
         label_view = label_view.child(
             div()
-                .mt(px(BezelTheme::SPACE_XS))
+                .mt(px(spacing::XS))
                 .text_size(theme.typography.footnote)
                 .text_color(theme.ely.fg_muted)
                 .child(selectable_text(description)),
@@ -112,11 +111,11 @@ fn row_frame() -> Div {
         // frozen the same way `titlebar.rs`'s `CONTROL_SIZE` is.
         .min_h(px(44.0))
         .w_full()
-        .px(px(BezelTheme::SPACE_MD))
-        .py(px(BezelTheme::SPACE_SM))
+        .px(px(spacing::MD))
+        .py(px(spacing::SM))
         .flex()
         .items_center()
-        .gap(px(BezelTheme::SPACE_MD))
+        .gap(px(spacing::MD))
 }
 
 /// Creates one labelled row. `description` adds the secondary line used by
@@ -171,7 +170,7 @@ pub fn row_view(label_view: Div, control: impl IntoElement, _theme: Theme) -> Di
 /// Adds a one-pixel separator between rows in a card.
 pub fn separator(theme: Theme) -> Div {
     div()
-        .mx(px(BezelTheme::SPACE_MD))
+        .mx(px(spacing::MD))
         .h(theme.spacing.hairline_thickness)
         .bg(theme.ely.border)
 }
@@ -241,7 +240,7 @@ pub fn segmented(
                 .debug_selector(move || format!("{id}-{index}"))
                 .h(px(22.0))
                 .min_w(px(56.0))
-                .px(px(BezelTheme::SPACE_MD))
+                .px(px(spacing::MD))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -291,7 +290,7 @@ pub fn segmented_icons(
                 .debug_selector(move || format!("{id}-{index}"))
                 .h(px(22.0))
                 .min_w(px(56.0))
-                .px(px(BezelTheme::SPACE_MD))
+                .px(px(spacing::MD))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -392,7 +391,7 @@ where
         .child(
             div()
                 .min_w(px(48.0))
-                .px(px(BezelTheme::SPACE_XS))
+                .px(px(spacing::XS))
                 .flex()
                 .justify_center()
                 .text_size(theme.typography.callout)
@@ -423,8 +422,8 @@ where
 /// A short status/action badge, matching the pills used by Settings rows.
 pub fn badge(theme: Theme, label: &'static str, background: Hsla, foreground: Hsla) -> Div {
     div()
-        .px(px(BezelTheme::SPACE_XS))
-        .py(px(BezelTheme::SPACE_XS))
+        .px(px(spacing::XS))
+        .py(px(spacing::XS))
         .rounded(theme.radii.row_card)
         .text_size(theme.typography.caption2)
         .font_weight(FontWeight::SEMIBOLD)
@@ -442,9 +441,9 @@ pub fn subsection_header(
 ) -> Div {
     div()
         .w_full()
-        .px(px(BezelTheme::SPACE_MD))
-        .pt(px(BezelTheme::SPACE_MD))
-        .pb(px(BezelTheme::SPACE_XS))
+        .px(px(spacing::MD))
+        .pt(px(spacing::MD))
+        .pb(px(spacing::XS))
         .flex()
         .items_start()
         .justify_between()
@@ -452,7 +451,7 @@ pub fn subsection_header(
             div()
                 .flex()
                 .flex_col()
-                .gap(px(BezelTheme::SPACE_XS))
+                .gap(px(spacing::XS))
                 .child(
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
@@ -482,8 +481,8 @@ pub fn action_row(action: impl IntoElement, theme: Theme) -> Div {
         // 44px minimum touch target — component geometry, matches `row_view`.
         .min_h(px(44.0))
         .w_full()
-        .px(px(BezelTheme::SPACE_MD))
-        .py(px(BezelTheme::SPACE_SM))
+        .px(px(spacing::MD))
+        .py(px(spacing::SM))
         .flex()
         .items_center()
         .child(action)
@@ -510,7 +509,7 @@ where
     let mut badges = div()
         .flex()
         .items_center()
-        .gap(px(BezelTheme::SPACE_XS))
+        .gap(px(spacing::XS))
         .child(badge(
             theme,
             "This device",
@@ -523,8 +522,8 @@ where
 
     div()
         .w_full()
-        .px(px(BezelTheme::SPACE_MD))
-        .py(px(BezelTheme::SPACE_XS))
+        .px(px(spacing::MD))
+        .py(px(spacing::XS))
         .flex()
         .items_start()
         .justify_between()
@@ -532,12 +531,12 @@ where
             div()
                 .flex()
                 .flex_col()
-                .gap(px(BezelTheme::SPACE_XS))
+                .gap(px(spacing::XS))
                 .child(
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(BezelTheme::SPACE_SM))
+                        .gap(px(spacing::SM))
                         .child(
                             div()
                                 .font_weight(FontWeight::SEMIBOLD)
@@ -580,8 +579,8 @@ where
     div()
         .id(id)
         .debug_selector(move || id.to_string())
-        .px(px(BezelTheme::SPACE_MD))
-        .py(px(BezelTheme::SPACE_XS))
+        .px(px(spacing::MD))
+        .py(px(spacing::XS))
         .rounded(theme.radii.control)
         .text_size(theme.typography.callout)
         .text_color(theme.ely.fg)
@@ -609,8 +608,8 @@ where
     let mut element = div()
         .id(id)
         .debug_selector(move || id.to_string())
-        .px(px(BezelTheme::SPACE_MD))
-        .py(px(BezelTheme::SPACE_XS))
+        .px(px(spacing::MD))
+        .py(px(spacing::XS))
         .rounded(theme.radii.control)
         .text_size(theme.typography.callout)
         .text_color(if enabled {
@@ -647,11 +646,7 @@ pub fn color_picker(
     // project-settings sheet is narrower than 8 swatches at their fixed
     // 20px + gap) wraps onto a second line instead of being clipped by the
     // panel edge (F-PRJ-13).
-    let mut row = div()
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(px(BezelTheme::SPACE_SM));
+    let mut row = div().flex().flex_wrap().items_center().gap(px(spacing::SM));
     for (key, color) in options.iter().copied() {
         let callback = callback.clone();
         let active = key == selected;

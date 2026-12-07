@@ -263,7 +263,7 @@ fn editor_switch(
         .debug_selector(move || id.into())
         // The 44px touch target and padding of `controls::row`.
         .min_h(px(44.0))
-        .px(px(BezelTheme::SPACE_MD))
+        .px(px(spacing::MD))
         .flex()
         .items_center()
         // The checkbox fills the row, so a press anywhere on the row toggles it.

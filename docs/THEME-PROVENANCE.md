@@ -8,6 +8,14 @@ used to derive every token live and now reads the frozen presets instead.
 The dump comparison and seeded Linux screenshots are recorded in the
 [theme migration evidence](testing/theme-ely-palette/README.md).
 
+`rust/crates/sirio_theme/src/presets.rs` is the only colour source. Since
+2026-12-06 nothing in Sirio builds, derives or installs a bezel theme, and no UI
+crate reads a bezel `Theme`, `ink` or `SyntaxPalette`: the design is
+`docs/superpowers/specs/2026-12-06-theme-single-source-design.md` and its proof
+is [the one-colour-source evidence](testing/theme-single-source/README.md). What
+follows is the record of where each frozen value came from, so a "bezel" in it
+names the origin of a value, not a live dependency.
+
 ## Where the values come from
 
 The values are frozen from `bezel-theme` 0.1.4's `Theme::branded` plus
@@ -23,17 +31,20 @@ cd rust && cargo run -p sirio_ui --example theme_dump -- ../docs/testing/theme-e
 It holds `sirio.tsv` (Sirio's 38 tokens, 28 combinations: 7 bases ×
 dark/light × opaque/translucent, as the `Hsla` gpui paints), `ely.tsv` (the
 `Palette` in Ely's global, same combinations), `bezel.txt` (bezel-theme's
-installed `Theme`, Debug-printed) and `theme.txt` (spacing, radii,
+installed `Theme`, Debug-printed; the dump example stopped writing it on
+2026-12-06) and `theme.txt` (spacing, radii,
 typography and chrome tokens).
 
-The hand-written ladders live in `rust/crates/sirio_theme/src/base_color.rs`:
+The hand-written ladders lived in `rust/crates/sirio_theme/src/base_color.rs` until
+2026-12-06, when nothing derived from them any more and they were deleted; their
+values are the `LADDER_*` constants of `presets.rs`. They were:
 the four-surface `NOTTE_LADDER` (page `0x0E1016`, surface `0x202127`, raised
 `0x2B2F3A`, raised hover `0x313337` — the one place in the theme where
 lightness is chosen rather than taken from bezel), and the solid grey ladders
 `NEUTRAL_DARK` / `NEUTRAL_LIGHT` (dark approved 2026-10-02, darkened from
 the 2026-09-12 ladder that read as too grey: sidebars `#131313`, central
 panes `#0E0E0E`, chat `#1A1A1A`, composer `#242424`, hover `#292929`) and
-`ONICE_DARK` (Neutral's earlier shape from pure black). See "Preset ladders" in `base_color.rs`.
+`ONICE_DARK` (Neutral's earlier shape from pure black).
 
 `ARGILLA_*` and `GRAFITE_*` (2026-10-12) are the two palettes of Claude's
 desktop app, read from claude.ai rather than chosen. The app is claude.ai in
@@ -62,19 +73,25 @@ every hover rung (Argilla dark one step above the composer; Grafite cds'
 7.5% / 5% ghost hover laid solid) and the `dim` text rung (a quarter of the
 way from muted to faint, where Neutral's sits). Body text is Claude's as it
 is: these two are exempt from the 10% softening every other base takes
-(`frozen_presets_match_their_bezel_ladders` holds both rules).
+(until 2026-12-06 `frozen_presets_match_their_bezel_ladders` held both rules
+against bezel's ladders; with one colour source there is nothing left to compare,
+and the dump comparison in `docs/testing/theme-single-source/` shows the values
+did not move).
 Link and focus are Claude's blues (`accent-000`/`accent-100`,
 `text-accent`/`fill-accent`); the primary fill stays monochrome, as in
 Claude, and Claude's clay never enters the chrome, because in Sirio it is
-the Claude agent's brand mark. The tint is the mean oklch hue and chroma of
+the Claude agent's brand mark. The tint was the mean oklch hue and chroma of
 each dark ladder's four Claude surfaces, an achromatic rung counting for
-chroma only. The semantic colours (borders, success/warning/danger, diff,
+chroma only; nothing computes it any more, and what it produced is among the
+frozen values of `presets.rs`. The semantic colours (borders, success/warning/danger, diff,
 ANSI, syntax, selection) stay the shared `Semantic` block.
 
 ## The vocabulary
 
 Sirio's colours are held in Ely's `Palette` vocabulary (`ely-palette`), plus
-the 21 `SirioColors` for the colours Ely has no field for, or whose value
+the 35 `SirioColors` (21 when the vocabulary was introduced; the rest are the
+colours the UI read from bezel's theme, frozen as tokens of their own on
+2026-12-06) for the colours Ely has no field for, or whose value
 differs from the Ely field of the same meaning (spec §3.2). Every colour
 token is a `gpui::Hsla`.
 
@@ -147,10 +164,12 @@ change the chat. In this sub-project, every field the adapter leaves unset
 keeps Ely's default. The derivation rules move to the first sub-project that
 migrates a surface reading them.
 
-Sirio's own source-code colours stay in the 24-kind
-`bezel_theme::SyntaxPalette` returned by `Theme::syntax_palette()`. That is
-the highlighting boundary chosen for the migration; Ely's `Syntax` has 13
-fields and cannot hold them.
+Sirio's own source-code colours are held in two 24-kind palettes of its own,
+`SyntaxColors`, which Ely's 13-field `Syntax` cannot hold: `Theme::syntax_colors()`
+for the file view (Zed's One Dark and One Light hues) and
+`Theme::markdown_code_syntax()` for Markdown code (the branded values bezel's
+`SyntaxPalette` painted, frozen in `presets.rs` as `sirio.markdown_code_*`).
+They differ on purpose, and unifying them would be a visible change.
 
 ## Per-token reasoning
 
@@ -239,7 +258,10 @@ How far the primary text rung is pulled back toward its surface:
 > the result lands on the contrast Sirio shipped before adopting bezel; held
 > by `body_text_is_softened_off_bezels_full_contrast`.
 
-(`TEXT_SOFTENING` = 0.10.)
+(`TEXT_SOFTENING` = 0.10, a constant of the derivation. It went with the
+derivation, and `presets.rs` holds its result; the test is now
+`body_text_stays_past_aaa_and_ahead_of_muted_text`, which pins what the softening
+must not cost.)
 
 ### `ely.sunken`
 
@@ -294,6 +316,9 @@ bezel's interactive-state wash at `alpha`, for a stated appearance:
 > process, so it cannot use the global form: dark and light would come out
 > identical. The numbers are bezel's, copied — if bezel changes them this
 > mirror has to follow.
+
+(Since 2026-12-06 nothing mirrors it: the results are frozen in `presets.rs`,
+and a change in bezel reaches none of them.)
 
 ### `ely.selection`
 
@@ -361,38 +386,30 @@ bezel's hairline ink at `alpha`, for a stated appearance:
 `ely.active`, `ely.fg_muted`, `ely.fg_subtle`, `ely.link`, `sirio.canvas`
 (the frame fallback), `sirio.border_strong`, `sirio.ring`,
 `sirio.text_dim`, `sirio.code_wash`, `sirio.danger_muted`, `sirio.diff_add`
-and `sirio.diff_del` are bezel's values read straight through
-(`Rgba::from(bezel.…)`); `ely.fg_subtle` doubles as `git_untracked`, and
+and `sirio.diff_del` were bezel's values read straight through
+(`Rgba::from(bezel.…)`) when they were frozen; `ely.fg_subtle` doubles as `git_untracked`, and
 `ely.link` doubles as the file link. What makes the twins separate tokens is
 that the translucency fade skips them.
 
 ## What bezel receives
 
-`to_bezel_theme` is unchanged and still derives. The inverse adapter installs
-today's derivation and writes no Sirio token into it:
+Nothing. `to_bezel_theme`, `install_into_bezel`, `bezel_theme_for` and the ladder
+painters (`paint_notte_ladder`, `paint_grey_ladder`) are deleted, and with them the
+adapter that installed a bezel `Theme` derived from Sirio's choices. Until then
+bezel's tokens and Sirio's agreed by construction: the adapter painted the Notte
+ladder onto the seven surface tokens and the solid grey ladders of Neutral, Onice,
+Argilla and Grafite (with Argilla's and Grafite's text rungs over bezel's
+`text`, `text_muted`, `text_faint` and `text_dim`), so a `sirio_ui` module that read a
+`bezel_theme::Theme` and one that read a Sirio token saw one ladder.
 
-> The inverse adapter installs today's derivation and writes no Sirio token
-> into it. A frozen Sirio token is bezel's `Hsla` converted to `Rgba` and
-> back, which matches the original on screen but not in its last float bits.
-> Writing it back would make bezel's installed theme differ from today's in
-> exactly those bits. Bezel's tokens and Sirio's agree in this sub-project as
-> they agree today, by construction. Sub-project 7 revisits the adapter, when
-> `bezel-markdown` is its only reader.
-
-(Since written: `bezel-markdown` left in 0.47.0, when every Markdown surface moved to
-`ely-documents`; the `sirio_ui` modules that read a `bezel_theme::Theme` are the adapter's
-readers now.)
-
-Concretely, `to_bezel_theme` is still `Theme::branded(Brand { tint })` for
-the appearance plus the hand-written ladders: the Notte ladder painted onto
-the seven surface tokens (`paint_notte_ladder`), and the solid grey ladders
-of Neutral, Onice, Argilla and Grafite (`paint_grey_ladder`). The tint stays
-`NONE` for Neutral and Onice — they move lightness only — and is the
-measured warm hue for Argilla and Grafite, whose ladders also carry text
-rungs that `paint_grey_ladder` writes over bezel's `text`, `text_muted`,
-`text_faint` and `text_dim`, so the `sirio_ui` modules that
-read a `bezel_theme::Theme` (via `to_bezel_theme`) and Sirio tokens see one
-ladder by construction.
+Moving those reads to Sirio's tokens kept them equal by proof, not by
+construction: `docs/testing/theme-single-source/mapping.tsv` names the Sirio token
+that stands for each bezel value the UI read, and the proof checked every row in
+all 36 combinations (9 bases × dark/light × opaque/translucent) before the read
+moved. A read no existing token matched got a token named for what it paints
+(`sirio.field_fill`, `sirio.settings_card`, `sirio.toggle_on_fill`, the
+`sirio.markdown_code_*` family, eight `Radii` fields), frozen in `presets.rs` by
+hand.
 
 ## Changing a colour
 

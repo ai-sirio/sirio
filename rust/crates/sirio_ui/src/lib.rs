@@ -84,6 +84,7 @@ pub mod settings;
 pub mod sidebar;
 pub mod status;
 pub mod status_bar;
+mod syntax_color;
 pub mod tab_bar;
 pub mod text_selection;
 pub mod titlebar;
@@ -93,7 +94,3 @@ pub mod trace_tab;
 pub mod update_card;
 pub mod worktree_lookup;
 pub mod worktree_picker;
-
-// P32: visual-bar conformance suite — test-only module, no rendering code.
-#[cfg(test)]
-mod conformance;

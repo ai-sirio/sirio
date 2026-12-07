@@ -1043,7 +1043,8 @@ Scripts/Tests/test-sidebar-shell-e2e.sh   # -> prints "SIDEBAR SHELL E2E OK (dar
 # private Xvfb, by real clicks and keys: a fresh database reads atkinson in every layer (the
 # startup registration time goes to measurements.tsv); each of the seven pairs is chosen in turn
 # through the Font select (arrow keys and Enter, figtree by a click on its row), then `fonts`
-# names the pair's families in Sirio's typography, Ely and bezel, every measured width (ten `m`, `a`, `0`) is
+# names the pair's families in Sirio's typography and Ely (bezel's font consumers are gone: the read no longer
+# carries bezel's families and the script no longer checks bezel's sans fallback), every measured width (ten `m`, `a`, `0`) is
 # within 0.5 px of the advances Scripts/Tests/font_face_advance.py reads from the bundled file of
 # that slot, and the sidebar's text and the editor's code crop differently from the previous
 # pair's (plex chosen twice crops the same); Escape closes the open list only, a second Escape
@@ -1352,6 +1353,43 @@ Scripts/Tests/test-capture-diff.sh   # -> prints "CAPTURE DIFF CONTRACT OK"
 # [--allow TSV] [--tolerance N] compares two sets (Scripts/capture-masks.tsv names the regions a clock drives)
 # and prints CAPTURE DIFF IDENTICAL, CAPTURE DIFF OK (...) or CAPTURE DIFF FAILED (...).
 Scripts/bezel-off-captures.sh --out-dir DIR --xvfb   # -> prints "CAPTURES OK: DIR (<n> frames)"
+
+# The pixel proof of the one colour source (docs/testing/theme-single-source/README.md): every
+# surface the colours of bezel-theme reach, in real isolated debug Sirios (the chat E2E harness's
+# World: its own HOME, XDG tree, database, control socket and host root, the stub claude) on a private
+# Xvfb (:91, never $DISPLAY) with Mesa's lavapipe and SIRIO_REDUCED_MOTION=1, where a frame repeats
+# byte for byte. Four combinations, Argilla (its own text ladder) and Notte, each dark and light,
+# written into the world's database before launch the way visual-sweep.sh --setting writes them;
+# 27 frames each, in ten worlds: the composer's chips (Fast on, a chip hovered) and the titlebar button,
+# a Markdown reply with code and its sideways bar at rest, hovered and dragged, the transcript with its
+# turn rail and its scrollbar hovered and dragged, a tool-call card and an open thought (the pane launcher
+# is in all of them), the file view with highlighted Rust, a terminal (its scrollbar at rest, hovered and
+# dragged, and Sirio's own close confirmation, opened with ctrl+alt+w: a tab's close from the tab bar goes to the
+# platform's prompt, gpui's fallback card on X11), the Agents, Language Servers and Git Hosting pages, the
+# History view while its git log is held (the loading state), the worktree combobox shut and open, and
+# the Changes view's diff with its sideways bar. Each step proves it did something (the frame differs
+# from the one before inside the region it touched); a surface that cannot be reached is printed as
+# NOT REACHED: <surface> (<why>), a frame is taken once three captures in a row are equal, and one that
+# never settles is printed UNSTABLE and fails the run. A chat message's header reads "just now" for 45
+# seconds, so the chat is split in worlds that each take their frames within 35 s of their first message,
+# and a frame refused for being later fails the run. It needs a debug build (the transcript verbs are
+# debug-only), Mesa's lavapipe, Xvfb, xdotool, ImageMagick and git. --capture DIR --bin PATH
+# [--display :N] [--only argilla-dark,...] [--worlds chat,markdown,transcript,toolcall,files,terminal,
+# settings,history,picker,changes] writes DIR/<base>-<appearance>/<state>.png and DIR/transcript.log; --bin
+# is required (a path inside rust/target is refused): sirioctl and sirio-host are taken from beside it, so a
+# directory holding a copy of the three is a build of its own and the before frames never depend on a later
+# build. A run removes only what it writes: a partial one (--only, --worlds) only the frames of its worlds in
+# its combinations, and it writes transcript-partial.log. --compare BEFORE AFTER [--mask-evidence BEFORE2 |
+# --no-masks] compares two sets exactly (8-bit RGBA, no tolerance) outside the named MASKS at the top of the
+# script (the time between chat turns, the Agents header's Refreshed clock), writes AFTER/../comparison.txt
+# and AFTER/../diff/ (a directory it made, marked by a file: it refuses to replace one it did not make), and
+# prints one line per difference with its bounding box. Every frame of the script's own list (27 x 4) must
+# exist on both sides, so two partial sets cannot match; a frame off the list or of another size differs. With
+# --mask-evidence, comparison.txt says for every mask in how many frames its region differs between BEFORE
+# and BEFORE2 (a second capture of the same binary), and a mask where it differs in none is a difference.
+# It exits 1 on a difference.
+Scripts/Tests/test-theme-pixels-e2e.py --capture DIR --bin PATH   # -> prints "THEME PIXELS CAPTURED (<n> frames)"
+Scripts/Tests/test-theme-pixels-e2e.py --compare BEFORE AFTER [--mask-evidence BEFORE2]   # -> prints "THEME PIXELS MATCH (<n> frames)"
 
 # The opt-in live tests of program status (hand-launched agents), never in Scripts/ci.sh: the
 # real CLIs against local fake model APIs (tests/live/*.py, 127.0.0.1, a free port), each under a
