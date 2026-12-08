@@ -599,8 +599,8 @@ async fn a_wide_table_and_fence_scroll_sideways(cx: &mut TestAppContext) {
     assert_eq!(probes.host_presses.get(), before + 1);
 }
 
-/// A press that starts on a sideways bar's track, and the drag after it, scroll the fence under
-/// it and start no text selection there: the bar is the track's, never the host's text. The
+/// A press that starts on a sideways bar's thumb, and the drag after it, scroll the fence under
+/// it and start no text selection there: the thumb takes the press, never the host's text. The
 /// pointer wanders up over the fence's text during the drag, as a hand does; a press the host
 /// heard would select from where it landed to there.
 #[gpui::test]
@@ -622,7 +622,8 @@ async fn a_drag_on_the_sideways_bar_scrolls_and_selects_nothing(cx: &mut TestApp
     let bar = cx.debug_bounds("markdown-bar-0").expect("the fence scrolls with a bar");
     let before = first_line_left(&probes);
 
-    // At rest the thumb sits at the start of its track, in the track's first few pixels.
+    // At rest the thumb sits at the start of its track: the press is 8 px into the thumb and 3 px
+    // below its top.
     let from = point(bar.left() + px(8.0), bar.top() + px(3.0));
     let line = frame.top() + px(14.0);
     testing::reset_clipboard(cx);
@@ -636,7 +637,12 @@ async fn a_drag_on_the_sideways_bar_scrolls_and_selects_nothing(cx: &mut TestApp
     cx.run_until_parked();
 
     let after = first_line_left(&probes);
-    assert!(after < before, "the fence did not scroll: its first line is at {after:?}, was {before:?}");
+    // The pointer travelled 60 px along the thumb, which moves the fence further than that; 20 px
+    // is far from the one pixel of a stray scroll.
+    assert!(
+        before - after >= px(20.0),
+        "the drag moved the fence too little: its first line is at {after:?}, was {before:?}"
+    );
 
     cx.simulate_keystrokes("ctrl-c");
     assert_eq!(

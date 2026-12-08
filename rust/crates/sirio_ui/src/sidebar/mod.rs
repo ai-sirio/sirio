@@ -9201,12 +9201,18 @@ mod tests {
         assert!(offset < px(0.0), "dragging the idle bar's thumb scrolls the list: {offset:?}");
     }
 
-    /// The bar's whole idle hold and fade pass after the list last moved, then the pointer
-    /// presses where the thumb sits and drags it: the faded bar still takes the grab. Unlike
-    /// `a_faded_scrollbar_can_still_be_grabbed`, the list has moved first (the bar showed) and
-    /// the clock has run out its hold, so this is the fade finishing, not a bar never shown.
+    /// The list moves, the executor's clock then runs past the bar's whole idle hold (900 ms)
+    /// and fade (320 ms), and the pointer presses where the thumb sits and drags it: the bar still
+    /// takes the grab. Unlike `a_faded_scrollbar_can_still_be_grabbed`, the list has moved first
+    /// (the bar showed) and the clock has run out its hold. It does not read that the bar has
+    /// faded: Ely's bar turns the fade into its track's opacity, which a gpui test cannot read (no
+    /// renderer stands behind `render_to_image`), so the fade itself is the sidebar-shell E2E's to
+    /// prove, by its visible and faded frames. This test goes red when no track is there to grab
+    /// (an unmounted bar), not when the bar has not faded.
     #[gpui::test]
-    async fn the_sidebar_bar_can_be_grabbed_after_it_fades(cx: &mut TestAppContext) {
+    async fn the_sidebar_bar_can_be_grabbed_once_the_idle_clock_has_run_out(
+        cx: &mut TestAppContext,
+    ) {
         let (window, mut cx) = long_list_fixture(cx);
         let offset = |cx: &mut VisualTestContext| {
             window.update(cx, |s, _, _| s.list_scroll.offset().y).unwrap()

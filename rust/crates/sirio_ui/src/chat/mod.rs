@@ -12345,12 +12345,9 @@ two"
         });
         refresh_frame(cx);
         refresh_frame(cx);
-        let at_newest_row = |chat: &Chat| {
-            chat.list_state.is_following_tail() || list_scroll::sits_at_scroll_end(&chat.list_state)
-        };
         chat.read_with(cx, |chat, _| {
             assert!(
-                !at_newest_row(chat),
+                !chat.at_newest_row(),
                 "the reader starts away from the newest row"
             );
         });
@@ -12397,7 +12394,7 @@ two"
 
         chat.read_with(cx, |chat, _| {
             assert!(
-                at_newest_row(chat),
+                chat.at_newest_row(),
                 "a drag to the end of the track lands on the newest row: top {:?}, following {}",
                 chat.list_state.logical_scroll_top(),
                 chat.list_state.is_following_tail(),

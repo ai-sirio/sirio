@@ -1562,9 +1562,16 @@ mod tests {
         cx.simulate_input("gemini");
         cx.run_until_parked();
 
+        // The wrapper has bounds even when nothing is drawn in it, so what shows that the state
+        // is there is its height. Its sentence ("Clear the search to see all 3 agents.") is not
+        // readable here: a gpui test has no renderer and the test platform builds no
+        // accessibility tree, so the pixel frame `settings-agents-empty` carries the wording.
+        let empty = cx
+            .debug_bounds("settings-agents-empty")
+            .expect("a query with no match renders the empty state");
         assert!(
-            cx.debug_bounds("settings-agents-empty").is_some(),
-            "a query with no match renders the empty state"
+            empty.size.height > px(0.0),
+            "the empty state draws nothing inside its wrapper: {empty:?}"
         );
         assert!(
             cx.debug_bounds("settings-agent-row-0").is_none()
