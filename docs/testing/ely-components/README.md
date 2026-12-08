@@ -23,8 +23,8 @@ machine that took the before frames.
   clock), and the other 16 are equal over the whole frame. Every one of the 12 is explained below. No line reads
   `MASK WITHOUT EVIDENCE`.
 - **End to end:** the five E2Es of the touched areas print their success lines on binaries built at `b397ecc4e`, the
-  product tree the final review read. The sidebar-shell E2E was run again after the final review's fixes; see "After the
-  evidence".
+  product tree the final review read. The sidebar-shell E2E was run again on `bin-after` once its restore check changed
+  (`42c553526`); see "After the evidence".
 - **Code:** at `2d96630cc`, product code is -1,500 / +592 lines, tests are -493 / +1,264, against the design's estimate of
   -1,250 / +215 for product code. See "Line counts", which also gives what the final review's fixes added.
 - **Kept on purpose:** two surfaces that the design called for a swap (the Markdown sideways bar failed its keep rule;
@@ -57,8 +57,9 @@ The scroll drag probe is a cargo example, not part of these sets. Its two copies
 
 ## After the evidence
 
-The final review of the whole branch (`dc5f2b605..2d96630cc`) asked for one product fix and a set of corrections. The
-commits it produced, in order, on top of `2d96630cc`:
+The final review of the whole branch (`dc5f2b605..2d96630cc`) asked for one product fix and a set of corrections, and the
+scoped re-review of those fixes found one more product slip (`6ff070d7f`) and some wording. The commits, in order, on top
+of `2d96630cc`:
 
 | Commit | Change |
 |---|---|
@@ -69,24 +70,26 @@ commits it produced, in order, on top of `2d96630cc`:
 | `42c553526` | `test-sidebar-shell-e2e.sh`: the restored sidebar width is checked as `abs(w - 300) <= 0.5` |
 | `8ada6ef15` | This page, `docs/agents/e2e-tests.md`, `docs/THEME-PROVENANCE.md` and `THIRD_PARTY_NOTICES.md` |
 | `6ff070d7f` | `sirio_terminal`: a left release outside the pane also drops the selection's autoscroll task, so a later drag at the pane's edge can arm its own |
-| the commit after `6ff070d7f` | This page's last corrections and the sidebar grab test's assert message |
+| `88b2a7745` and the documentation commits after it | This page's corrections after the re-review, and the sidebar grab test's assert message |
 
 None of them changes a frame or the result of the four E2Es that were not run again (the scroll drag probe, the Primary
 rail and the two chat scripts), and the 152 frames were not captured again:
 
-- The terminal change drops what a terminal pane sends to its guest, and the selection it extends, for a left drag whose
-  press the pane did not see. No script here (the capture, the five E2Es) turns on mouse tracking in a guest or reads a
-  terminal's selection, and the capture's terminal-bar drags start on the bar, which anchors no selection. No frame and
-  no E2E has run on a binary holding the terminal changes (`bin-after` predates them, the sidebar-shell re-run below
-  included): their evidence is the gpui tests `a_left_release_with_no_press_before_it_is_not_reported_to_the_guest`,
-  `a_press_released_outside_the_pane_does_not_pass_a_later_lone_release` and
-  `a_drag_whose_press_the_pane_never_saw_sends_no_motion_to_the_guest`.
+- The two terminal changes (`7b51c2342`, `6ff070d7f`) act only on a left drag whose press the pane did not see, and on
+  a left release outside the pane: what the pane sends its guest, the selection it extends, the anchor and the autoscroll
+  task it drops. No script here (the capture, the five E2Es) turns on mouse tracking in a guest, reads a terminal's
+  selection or ends a selection drag outside a terminal, and the capture's terminal-bar drags start on the bar, which
+  anchors no selection. No frame and no E2E has run on a binary holding them (`bin-after` predates both, the
+  sidebar-shell re-run below included). Their only run evidence is one gpui test,
+  `a_drag_whose_press_the_pane_never_saw_sends_no_motion_to_the_guest`, which covers what `7b51c2342` withholds from
+  the guest. The selection side of `7b51c2342`, its anchor clear and `6ff070d7f` have no test of their own; they are
+  read from the code. (The two earlier guard tests belong to `b397ecc4e`, so they are already in `bin-after`.)
 - The other changes are test code, comments and docstrings (the pixel script's code is that of `ea76806d9`; an AST
   comparison with docstrings stripped finds no difference), the lock file's open mode (a build that no `--bin-dir` run
   makes) and one E2E assertion.
 
-`bin-after` is the binary of `b397ecc4e`; the last tree's `sirio` also holds the terminal change, which does not touch the
-sidebar. The sidebar-shell E2E, whose check changed, was run again on `bin-after` with the final script:
+`bin-after` is the binary of `b397ecc4e`; the last tree's `sirio` also holds the two terminal changes, which do not
+touch the sidebar. The sidebar-shell E2E, whose check changed, was run again on `bin-after` with the final script:
 
 ```bash
 env -u WAYLAND_DISPLAY Scripts/Tests/test-sidebar-shell-e2e.sh --display :131 --out-dir $P/e2e/sidebar-shell-final --bin-dir $P/bin-after
@@ -293,8 +296,10 @@ frames above.
 
 ## Known behaviour differences
 
-These change what a user sees or does and are not in the frames. The final review of the whole branch sent the five
-marked **Awaiting Enzo's decision** to him as product calls; nothing in the code was changed for them.
+These change what a user sees or does and are not in the frames. The final review of the whole branch sent four product
+calls to Enzo (the sidebar's bar, the picker's pick on press, the tab strip, the 12 px track strip); they are marked
+**Awaiting Enzo's decision**, and so is the reduced-motion entry, which goes with the sidebar bar's call. Nothing in the
+code was changed for them.
 
 - **The sidebar's bar** flashes for about 1.2 s when its list reappears (switching Projects and Sessions, showing the
   sidebar again), because Ely's activity lives per element and frame. It vanishes at once, with no fade, when the pointer
@@ -350,9 +355,10 @@ the change (one report with the left button held, code 32, reached a 1002 guest:
 Its second half is the positive control: a press the pane saw, then a drag, still reports its motion, so a guard that
 drops all motion fails there. The crate's suite under nextest after the change: 147 passed, 1 skipped.
 
-One gap remains. `left_press_seen` means that the press reached the pane, not that the guest was told: Shift held at the
-press and let go before the button, or tracking switched on in the middle of a gesture, still sends an unpaired Release.
-It already existed before this project.
+Two gaps remain, and both existed before this project. `left_press_seen` means that the press reached the pane, not that
+the guest was told: Shift held at the press and let go before the button, or tracking switched on in the middle of a
+gesture, still sends an unpaired Release. And a press the guest did hear, released outside the pane, sends it no Release at
+all: a program such as vim or tmux keeps the button held until the next press (xterm and alacritty send one).
 
 ## End to end
 
@@ -394,8 +400,9 @@ shared guard, `Scripts/Tests/lib/bin-dir.sh`) changed all five scripts: plumbing
 123 checks) are those of the baselines. Besides that, `test-scroll-drag-probe.sh` was changed for the probe's pane 3 (Ely's
 bar, grabbed 9 px in), and `test-sidebar-shell-e2e.sh` gained the checks of the view menu's check mark in its lead slot (the
 title menu is now captured in both views) and of the bell's card placement in a 420 px sidebar, and had two comments
-updated for the bar's 320 ms fade. The comparison of success lines is therefore of the final scripts on `bin-after`
-(the product of `b397ecc4e`) against the first scripts on `bin-before`. The probe's measurements (the lines that begin with
+updated for the bar's 320 ms fade. The comparison of success lines is therefore of the scripts as of `ea76806d9` on
+`bin-after` (the product of `b397ecc4e`) against the first scripts on `bin-before`. The sidebar-shell script changed
+once more at `42c553526`; its re-run on `bin-after` (`e2e/sidebar-shell-final`) prints the same line, with 93 `OK` lines. The probe's measurements (the lines that begin with
 `bar`, `drag` and `appearance`) are the same text in both runs.
 
 ### Not run, and why
@@ -429,7 +436,9 @@ updated for the bar's 320 ms fade. The comparison of success lines is therefore 
 The final review's fixes are not in that table: `git diff --shortstat 2d96630cc..42c553526 -- rust/crates` is 9 files changed,
 142 insertions, 32 deletions. By the rule below, counted by hand from that diff: product +29 / -12 (the terminal handler's
 +14 / -2, and comments in `scroll.rs`, `popup.rs` and `list_scroll.rs`), tests +113 / -20 (the new terminal test and its
-helper +78 / -2; the other tests and the comments of test helpers +35 / -18).
+helper +78 / -2; the other tests and the comments of test helpers +35 / -18). At the branch's last commit,
+`git diff --shortstat 2d96630cc..HEAD -- rust/crates` is 9 files changed, 146 insertions, 34 deletions: `6ff070d7f` adds
+product +4 / -2 (one line of code and its comment), and `88b2a7745` rewrites the two lines of a test's assert message.
 
 How the lines were counted: a changed line is a test line when its file is a test file (under `tests/`, named
 `*_tests.rs`, `tests.rs` or `testing.rs`, or declared as an out-of-line `#[cfg(test)] mod`) or when it lies inside a
