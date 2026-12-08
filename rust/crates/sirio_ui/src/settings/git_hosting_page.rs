@@ -7,13 +7,14 @@
 use std::collections::HashMap;
 
 use ely_gpui_component::buttons::{Button, ButtonVariant};
+use ely_gpui_component::feedback::EmptyState;
 use ely_gpui_component::forms::{Input, TextInput};
 use ely_gpui_component::primitives::IconName;
 use ely_gpui_component::theme::ControlSize;
 use gpui::Task;
 use sirio_forge::{Forge, Means, known_forge};
 
-use super::scaffold::{Scaffolding as _, empty_state};
+use super::scaffold::Scaffolding as _;
 use super::*;
 use crate::change_request_style as style;
 use crate::forge_source::{self, ChangeRequestSource, HostRow, TokenWrite};
@@ -212,13 +213,16 @@ impl Settings {
             .group_box()
             .debug_selector(|| "settings-git-hosting-card".to_string());
         if self.git_hosting.loaded && self.git_hosting.hosts.is_empty() {
-            card = card.child(empty_state(
-                &theme,
-                &theme.typography,
-                IconName::Search,
-                "No forge hosts yet",
-                "Open the change request view in the right panel on a project with a GitHub or GitLab remote.",
-            ));
+            card = card.child(
+                EmptyState::new(
+                    "settings-git-hosting-empty",
+                    IconName::Search,
+                    "No forge hosts yet",
+                )
+                .body(
+                    "Open the change request view in the right panel on a project with a GitHub or GitLab remote.",
+                ),
+            );
         }
         for (index, row) in self.git_hosting.hosts.iter().enumerate() {
             let host = row.host.clone();
@@ -369,7 +373,7 @@ impl Settings {
             .w(px(CONTENT_WIDTH))
             .pt(px(DETAIL_TOP_PADDING))
             .pb(px(DETAIL_BOTTOM_PADDING))
-            .child(theme.page_header("Git Hosting", None, &theme.typography))
+            .child(theme.page_header("Git Hosting", &theme.typography))
             .child(theme.page_subtitle(
                 "The forges your projects' remotes live on, and how Sirio signs in to each: the forge's CLI (gh, glab) or a personal access token. Tokens are kept in Sirio's credential store, never in settings.",
                 &theme.typography,

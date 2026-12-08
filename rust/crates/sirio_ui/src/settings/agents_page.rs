@@ -6,10 +6,10 @@
 
 use crate::text_selection::selectable_text;
 use super::*;
-use super::scaffold::{Scaffolding as _, card_row_hover, empty_state, status_dot};
+use super::scaffold::{Scaffolding as _, card_row_hover, status_dot};
 use ely_gpui_component::buttons::{Button, ButtonVariant};
 use ely_gpui_component::data_display::{Badge, Tone};
-use ely_gpui_component::feedback::Alert;
+use ely_gpui_component::feedback::{Alert, EmptyState};
 use ely_gpui_component::forms::Input;
 use ely_gpui_component::primitives::{IconName, Severity};
 use ely_gpui_component::theme::ControlSize;
@@ -415,7 +415,7 @@ impl Settings {
                                         .gap(px(10.0))
                                         .child(
                                             theme
-                                                .page_header("Agents", None, &theme.typography)
+                                                .page_header("Agents", &theme.typography)
                                                 .id("agents-page-title")
                                                 .debug_selector(|| {
                                                     "agents-page-title".to_string()
@@ -570,14 +570,17 @@ impl Settings {
         } else if !query.is_empty() && first_visible_row {
             surface.child(
                 card.child(
-                    empty_state(
-                        &theme,
-                        &theme.typography,
-                        IconName::Search,
-                        format!("No agents match \u{201c}{query}\u{201d}"),
-                        format!("Clear the search to see all {agent_count} agents."),
-                    )
-                    .debug_selector(|| "settings-agents-empty".to_string()),
+                    div()
+                        .w_full()
+                        .debug_selector(|| "settings-agents-empty".to_string())
+                        .child(
+                            EmptyState::new(
+                                "settings-agents-empty-state",
+                                IconName::Search,
+                                format!("No agents match \u{201c}{query}\u{201d}"),
+                            )
+                            .body(format!("Clear the search to see all {agent_count} agents.")),
+                        ),
                 ),
             )
         } else {

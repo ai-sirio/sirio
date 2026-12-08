@@ -1,29 +1,19 @@
 // Ported from bezel-ui 0.1.4 (MIT); see THIRD_PARTY_NOTICES.md.
 //! The settings page skeleton: the headline and its subtitle, the section
-//! card, its rows, and the empty state and status dot they share. The rhythm
-//! every settings page is drawn in, so a spacing change is a one-file change.
+//! card, its rows, and the status dot they share. The rhythm every settings
+//! page is drawn in, so a spacing change is a one-file change.
 //!
 //! Everything returns a plain `Div` (or a refinement) for the page to chain
 //! its own ids, selectors and click handlers onto. Hover is the caller's:
 //! gpui panics on a second `hover`, so [`card_row_hover`] is the default wash
 //! for the caller to hand to `.hover(..)`.
 
-use ely_gpui_component::{
-    primitives::{Icon, IconName},
-    theme::IconSize,
-};
 use gpui::{AnyElement, Div, Hsla, SharedString, StyleRefinement, div, prelude::*, px};
 use sirio_theme::{Theme, Typography};
 
 pub(crate) trait Scaffolding {
-    /// Page headline row: a semibold title and, when there is one, a count sharing
-    /// its baseline (16 and 13 px at the default interface font size).
-    fn page_header(
-        &self,
-        title: impl Into<SharedString>,
-        count: Option<usize>,
-        typography: &Typography,
-    ) -> Div;
+    /// Page headline row: a semibold title (16 px at the default interface font size).
+    fn page_header(&self, title: impl Into<SharedString>, typography: &Typography) -> Div;
 
     /// The subtitle under the headline: 13 px at the default size, muted.
     fn page_subtitle(&self, copy: impl Into<SharedString>, typography: &Typography) -> Div;
@@ -45,12 +35,7 @@ pub(crate) trait Scaffolding {
 }
 
 impl Scaffolding for Theme {
-    fn page_header(
-        &self,
-        title: impl Into<SharedString>,
-        count: Option<usize>,
-        typography: &Typography,
-    ) -> Div {
+    fn page_header(&self, title: impl Into<SharedString>, typography: &Typography) -> Div {
         div()
             .flex()
             .flex_row()
@@ -63,14 +48,6 @@ impl Scaffolding for Theme {
                     .text_color(self.sirio.title_text)
                     .child(title.into()),
             )
-            .when_some(count, |el, count| {
-                el.child(
-                    div()
-                        .text_size(typography.scaled(13.0))
-                        .text_color(self.ely.fg_muted.opacity(0.7))
-                        .child(format!("{count}")),
-                )
-            })
     }
 
     fn page_subtitle(&self, copy: impl Into<SharedString>, typography: &Typography) -> Div {
@@ -148,43 +125,6 @@ pub(crate) fn card_row_hover(
 ) -> impl Fn(StyleRefinement) -> StyleRefinement + 'static {
     let wash = theme.ink(0.015);
     move |style| style.bg(wash)
-}
-
-/// The centered "nothing here yet" panel: an icon, a headline and one line of
-/// hint.
-pub(crate) fn empty_state(
-    theme: &Theme,
-    typography: &Typography,
-    icon: IconName,
-    title: impl Into<SharedString>,
-    hint: impl Into<SharedString>,
-) -> Div {
-    div()
-        .w_full()
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .gap(px(6.0))
-        .py(px(40.0))
-        .child(
-            Icon::new(icon)
-                .size(IconSize::Xl)
-                .color(theme.ely.fg_subtle),
-        )
-        .child(
-            div()
-                .text_size(typography.scaled(13.5))
-                .font_weight(gpui::FontWeight::MEDIUM)
-                .text_color(theme.sirio.title_text)
-                .child(title.into()),
-        )
-        .child(
-            div()
-                .text_size(typography.scaled(12.5))
-                .text_color(theme.ely.fg_muted)
-                .child(hint.into()),
-        )
 }
 
 /// A small state dot, the bead on a row. It takes its tone from the caller, so

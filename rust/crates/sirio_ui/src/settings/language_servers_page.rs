@@ -421,7 +421,7 @@ impl Settings {
                                     .gap(px(10.0))
                                     .child(
                                         theme
-                                            .page_header("Language Servers", None, &theme.typography)
+                                            .page_header("Language Servers", &theme.typography)
                                             .id("language-servers-page-title")
                                             .debug_selector(|| {
                                                 "language-servers-page-title".to_string()
