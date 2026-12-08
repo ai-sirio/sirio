@@ -312,7 +312,7 @@ impl MarkdownView {
         let Plan::Redraw { force, again } = culler.plan(bounds, mask, window) else {
             return false;
         };
-        redrew(matches!(force, Force::All), again);
+        redrew(matches!(force, Force::All));
         let body = self.draw(force, cx);
         let mut rendered = div().w(bounds.size.width).child(body).into_any_element();
         let space = Size {
