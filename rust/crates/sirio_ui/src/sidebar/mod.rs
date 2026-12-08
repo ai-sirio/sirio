@@ -14,7 +14,7 @@
 
 use std::path::{Path, PathBuf};
 
-use ely_gpui_component::menus::{Hang, layer};
+use ely_gpui_component::menus::{Hang, Menu, MenuItem, MenuPanel, layer};
 use ely_gpui_component::{
     buttons::IconButton as EIconButton,
     data_display::{DotBadge, Tone},
@@ -4657,63 +4657,41 @@ impl Sidebar {
         theme: Theme,
         cx: &App,
     ) -> impl IntoElement {
-        let open_entity = entity.clone();
-        let clone_entity = entity.clone();
-        let create_entity = entity.clone();
-        let card = menu_card("add-project-menu", cx)
-            .debug_selector(|| "add-project-menu".to_owned())
-            .text_size(theme.typography.ui_size)
-            .w(px(190.0))
-            .child(Self::render_add_project_item(
-                entity.clone(),
+        let item = |label: &'static str,
+                    selector: &'static str,
+                    run: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+            let entity = entity.clone();
+            MenuItem::new(label)
+                .selectors(selector, None)
+                .on_click(move |window, cx| {
+                    entity.update(cx, |sidebar, cx| run(sidebar, window, cx))
+                })
+        };
+        let menu = Menu::new()
+            .item(item(
                 "Open Project…",
                 "add-project-open",
-                theme,
-                cx,
-                move |_, window, cx| {
-                    open_entity.update(cx, |sidebar, cx| sidebar.start_open_project(window, cx))
-                },
+                Self::start_open_project,
             ))
-            .child(Self::render_add_project_item(
-                entity.clone(),
+            .item(item(
                 "Clone Repository…",
                 "add-project-clone",
-                theme,
-                cx,
-                move |_, _, cx| {
-                    clone_entity.update(cx, |sidebar, cx| sidebar.start_clone_project(cx))
-                },
+                |sidebar, _, cx| sidebar.start_clone_project(cx),
             ))
-            .child(Self::render_add_project_item(
-                entity.clone(),
+            .item(item(
                 "Create Project…",
                 "add-project-create",
-                theme,
-                cx,
-                move |_, _, cx| {
-                    create_entity.update(cx, |sidebar, cx| sidebar.start_create_project(cx))
-                },
-            ))
+                |sidebar, _, cx| sidebar.start_create_project(cx),
+            ));
+        let card = div()
+            .id("add-project-menu")
+            .debug_selector(|| "add-project-menu".to_owned())
+            .text_size(theme.typography.ui_size)
             .on_mouse_down_out(move |_, _, cx| {
                 entity.update(cx, |sidebar, cx| sidebar.close_add_project_menu(cx));
-            });
+            })
+            .child(MenuPanel::new("add-project-rows", menu));
         hang_below("add-project-menu-layer", HANG_GAP, card, cx)
-    }
-
-    fn render_add_project_item(
-        entity: gpui::Entity<Self>,
-        label: &'static str,
-        selector: &'static str,
-        theme: Theme,
-        cx: &App,
-        action: impl Fn(gpui::Entity<Self>, &mut Window, &mut gpui::App) + 'static,
-    ) -> impl IntoElement {
-        menu_row(selector, false, false, cx)
-            .debug_selector(|| selector.to_owned())
-            .w_full()
-            .text_size(theme.typography.ui_size)
-            .on_click(move |_, window, cx| action(entity.clone(), window, cx))
-            .child(menu_label(label))
     }
 
     fn render_worktree_close_menu(
