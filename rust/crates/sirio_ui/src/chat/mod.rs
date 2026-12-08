@@ -2435,8 +2435,6 @@ pub struct Chat {
     /// it drew none. Set where the button is, or is not, drawn.
     #[cfg(debug_assertions)]
     jump_drawn: Cell<Option<usize>>,
-    /// The transcript scrollbar's grab state (Sirio's own bar over the list).
-    transcript_bar: list_scroll::ListScrollbarState,
     transcript_selection: Option<TranscriptSelection>,
     transcript_dragging: bool,
     /// Where the last right press fell on a reply's text, and the link it fell on: the body
@@ -2952,7 +2950,6 @@ impl Chat {
             left_tail_at: None,
             #[cfg(debug_assertions)]
             jump_drawn: Cell::new(None),
-            transcript_bar: list_scroll::ListScrollbarState::new(crate::motion::Painter::of(cx)),
             transcript_selection: None,
             transcript_dragging: false,
             pressed_link: None,
@@ -10039,16 +10036,10 @@ div().size_full().min_h_0().relative().flex().flex_col().items_center()
                 )
             })
 
-            // Sirio's own scrollbar over the list, on the root's right edge and
+            // Ely's scrollbar over the list, on the root's right edge and
             // as tall as the list's viewport (the transcript's own top
             // padding below the root's top edge).
-            .child(list_scroll::list_scrollbar(
-                "chat-transcript",
-                px(28.0),
-                &self.list_state,
-                &self.transcript_bar,
-                &theme,
-            ))
+            .child(self.render_transcript_bar(window, cx))
             // The turn rail, over the root's left margin; last, so it sits
             // above everything it is laid over.
             .child(self.render_turn_rail(&theme, cx))
@@ -12237,50 +12228,125 @@ two"
         });
     }
 
-    /// The transcript's scrollbar: `list_scroll`'s bar laid over the list.
-    /// Nothing is drawn while the content fits; once it overflows the thumb
-    /// hugs the root's right edge and travels with the list.
+    /// The transcript's scrollbar is Ely's in a box of Sirio's: on the root's right edge, as wide as
+    /// Ely's track and exactly as tall as the list's viewport, because Ely measures its thumb from
+    /// the viewport and draws it from its parent's top to its bottom. A press at the box's start,
+    /// where the thumb rests at the first row, and a drag down from there move the list on.
     #[gpui::test]
-    async fn the_transcript_scrollbar_appears_on_overflow_and_tracks_the_list(
+    async fn the_transcript_scrollbar_spans_the_viewport_and_drags_the_list(
         cx: &mut TestAppContext,
     ) {
         let (chat, cx) = chat_view(cx, &[]);
-        // Tall enough that the fixture's opening status entry fits.
-        cx.simulate_resize(size(px(600.0), px(700.0)));
-        refresh_frame(cx);
-        refresh_frame(cx);
-        assert!(
-            cx.debug_bounds("chat-transcript-thumb").is_none(),
-            "nothing to scroll: no thumb"
-        );
-
         // The bottom region (composer, hint) leaves a 13px viewport at 300px.
         cx.simulate_resize(size(px(600.0), px(420.0)));
         push_overflowing_turns(&chat, cx);
+        chat.update(cx, |chat, cx| {
+            chat.list_state.scroll_to(gpui::ListOffset {
+                item_ix: 0,
+                offset_in_item: px(0.0),
+            });
+            cx.notify();
+        });
         // The bar reads the list's geometry as the last frame left it.
         refresh_frame(cx);
         refresh_frame(cx);
         let root = cx.debug_bounds("chat-root").expect("root");
         let viewport = chat.read_with(cx, |chat, _| chat.list_state.viewport_bounds());
-        let thumb = cx
-            .debug_bounds("chat-transcript-thumb")
-            .expect("overflow: the thumb is drawn");
-        assert!(
-            thumb.right() <= root.right() && thumb.right() >= root.right() - px(12.0),
-            "the thumb sits on the root's right edge: {thumb:?} vs {root:?}"
+        let bar = cx
+            .debug_bounds("chat-transcript-bar")
+            .expect("the bar's box is drawn");
+        assert_eq!(
+            bar.right(),
+            root.right(),
+            "the box is on the root's right edge: {bar:?} vs {root:?}"
+        );
+        assert_eq!(
+            bar.size.width,
+            px(12.0),
+            "the box is the track's width: {bar:?}"
         );
         assert!(
-            thumb.size.height < viewport.size.height,
-            "the thumb is shorter than the viewport it reports on: {thumb:?} vs {viewport:?}"
-        );
-        assert!(
-            thumb.top() >= viewport.top() && thumb.bottom() <= viewport.bottom() + px(1.0),
-            "the track spans the list's viewport: {thumb:?} vs {viewport:?}"
+            (bar.top() - viewport.top()).abs() <= px(1.0)
+                && (bar.size.height - viewport.size.height).abs() <= px(1.0),
+            "the box spans the list's viewport: {bar:?} vs {viewport:?}"
         );
 
-        // Following the tail, the thumb rests at the bottom; scrolling the
-        // list back to its first row moves the thumb up.
-        let at_tail = thumb.top();
+        // 3 px start the drag and the 1 px after it is the move the bar takes its grab from;
+        // the thumb then follows the pointer down the track.
+        let from = gpui::point(bar.left() + px(3.0), bar.top() + px(3.0));
+        cx.simulate_mouse_down(from, gpui::MouseButton::Left, Modifiers::none());
+        for down in [3.0, 4.0, 44.0, 84.0] {
+            cx.simulate_mouse_move(
+                gpui::point(from.x, from.y + px(down)),
+                gpui::MouseButton::Left,
+                Modifiers::none(),
+            );
+        }
+        cx.simulate_mouse_up(
+            gpui::point(from.x, from.y + px(84.0)),
+            gpui::MouseButton::Left,
+            Modifiers::none(),
+        );
+        refresh_frame(cx);
+        let top = chat.read_with(cx, |chat, _| chat.list_state.logical_scroll_top());
+        assert!(
+            top.item_ix > 0 || top.offset_in_item > px(0.0),
+            "the drag left the list at its first row: {top:?}"
+        );
+
+        // The bar asks for a frame while the list settles after a scroll, then stops: a thumb
+        // that redrew on every frame would keep the window drawing for as long as the
+        // transcript is open.
+        let mut asked = usize::MAX;
+        for _ in 0..8 {
+            refresh_frame(cx);
+            asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+            if asked == 0 {
+                break;
+            }
+        }
+        assert_eq!(asked, 0, "the drawn bar never stopped asking for frames");
+        refresh_frame(cx);
+        let idle = cx.update(|window, cx| window.simulate_next_frame(cx));
+        assert_eq!(
+            idle, 0,
+            "an idle transcript with its bar drawn asked for {idle} frames"
+        );
+    }
+
+    /// The keep/swap gate of the transcript's bar: on a long restored transcript, a thumb
+    /// dragged to past the track's end lands on the newest row, the list follows its tail again
+    /// and the jump disc has no count to show. The press and the drag start no text selection in
+    /// the transcript: the pointer wanders over the replies' text on its way down, as a hand
+    /// does, and a press that a reply had heard would select from where it landed to there.
+    #[gpui::test]
+    async fn dragging_the_transcript_thumb_to_the_end_lands_on_the_newest_row(
+        cx: &mut TestAppContext,
+    ) {
+        let (chat, cx) = chat_view(cx, &[]);
+        cx.simulate_resize(size(px(600.0), px(700.0)));
+        chat.update(cx, |chat, cx| {
+            for turn in 0..80 {
+                chat.push_entry(Entry::User {
+                    text: format!("question {turn}"),
+                    at: None,
+                });
+                // Replies of different heights, so the rows are not all one size.
+                let body = (0..1 + turn % 5)
+                    .map(|paragraph| format!("reply {turn}, paragraph {paragraph}"))
+                    .collect::<Vec<_>>()
+                    .join("\n\n");
+                chat.push_entry(Entry::Assistant {
+                    document: parse_chat_markdown(&body),
+                    text: body,
+                    stream: None,
+                    meta: ReplyMeta::default(),
+                });
+            }
+            cx.notify();
+        });
+        refresh_frame(cx);
+        refresh_frame(cx);
         chat.update(cx, |chat, cx| {
             chat.list_state.scroll_to(gpui::ListOffset {
                 item_ix: 0,
@@ -12290,14 +12356,108 @@ two"
         });
         refresh_frame(cx);
         refresh_frame(cx);
-        let at_top = cx
-            .debug_bounds("chat-transcript-thumb")
-            .expect("still overflowing")
-            .top();
+        let at_newest_row = |chat: &Chat| {
+            chat.list_state.is_following_tail() || list_scroll::sits_at_scroll_end(&chat.list_state)
+        };
+        chat.read_with(cx, |chat, _| {
+            assert!(
+                !at_newest_row(chat),
+                "the reader starts away from the newest row"
+            );
+        });
+
+        // The thumb at rest sits at the start of its track.
+        let bar = cx
+            .debug_bounds("chat-transcript-bar")
+            .expect("the transcript overflows: its bar is drawn");
+        let viewport = chat.read_with(cx, |chat, _| chat.list_state.viewport_bounds());
+        let from = gpui::point(bar.left() + px(3.0), bar.top() + px(3.0));
+        let past_the_end = viewport.bottom() + px(30.0);
+        let over_text = viewport.left() + px(120.0);
+        cx.simulate_mouse_down(from, gpui::MouseButton::Left, Modifiers::none());
+        // 3 px start the drag; the 1 px after it is the move whose drag event a bar takes its
+        // grab from, so the pointer's travel is counted from there.
+        let grab = gpui::point(from.x, from.y + px(4.0));
+        for to in [gpui::point(from.x, from.y + px(3.0)), grab] {
+            cx.simulate_mouse_move(to, gpui::MouseButton::Left, Modifiers::none());
+        }
+        // Six moves from there down to past the track's end; the middle ones are over the text.
+        let mut last = grab;
+        for step in 1..=6 {
+            let y = grab.y + (past_the_end - grab.y) * (step as f32 / 6.0);
+            let x = if (3..=5).contains(&step) {
+                over_text
+            } else {
+                from.x
+            };
+            last = gpui::point(x, y);
+            cx.simulate_mouse_move(last, gpui::MouseButton::Left, Modifiers::none());
+            if step == 3 {
+                chat.read_with(cx, |chat, _| {
+                    assert!(
+                        chat.list_state.logical_scroll_top().item_ix > 0,
+                        "half way down the track the list has left its first row"
+                    );
+                });
+            }
+        }
+        cx.simulate_mouse_up(last, gpui::MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+        refresh_frame(cx);
+        refresh_frame(cx);
+
+        chat.read_with(cx, |chat, _| {
+            assert!(
+                at_newest_row(chat),
+                "a drag to the end of the track lands on the newest row: top {:?}, following {}",
+                chat.list_state.logical_scroll_top(),
+                chat.list_state.is_following_tail(),
+            );
+        });
+        // One more frame, for the disc to read where the list now stands.
+        refresh_frame(cx);
+        chat.read_with(cx, |chat, _| {
+            assert_eq!(
+                chat.jump_drawn.get(),
+                None,
+                "at the newest row the jump disc has no count"
+            );
+            assert!(
+                chat.transcript_selection.is_none(),
+                "a drag on the thumb started a text selection"
+            );
+        });
         assert!(
-            at_top < at_tail,
-            "the thumb travels with the list: tail {at_tail:?}, top {at_top:?}"
+            cx.debug_bounds("chat-jump-latest").is_none(),
+            "no disc at the newest row"
         );
+
+        // The canary: a drag that starts in a reply's text does select, or the silence above
+        // proves nothing.
+        let last = chat.read_with(cx, |chat, _| chat.entries.len() - 1);
+        let newest = cx
+            .debug_bounds(Box::leak(
+                format!("assistant-response-{last}").into_boxed_str(),
+            ))
+            .expect("the newest reply is drawn");
+        // What the silence above relies on: no reply's text lies under the bar, where a reply
+        // would hear a press the bar's track is meant to keep.
+        assert!(
+            newest.right() <= bar.left(),
+            "a reply reaches under the bar: {newest:?} vs {bar:?}"
+        );
+        let line = newest.top() + px(10.0);
+        crate::text_selection::testing::drag(
+            cx,
+            gpui::point(newest.left() + px(2.0), line),
+            gpui::point(newest.left() + px(60.0), line),
+        );
+        chat.read_with(cx, |chat, _| {
+            assert!(
+                chat.transcript_selection.is_some(),
+                "a drag in the text selects it: the check above is live"
+            );
+        });
     }
 
     /// The jump-to-latest disc: nothing while the list follows its tail,

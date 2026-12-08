@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Native check that a scrollbar thumb follows the pointer when it is dragged, for the three bars
-# the app draws (scroll::bar, the transcript's list_scrollbar and horizontal_scroll::bar),
+# the app draws (scroll::bar, the transcript's bar and horizontal_scroll::bar),
 # side by side in rust/crates/sirio_ui/examples/scroll_drag_probe.rs on an isolated X display.
 # It runs before a PR moves those bars off bezel and again after, so the new bars are held to the
 # behaviour the old ones have: this is the pointer's view of a drag, which a gpui test cannot give.
@@ -19,10 +19,9 @@ set -euo pipefail
 #
 # The layout is the probe's contract: a 900x600 window, three panes of 300x600 from the left, a
 # vertical bar at the right edge of panes 1 and 2, a horizontal one along the bottom of pane 3.
-# Pane 1's bar is Ely's `Scrollbar` (a 12 px strip with its 6 px thumb in the strip's left half,
-# so the thumb's centre line is 9 px in from the pane's edge); pane 2's and pane 3's are Sirio's
-# own, a 10 px strip whose centre line is 5 px in (pane 2's 6 px thumb is centred on it, pane 3's
-# fills the strip).
+# The bars of panes 1 and 2 are Ely's `Scrollbar` (a 12 px strip with its 6 px thumb in the strip's
+# left half, so the thumb's centre line is 9 px in from the pane's edge); pane 3's is Sirio's own,
+# a 10 px strip whose thumb fills it, so its centre line is 5 px in.
 # The probe's appearance is dark, pinned (the desktop's colour scheme does not reach it), and
 # probe.log says so.
 #
@@ -298,7 +297,7 @@ def press(bar, thumb):
     return bar.pointer_along()
 
 
-bars = [Bar(1, True, inset=9), Bar(2, True), Bar(3, False)]
+bars = [Bar(1, True, inset=9), Bar(2, True, inset=9), Bar(3, False)]
 time.sleep(2)
 before_thumbs = {bar.number: settled(bar, "before") for bar in bars}
 for bar in bars:

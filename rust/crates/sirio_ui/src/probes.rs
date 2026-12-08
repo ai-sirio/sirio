@@ -1,19 +1,18 @@
 //! Views the example probes draw, kept here because they reach `pub(crate)` pieces an example
-//! cannot: the transcript's list scrollbar and the horizontal bar.
+//! cannot: the horizontal bar.
 //!
 //! This is not application code. Nothing in the app links it, and it exists so that
 //! `Scripts/Tests/test-scroll-drag-probe.sh` can drive the three scrollbar implementations the
 //! app uses in one window, before and after a PR changes what draws them.
 
+use ely_gpui_component::layout::Scrollbar;
 use gpui::{
-    AnyElement, AnyView, App, Context, ListAlignment, ListState, Render, ScrollHandle, Window,
-    canvas, div, list, point, prelude::*, px,
+    AnyElement, AnyView, App, Axis, Context, ListAlignment, ListState, Render, ScrollHandle,
+    Window, canvas, div, list, point, prelude::*, px,
 };
 use sirio_theme::Theme;
 
-use crate::chat::list_scroll::{ListScrollbarState, list_scrollbar};
 use crate::horizontal_scroll::{self, HorizontalBarState};
-use crate::motion::Painter;
 use crate::scroll;
 
 /// Width of each of the three panes. The window is `3 * PANE_WIDTH` wide and the panes fill its
@@ -35,7 +34,7 @@ const BAR_CLEARANCE: f32 = 16.0;
 /// Three panes side by side, each over long fixture text and each with its own scrollbar:
 ///
 /// 1. a `ScrollHandle` body with [`scroll::bar`], the file view's and the CI log's bar;
-/// 2. a `ListState` body with [`list_scrollbar`], the chat transcript's bar;
+/// 2. a `ListState` body with Ely's `Scrollbar` over the list, the chat transcript's bar;
 /// 3. a wide body with [`horizontal_scroll::bar`], the diff and Preview's bar along the bottom.
 ///
 /// Each bar sits under the debug selector `probe-bar-<n>`. Later tasks change what draws the
@@ -47,17 +46,15 @@ pub fn scroll_drag_view(_window: &mut Window, cx: &mut App) -> AnyView {
 struct ScrollDragProbe {
     handle: ScrollHandle,
     list: ListState,
-    list_bar: ListScrollbarState,
     wide_handle: ScrollHandle,
     wide_bar: HorizontalBarState,
 }
 
 impl ScrollDragProbe {
-    fn new(cx: &mut Context<Self>) -> Self {
+    fn new(_: &mut Context<Self>) -> Self {
         Self {
             handle: ScrollHandle::new(),
             list: ListState::new(ROWS, ListAlignment::Top, px(2048.0)),
-            list_bar: ListScrollbarState::new(Painter::of(cx)),
             wide_handle: ScrollHandle::new(),
             wide_bar: HorizontalBarState::default(),
         }
@@ -123,7 +120,7 @@ impl Render for ScrollDragProbe {
             )
             .child(bar_overlay(
                 2,
-                list_scrollbar("probe-bar-2", px(0.0), &self.list, &self.list_bar, &theme),
+                Scrollbar::new("probe-bar-2", &self.list, Axis::Vertical).into_any_element(),
             ));
 
         let wide = pane()

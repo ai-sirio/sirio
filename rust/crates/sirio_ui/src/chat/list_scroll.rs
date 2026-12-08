@@ -1,28 +1,15 @@
-//! The scrollbar for the transcript's virtualized list.
+//! The transcript's list: where it is scrolled to, the bar that moves it and the disc that
+//! jumps to its tail.
 //!
-//! Ely's `layout::Scrollbar` reads a gpui `ScrollHandle`, and the
-//! transcript is a `gpui::list` — it has no handle, but it answers the same
-//! three numbers (viewport, overflow, offset) through its own
-//! `*_for_scrollbar` hooks. This is a bar with the hooks in place of the
-//! handle: the geometry (`scroll::thumb`, `scroll::offset_for_thumb`,
-//! `MIN_THUMB`) and the drag payload (`ScrollbarDrag`) are
-//! [`crate::scroll`]'s, ported from bezel's, and the paint is [`Theme::ink`] — a
-//! scrollbar is a neutral overlay, not a toned surface. The strip and thumb
-//! keep the widths bezel's bar had, a pixel or two off Ely's.
-//!
-//! The list freezes its content height for the length of a thumb drag
-//! (`scrollbar_drag_started` / `_ended`), so rows measured mid-drag do not
-//! pull the thumb out from under the pointer.
+//! The bar is Ely's `layout::Scrollbar` over the list (`ScrollSource::List`), in a box of the
+//! track's own size ([`Chat::render_transcript_bar`]). Ely sizes the thumb from the rows it
+//! has measured and, through a drag, holds the end it found at the press; it does not freeze
+//! the list's content height as the bar this one replaced did.
 
-use std::{cell::Cell, rc::Rc};
-
-use crate::motion::Painter;
-use crate::scroll::{self, MIN_THUMB, ScrollbarDrag};
+use ely_gpui_component::{layout::Scrollbar, theme::ActiveTheme as _};
 use gpui::{
-    AnyElement, App, Context, DragMoveEvent, Empty, FollowMode, ListState, MouseButton, Pixels,
-    SharedString, Window, canvas, div, point, prelude::*, px,
+    AnyElement, App, Axis, Context, Empty, FollowMode, ListState, Window, div, prelude::*, px,
 };
-use sirio_theme::Theme;
 
 use super::Chat;
 
@@ -41,6 +28,41 @@ pub(super) fn sits_at_scroll_end(list: &ListState) -> bool {
 }
 
 impl Chat {
+    /// The transcript's scrollbar: Ely's, drawn over the list in a box that is the track's own
+    /// size (2 × Ely's scrollbar thickness) on the right edge of what it is laid over, 28 px
+    /// below that container's top edge (the transcript's own top padding) and exactly as tall as
+    /// the list's viewport. Ely measures the thumb's track from the viewport's height but draws
+    /// it from its parent's top to its bottom, so a box that reached past the list (over the
+    /// composer) would put the thumb off scale. The box carries the selector
+    /// `chat-transcript-bar`: Ely gives every thumb one selector, which gpui keeps for the last
+    /// one painted, so a test finds this bar by its box.
+    ///
+    /// Nothing is drawn while the content fits. The box is read from the list as the last frame
+    /// left it, which is all a render pass can see; Ely asks for one more frame when the list's
+    /// fresh layout disagrees, so the bar is right on the frame after it first appears.
+    pub(super) fn render_transcript_bar(&self, window: &Window, cx: &App) -> AnyElement {
+        let track = cx
+            .theme()
+            .scrollbar_thickness()
+            .to_pixels(window.rem_size())
+            * 2.0;
+        div()
+            .debug_selector(|| "chat-transcript-bar".into())
+            .absolute()
+            .top(px(28.0))
+            .right_0()
+            .w(track)
+            .h(self.list_state.viewport_bounds().size.height)
+            // Not `chat-transcript`, the id of the transcript beside it: Ely sets its id on the track,
+            // and two elements of one id under one parent share their interaction state.
+            .child(Scrollbar::new(
+                "chat-transcript-bar",
+                &self.list_state,
+                Axis::Vertical,
+            ))
+            .into_any_element()
+    }
+
     /// The "jump to latest" affordance, for a list: nothing while the
     /// reader is at the newest row (`Chat::at_newest_row`), a disc floating over the list's bottom
     /// edge once the reader scrolls away. Laid inside the transcript
@@ -86,152 +108,4 @@ impl Chat {
             )
             .into_any_element()
     }
-}
-
-/// bezel's own strip and thumb widths (`scroll.rs`, private there).
-const TRACK: f32 = 10.0;
-const THUMB: f32 = 6.0;
-
-/// Where in the thumb a drag was grabbed — bezel's `ScrollbarState`, whose
-/// grab cell is private, re-stated for a list.
-#[derive(Clone)]
-pub(crate) struct ListScrollbarState {
-    grab: Rc<Cell<Option<Pixels>>>,
-    /// A drag runs in event-dispatch context, where the window cannot
-    /// resolve which view is asking — so the bar carries its own.
-    painter: Painter,
-}
-
-impl ListScrollbarState {
-    pub(crate) fn new(painter: Painter) -> Self {
-        Self {
-            grab: Rc::new(Cell::new(None)),
-            painter,
-        }
-    }
-
-    /// Whether a thumb drag is in flight.
-    pub(crate) fn dragging(&self) -> bool {
-        self.grab.get().is_some()
-    }
-
-    /// One drag move of the thumb: filter the gesture to this bar's track,
-    /// then translate the pointer into a list offset.
-    fn drag(
-        &self,
-        track_id: &SharedString,
-        list: &ListState,
-        event: &DragMoveEvent<ScrollbarDrag>,
-        cx: &mut App,
-    ) {
-        if event.drag(cx).0 != *track_id {
-            return;
-        }
-        let viewport = list.viewport_bounds().size.height;
-        let max_offset = list.max_offset_for_scrollbar().y;
-        let offset = list.scroll_px_offset_for_scrollbar().y;
-        let Some(range) = scroll::thumb(viewport, max_offset, offset, MIN_THUMB) else {
-            return;
-        };
-        let size = range.end - range.start;
-        let pointer = event.event.position.y - event.bounds.top();
-        // First move of this drag: the thumb is still where the press
-        // landed on it, so the grab is simply the difference. Held for the
-        // rest of the gesture, and the list's content height with it.
-        let grab = self.grab.get().unwrap_or_else(|| {
-            let grab = (pointer - range.start).clamp(px(0.0), size);
-            self.grab.set(Some(grab));
-            list.scrollbar_drag_started();
-            grab
-        });
-        let offset = scroll::offset_for_thumb(pointer - grab, viewport, max_offset, size);
-        list.set_offset_from_scrollbar(point(px(0.0), offset));
-        self.painter.notify(cx);
-    }
-}
-
-/// The bar: an overlay strip along the right edge of whatever it is laid
-/// over, `top` below that container's top edge and exactly as tall as the
-/// list's viewport — the track *is* the viewport, in the coordinates
-/// `scroll::thumb` answers in. Nothing at all when the content fits.
-///
-/// Its geometry comes from the list as the *last* frame left it, which is
-/// all a render pass can see; the canvas at the end asks for one more frame
-/// when the list's fresh layout disagrees, so the bar is right on the frame
-/// after it first appears rather than whenever something else repaints.
-pub(crate) fn list_scrollbar(
-    id: impl Into<SharedString>,
-    top: Pixels,
-    list: &ListState,
-    state: &ListScrollbarState,
-    theme: &Theme,
-) -> AnyElement {
-    let id = id.into();
-    let viewport = list.viewport_bounds().size.height;
-    let max_offset = list.max_offset_for_scrollbar().y;
-    let offset = list.scroll_px_offset_for_scrollbar().y;
-    let Some(range) = scroll::thumb(viewport, max_offset, offset, MIN_THUMB) else {
-        return Empty.into_any_element();
-    };
-    let size = range.end - range.start;
-    let dragging = state.dragging();
-    let (rest, hover, held) = (theme.ink(0.2), theme.ink(0.32), theme.ink(0.38));
-
-    let track_id = id.clone();
-    let drag_list = list.clone();
-    let drag_state = state.clone();
-    let release_state = state.clone();
-    let release_list = list.clone();
-    let released = move |_: &gpui::MouseUpEvent, _: &mut Window, _: &mut App| {
-        release_state.grab.set(None);
-        release_list.scrollbar_drag_ended();
-    };
-    let fresh_list = list.clone();
-
-    let track_selector = format!("{id}-track");
-    let thumb_selector = format!("{id}-thumb");
-    div()
-        .id(SharedString::from(format!("{id}-track")))
-        .debug_selector(move || track_selector.clone())
-        .absolute()
-        .top(top)
-        .right_0()
-        .h(viewport)
-        .w(px(TRACK))
-        .flex()
-        .justify_center()
-        .on_drag_move(move |event, _, cx| {
-            drag_state.drag(&track_id, &drag_list, event, cx);
-        })
-        // Both, because a release can land anywhere on screen; a grab left
-        // set would make the next press continue the last gesture.
-        .on_mouse_up(MouseButton::Left, released.clone())
-        .on_mouse_up_out(MouseButton::Left, released)
-        .child(
-            div()
-                .id(SharedString::from(format!("{id}-thumb")))
-                .debug_selector(move || thumb_selector.clone())
-                .absolute()
-                .top(range.start)
-                .h(size)
-                .w(px(THUMB))
-                .rounded_full()
-                .bg(if dragging { held } else { rest })
-                .hover(|s| s.bg(hover))
-                .on_drag(ScrollbarDrag(id.clone()), |_, _, _, cx| cx.new(|_| Empty)),
-        )
-        .child(
-            canvas(
-                move |_, window, _| {
-                    let fresh = fresh_list.viewport_bounds().size.height;
-                    if (fresh - viewport).abs() > px(0.5) {
-                        window.request_animation_frame();
-                    }
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .size_0(),
-        )
-        .into_any_element()
 }

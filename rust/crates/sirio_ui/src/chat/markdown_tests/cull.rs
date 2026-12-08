@@ -534,22 +534,22 @@ async fn a_width_change_draws_everything_once_and_settles_in_one_more_frame(
         cx.simulate_resize(size(px(640.0), px(700.0)));
         let first = chat.read_with(&cx.cx, |chat, _| Frame::look(chat));
         let stats = probe::stats();
-        let more = scheduled(cx);
+        // The frames the window holds are not all the body's: the sideways bars and the
+        // transcript's bar each ask for one when their geometry moves, in either mode.
+        scheduled(cx);
         refresh_frame(cx);
         refresh_frame(cx);
         let settled = chat.read_with(&cx.cx, |chat, _| Frame::look(chat));
-        results.push((first, stats, more, settled));
+        results.push((first, stats, settled));
         probe::culling(true);
     }
-    let (_, _, _, full) = &results[0];
-    let (first, stats, more, settled) = &results[1];
+    let (_, _, full) = &results[0];
+    let (first, stats, settled) = &results[1];
     assert!(stats.widened >= 1, "the first frame drew every block again: {stats:?}");
     assert_eq!(stats.per_pass.first(), Some(&0), "nothing was stood in for in it: {stats:?}");
     assert!(!first.visible().is_empty(), "the window shows text");
-    // The full draw's frames are the sideways bars' own requests; the culled body asks for one
-    // more, for the new width's heights.
-    let full_more = results[0].2;
-    assert!(*more > full_more, "the culled body asked for a frame: {more} against {full_more}");
+    // The culled body asks for one more frame, for the new width's heights: read where it asks.
+    assert!(stats.again >= 1, "the culled body asked for a frame: {stats:?}");
     assert_eq!(
         settled.item, full.item,
         "the item is as tall as a full draw's after one more frame"

@@ -454,12 +454,15 @@ pub(crate) mod probe {
         pub redrawn: usize,
         /// Of those, the ones that drew everything (a width change).
         pub widened: usize,
+        /// Of those, the ones that asked for one more frame: the heights they took were of
+        /// another width, and the next frame measures them at this one.
+        pub again: usize,
     }
 
     thread_local! {
         pub(super) static ON: Cell<bool> = const { Cell::new(true) };
         static STATS: RefCell<Stats> = RefCell::new(Stats {
-            stood: 0, last: 0, per_pass: Vec::new(), redrawn: 0, widened: 0,
+            stood: 0, last: 0, per_pass: Vec::new(), redrawn: 0, widened: 0, again: 0,
         });
     }
 
@@ -484,11 +487,12 @@ pub(crate) mod probe {
         });
     }
 
-    pub(super) fn redrew(widened: bool) {
+    pub(super) fn redrew(widened: bool, again: bool) {
         STATS.with(|cell| {
             let mut now = cell.borrow_mut();
             now.redrawn += 1;
             now.widened += usize::from(widened);
+            now.again += usize::from(again);
         });
     }
 }
@@ -496,10 +500,10 @@ pub(crate) mod probe {
 #[cfg(not(test))]
 mod probe {
     pub(super) fn passed(_stood: usize) {}
-    pub(super) fn redrew(_widened: bool) {}
+    pub(super) fn redrew(_widened: bool, _again: bool) {}
 }
 
 /// Notes that a pass drew again in the same frame (for the tests' probe).
-pub(super) fn redrew(widened: bool) {
-    probe::redrew(widened);
+pub(super) fn redrew(widened: bool, again: bool) {
+    probe::redrew(widened, again);
 }
