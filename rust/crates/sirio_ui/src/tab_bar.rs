@@ -1,6 +1,6 @@
 //! The centre-pane tab strip and its new-tab menu.
 
-use ely_gpui_component::menus::{Hang, layer};
+use ely_gpui_component::menus::{Hang, Menu, MenuItem, MenuPanel, layer};
 use gpui::{
     Anchor, App, Bounds, Context, FocusHandle, KeyBinding, Pixels, Render, Window, actions,
     canvas, div, point, prelude::*, px, text,
@@ -127,40 +127,30 @@ impl TabContextItem {
     }
 }
 
-/// Draws a tab context menu and emits only actions for enabled rows.
-pub fn render_tab_context_menu<T: 'static>(
+/// Draws a tab context menu and emits only actions for enabled rows: Ely's
+/// panel takes no press on a disabled one.
+pub fn render_tab_context_menu(
     items: Vec<TabContextItem>,
     on_action: Rc<dyn Fn(TabContextAction, &mut Window, &mut App)>,
     theme: Theme,
-    cx: &Context<T>,
 ) -> impl IntoElement {
-    let mut menu = menu_card("tab-context-menu", cx)
-        .debug_selector(|| "tab-context-menu".to_owned())
-        .w(theme.spacing.menu_width);
-
+    let mut menu = Menu::new();
     for item in items {
         if item.separator_before {
-            menu = menu.child(divider(cx));
+            menu = menu.separator();
             continue;
         }
-
-        let action = item.action;
-        let enabled = item.enabled;
-        let selector = item.selector.clone();
-        let selector_for_debug = selector.clone();
-        let mut row = menu_row(format!("tab-command-{selector}"), false, !enabled, cx)
-            .debug_selector(move || format!("tab-command-{selector_for_debug}"))
-            .w_full()
-            .child(menu_label(item.label));
-
-        if enabled {
-            let callback = on_action.clone();
-            row = row.on_click(move |_, window, cx| callback(action, window, cx));
-        }
-        menu = menu.child(row);
+        let (action, callback) = (item.action, on_action.clone());
+        menu = menu.item(
+            MenuItem::new(item.label)
+                .selectors(format!("tab-command-{}", item.selector), None)
+                .disabled(!item.enabled)
+                .on_click(move |window, cx| callback(action, window, cx)),
+        );
     }
-
-    menu
+    MenuPanel::new("tab-context-menu", menu)
+        .selector("tab-context-menu")
+        .width(theme.spacing.menu_width)
 }
 
 /// Whether an agent whose source resolved to `source` can open a chat
@@ -1687,7 +1677,6 @@ mod tests {
                 self.items.clone(),
                 Rc::new(move |action, _, _| actions.borrow_mut().push(action)),
                 *Theme::get(_cx),
-                _cx,
             )
         }
     }

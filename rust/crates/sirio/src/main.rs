@@ -27834,12 +27834,7 @@ impl SirioWorkspace {
             .on_mouse_down_out(move |_, _, cx| {
                 dismiss_entity.update(cx, |workspace, cx| workspace.dismiss_tab_menu(cx));
             })
-            .child(render_tab_context_menu(
-                self.tab_context_items(),
-                on_action,
-                theme,
-                cx,
-            ));
+            .child(render_tab_context_menu(self.tab_context_items(), on_action, theme));
         #[cfg(test)]
         let menu = menu.when_some(shell_paint_probe("tab-context-menu", cx), |this, probe| {
             this.child(probe)
