@@ -136,7 +136,7 @@ A match on a frame that should differ would mean its surface was not reached. No
 | 7 | Settings empty state | Swapped to Ely's `EmptyState` in a wrapper that keeps the selector | `settings-agents-empty`, `settings-git-hosting` differ |
 | 8 | Settings page header | The count arm deleted; Ely's `Page` is not adopted | `settings-agents`, `settings-language-servers` match |
 | 9 | Worktree picker | Swapped to Ely's `SearchableMenu`. `combobox.rs` is gone, and with it the three theme tokens that only it read (`sirio.select_value_text`, `sirio.field_fill`, `radii.select_trigger`) | `worktree-picker`, `worktree-picker-open` differ |
-| 10 | Menus | `Popup` is a slim open-state holder (no exit animation, no closing state); the sidebar's add project, view and worktree close menus and the tab context menu are drawn by `layer` and `MenuPanel`; the bell's card is placed by `layer` (`hang_below_end` is gone) | the four converted frames differ; the bell's frame matches |
+| 10 | Menus | `Popup` is a slim open-state holder (no exit animation, no closing state); four menus have their rows on Ely's `MenuPanel` (the sidebar's add project, view and worktree close menus and the tab context menu); the worktree close menu is hung by Ely's `layer`, the other three by Sirio's own `hang_below`; the bell keeps Sirio's rows and is hung by `layer` (`hang_below_end` is gone) | the four converted frames differ; the bell's frame matches |
 
 ### Kept surface 3: the Markdown sideways bar
 
@@ -166,11 +166,16 @@ Two gate tests in `rust/crates/sirio_ui/src/chat/mod.rs` pin it:
 
 - **The "+" new-tab menu** stays on Sirio's rows. Its `menuTerminal` rectangle, which `test-primary-rail-e2e.sh` reads, cannot
   be measured from a `MenuItem` in a running app, and its 113-line inline chat picker sits between its rows, where
-  `MenuPanel` has no slot. `hang_below` stays for its four callers.
+  `MenuPanel` has no slot. It is hung by Ely's `layer`, as before.
 - **The sidebar's context menu** stays: it carries an inline agent list between its rows.
 - **The sidebar's New Chat menu** stays: its rows carry tinted agent marks, and Ely's `MenuItem` is one line and an icon name.
 - **The bell's rows** stay Sirio's two-line entries. Only the placement moved to `layer`.
 - **The chat's two context menus** were already `MenuPanel`. They only lost the dead closing branch of `Popup`.
+
+How the menus are hung, so that rows and placement are not confused. Rows on Ely's `MenuPanel`: the view, add project, worktree
+close and tab context menus. Hung by Ely's `layer`: the worktree close menu, the sidebar's context menu, the bell and the "+"
+menu. Hung by Sirio's own `hang_below`, which stays with four callers: the view menu, the add project menu, the tab context
+menu (in `main.rs`) and the New Chat menu.
 
 ## Visible changes accepted under the "Aspetto di Ely" rule
 
@@ -303,7 +308,7 @@ parts add up to those two totals (1,500 + 493 + 3 = 1,996 and 592 + 1,264 + 4 = 
 | Product code (`sirio_ui`, `sirio_theme`, `sirio`, `sirio_terminal`) | 1,500 | 592 | -908 |
 | Tests (and the helpers only tests use) | 493 | 1,264 | +771 |
 | The two examples (`scroll_drag_probe`, `surfaces_probe`) | 3 | 4 | +1 |
-| Design estimate, product code | 1,250 | 215 | -1,035 (the design says about -1,050) |
+| Design estimate, product code (its table's total) | 1,250 | 215 | -1,035 (the design says about -1,050; its rows add up to -1,227 / +215, net -1,012) |
 
 How the lines were counted: a changed line is a test line when its file is a test file (under `tests/`, named
 `*_tests.rs`, `tests.rs` or `testing.rs`, or declared as an out-of-line `#[cfg(test)] mod`) or when it lies inside a
@@ -311,15 +316,21 @@ How the lines were counted: a changed line is a test line when its file is a tes
 other line of `rust/crates/**/src` is product. The counting script is not committed. No `#[test]`, `#[gpui::test]` or
 `TestAppContext` line was counted as product.
 
-Product code comes out at -908 net, 142 lines less than the design's estimate, for these reasons:
+Product code comes out at -908 net. That is 104 lines less saved than the design's rows add up to (-1,012), 127 less than
+its table's total (-1,035) and 142 less than its headline (about -1,050). The gap is the two surfaces that were kept, and the
+surfaces that were swapped did better than their estimate:
 
-- The estimate included surfaces 3 and 4 (about -280 / +13), which were kept.
-- More lines were added than estimated. The largest additions are in `scroll.rs` (+121: the `HorizontalBar` adapter over Ely's
-  bar, with its doc comments, about 90 lines, which replaces `horizontal_scroll.rs`, 83 product lines, and the old bar),
-  `sidebar/mod.rs` (+157), `changes.rs` (+107, where the bar scrolls through `DiffBarModel`), `popup.rs` (+41) and
-  `worktree_picker.rs` (+35).
-- Work outside the design's table is in the count: the terminal guard (-1 / +26) and the deletion of three dead theme tokens
-  (-53 / +1 in `sirio_theme`).
+- The design's rows for the swapped surfaces (1-2 and 5-10) add up to -947 / +202, net -745. Its rows for the kept surfaces 3
+  and 4 add up to -280 / +13, net -267. Those lines were never written.
+- Two pieces of work are outside the design's table: the terminal guard (-1 / +26) and the deletion of three dead theme
+  tokens (-53 / +1 in `sirio_theme`). Together they are -54 / +27, net -27.
+- Without them the swapped surfaces come to -1,446 / +565, net -881: 136 lines better than their estimate. So the gap is
+  267 (the kept surfaces) less 136 (the swaps saved more than estimated) less 27 (the work outside the table), which is 104.
+- Deletions and additions both overshot the estimate (-1,446 / +565 against -947 / +202 for the same surfaces) because a
+  rewritten line counts on both sides of the stat, as one deletion and one addition. The net is what to compare. The largest
+  additions are in `scroll.rs` (+121: the `HorizontalBar` adapter over Ely's bar, with its doc comments, about 90 lines,
+  which replaces `horizontal_scroll.rs`, 83 product lines, and the old bar), `sidebar/mod.rs` (+157), `changes.rs` (+107,
+  where the bar scrolls through `DiffBarModel`), `popup.rs` (+41) and `worktree_picker.rs` (+35).
 
 Tests are +771: the two keep-rule gates for surfaces 3 and 4 (+58 in `view_tests.rs`, +264 in `chat/mod.rs`), the
 no-selection tests of the horizontal bars and their shared helpers (`text_selection.rs` +120, `changes.rs` +194,
