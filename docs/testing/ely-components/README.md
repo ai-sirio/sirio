@@ -67,16 +67,20 @@ commits it produced, in order, on top of `2d96630cc`:
 | `e33c83edb` | Comments only: the bar's fade under reduced motion, the popup's press note, the bar drag helper, the pixel script's thumb docstring and one range comment |
 | `e8e38712c` | `Scripts/Tests/lib/bin-dir.sh`: the shared lock file is appended to (`9>>`), not truncated |
 | `42c553526` | `test-sidebar-shell-e2e.sh`: the restored sidebar width is checked as `abs(w - 300) <= 0.5` |
-| the commit after `42c553526` | This page, `docs/agents/e2e-tests.md`, `docs/THEME-PROVENANCE.md` and `THIRD_PARTY_NOTICES.md` |
+| `8ada6ef15` | This page, `docs/agents/e2e-tests.md`, `docs/THEME-PROVENANCE.md` and `THIRD_PARTY_NOTICES.md` |
+| `6ff070d7f` | `sirio_terminal`: a left release outside the pane also drops the selection's autoscroll task, so a later drag at the pane's edge can arm its own |
+| the commit after `6ff070d7f` | This page's last corrections and the sidebar grab test's assert message |
 
 None of them changes a frame or the result of the four E2Es that were not run again (the scroll drag probe, the Primary
 rail and the two chat scripts), and the 152 frames were not captured again:
 
 - The terminal change drops what a terminal pane sends to its guest, and the selection it extends, for a left drag whose
   press the pane did not see. No script here (the capture, the five E2Es) turns on mouse tracking in a guest or reads a
-  terminal's selection, and the capture's terminal-bar drags start on the bar, which anchors no selection. The one drag
-  across panes with the button held is the sidebar-shell E2E's resize of the sidebar, which was run again; the other four
-  press and release in place.
+  terminal's selection, and the capture's terminal-bar drags start on the bar, which anchors no selection. No frame and
+  no E2E has run on a binary holding the terminal changes (`bin-after` predates them, the sidebar-shell re-run below
+  included): their evidence is the gpui tests `a_left_release_with_no_press_before_it_is_not_reported_to_the_guest`,
+  `a_press_released_outside_the_pane_does_not_pass_a_later_lone_release` and
+  `a_drag_whose_press_the_pane_never_saw_sends_no_motion_to_the_guest`.
 - The other changes are test code, comments and docstrings (the pixel script's code is that of `ea76806d9`; an AST
   comparison with docstrings stripped finds no difference), the lock file's open mode (a build that no `--bin-dir` run
   makes) and one E2E assertion.
@@ -289,7 +293,7 @@ frames above.
 
 ## Known behaviour differences
 
-These change what a user sees or does and are not in the frames. The final review of the whole branch sent the four
+These change what a user sees or does and are not in the frames. The final review of the whole branch sent the five
 marked **Awaiting Enzo's decision** to him as product calls; nothing in the code was changed for them.
 
 - **The sidebar's bar** flashes for about 1.2 s when its list reappears (switching Projects and Sessions, showing the
@@ -390,8 +394,8 @@ shared guard, `Scripts/Tests/lib/bin-dir.sh`) changed all five scripts: plumbing
 123 checks) are those of the baselines. Besides that, `test-scroll-drag-probe.sh` was changed for the probe's pane 3 (Ely's
 bar, grabbed 9 px in), and `test-sidebar-shell-e2e.sh` gained the checks of the view menu's check mark in its lead slot (the
 title menu is now captured in both views) and of the bell's card placement in a 420 px sidebar, and had two comments
-updated for the bar's 320 ms fade. The comparison of success lines is therefore of the final scripts on the final
-binary against the first scripts on the first binary. The probe's measurements (the lines that begin with
+updated for the bar's 320 ms fade. The comparison of success lines is therefore of the final scripts on `bin-after`
+(the product of `b397ecc4e`) against the first scripts on `bin-before`. The probe's measurements (the lines that begin with
 `bar`, `drag` and `appearance`) are the same text in both runs.
 
 ### Not run, and why

@@ -9254,8 +9254,8 @@ mod tests {
         cx.simulate_mouse_up(at(80.0), gpui::MouseButton::Left, Modifiers::none());
         assert!(
             wheeled - dragged >= px(20.0),
-            "dragging the faded bar's thumb scrolls the list well past where the wheel left it: \
-             {wheeled:?} -> {dragged:?}"
+            "dragging the bar's thumb once the idle clock has run out scrolls the list well past \
+             where the wheel left it: {wheeled:?} -> {dragged:?}"
         );
     }
 
