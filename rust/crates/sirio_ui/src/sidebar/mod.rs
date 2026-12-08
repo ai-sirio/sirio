@@ -36,7 +36,7 @@ use sirio_theme::{AgentBrandColor, Theme, Typography};
 
 use crate::caret;
 use crate::loading;
-use crate::popup::{HANG_GAP, Popup, hang_below, hang_below_end, menu_card, menu_label, menu_row};
+use crate::popup::{HANG_GAP, Popup, hang_below, menu_card, menu_label, menu_row};
 use crate::project_forms::{
     CloneForm, CloneFormEvent, CloneJob, CloneJobEvent, CreateForm, CreateFormEvent, CreateJob,
     CreateJobEvent, clone_failure_notice,
@@ -911,9 +911,9 @@ pub struct Sidebar {
     /// When the bell opened (Unix ms): its entries' ages are read at this
     /// instant, so the list does not tick while it is open.
     bell_opened_at_ms: i64,
-    /// The bell's drawn bottom edge, window y, from its last paint: the card
-    /// hangs under it and is bounded by what is left below.
-    bell_bottom: std::rc::Rc<std::cell::Cell<Pixels>>,
+    /// The bell's drawn box, window coordinates, from its last paint: the card
+    /// hangs under its right edge and is bounded by what is left below.
+    bell_bounds: std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>,
     /// The resolved launch source per adapter id, pushed by the host beside
     /// the tab bar's copy, so the worktree menu's New Chat offers exactly
     /// the agents the + menu does.
@@ -983,6 +983,9 @@ pub struct Sidebar {
 
 /// Space kept between the bell's card and the window's bottom edge.
 const BELL_MENU_MARGIN: Pixels = px(8.0);
+
+/// The bell's card is this wide, so Ely's layer can hang it from the bell's right edge.
+const BELL_MENU_WIDTH: Pixels = px(280.0);
 
 /// What choosing a session emits, whichever list it was chosen from.
 pub(super) fn session_event(target: SessionTarget) -> SidebarEvent {
@@ -1383,7 +1386,7 @@ impl Sidebar {
             new_chat_menu: Popup::default(),
             current_worktree: None,
             bell_opened_at_ms: 0,
-            bell_bottom: Default::default(),
+            bell_bounds: Default::default(),
             chat_launch_sources: std::collections::BTreeMap::new(),
             project_form: None,
             clones_in_flight: Vec::new(),
@@ -1500,7 +1503,7 @@ impl Sidebar {
             new_chat_menu: Popup::default(),
             current_worktree: None,
             bell_opened_at_ms: 0,
-            bell_bottom: Default::default(),
+            bell_bounds: Default::default(),
             chat_launch_sources: std::collections::BTreeMap::new(),
             project_form: None,
             clones_in_flight: Vec::new(),
@@ -4467,17 +4470,8 @@ impl Sidebar {
                 .iter()
                 .map(|(reason, row)| (*reason, (*row).clone()))
                 .collect::<Vec<_>>();
-            Self::render_bell_menu(
-                &self.probe.bell_menu,
-                cx.entity(),
-                rows,
-                self.bell_opened_at_ms,
-                (window_height - self.bell_bottom.get() - HANG_GAP - BELL_MENU_MARGIN)
-                    .max(px(120.0)),
-                *theme,
-                cx,
-            )
-            .into_any_element()
+            self.render_bell_menu(cx.entity(), rows, window_height, *theme, cx)
+                .into_any_element()
         });
         div()
             .id("sidebar-bell")
@@ -4501,10 +4495,16 @@ impl Sidebar {
             )
             .child(button)
             .child({
-                let bottom = self.bell_bottom.clone();
-                gpui::canvas(move |bounds, _, _| bottom.set(bounds.bottom()), |_, _, _, _| {})
-                    .absolute()
-                    .size_full()
+                let bell = self.bell_bounds.clone();
+                // The canvas covers the bell, and the menu hangs from the box
+                // it measured on the last paint: a bell that moved asks for the
+                // frame that puts the menu under it.
+                let measure = move |bounds, window: &mut Window, _: &mut App| {
+                    if bell.replace(bounds) != bounds {
+                        window.request_animation_frame();
+                    }
+                };
+                gpui::canvas(measure, |_, _, _, _| {}).absolute().inset_0()
             })
             .when_some(dot, |this, dot| this.child(dot))
             .when_some(menu, |this, menu| this.child(menu))
@@ -4512,20 +4512,21 @@ impl Sidebar {
     }
 
     fn render_bell_menu(
-        bell_menu_probe: &ProbeCell,
+        &self,
         entity: gpui::Entity<Self>,
         entries: Vec<(sessions::BellReason, sessions::SessionRow)>,
-        opened_at_ms: i64,
-        max_height: Pixels,
+        window_height: Pixels,
         theme: Theme,
         cx: &App,
     ) -> impl IntoElement {
         let outside = entity.clone();
+        let bell = self.bell_bounds.get();
+        let top = bell.bottom() + HANG_GAP;
         let mut card = menu_card("sidebar-bell-menu", cx)
             .debug_selector(|| "sidebar-bell-menu".to_owned())
-            .child(probe_canvas(bell_menu_probe))
-            .w(px(280.0))
-            .max_h(max_height)
+            .child(probe_canvas(&self.probe.bell_menu))
+            .w(BELL_MENU_WIDTH)
+            .max_h((window_height - top - BELL_MENU_MARGIN).max(px(120.0)))
             .overflow_y_scroll()
             .text_size(theme.typography.ui_size)
             .on_mouse_down_out(move |_, _, cx| {
@@ -4552,7 +4553,9 @@ impl Sidebar {
                 sessions::BellReason::Unread => theme.ely.info,
             };
             let place = format!("{} \u{b7} {}", row.project, row.branch);
-            let age = row.at.map(|at| sessions::relative_time(opened_at_ms, at));
+            let age = row
+                .at
+                .map(|at| sessions::relative_time(self.bell_opened_at_ms, at));
             card = card.child(
                 menu_row(gpui::SharedString::from(selector.clone()), false, false, cx)
                     .debug_selector(move || selector.clone())
@@ -4596,7 +4599,14 @@ impl Sidebar {
                     ),
             );
         }
-        hang_below_end("sidebar-bell-menu-layer", HANG_GAP, card, cx)
+        // A box of no size, as `hang_below` keeps its layer in, so the layer
+        // takes no room in the bell's flow.
+        div().absolute().size_0().child(layer(
+            "sidebar-bell-menu-layer",
+            Hang::At(gpui::point(bell.right() - BELL_MENU_WIDTH, top)),
+            card,
+            cx,
+        ))
     }
 
     fn render_view_menu(
