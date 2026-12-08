@@ -25,7 +25,6 @@ use crate::ansi_log::{self, LogColor, LogDoc, LogFlavor, LogStyle, Mark};
 use crate::change_request_tab::Slot;
 use crate::ely_ui;
 use crate::forge_source;
-use crate::horizontal_scroll::HorizontalBarState;
 use crate::text_selection::selectable_text;
 
 /// How often a running job's log is read again while the tab is drawn.
@@ -54,7 +53,6 @@ pub struct CiLogTab {
     folded: BTreeSet<usize>,
     folds_chosen: bool,
     scroll: UniformListScrollHandle,
-    horizontal_bar: HorizontalBarState,
     load_task: Option<Task<()>>,
     /// A read is on its way: a tick waits for it rather than starting a
     /// second download of the same log beside it.
@@ -84,7 +82,6 @@ impl CiLogTab {
             folded: BTreeSet::new(),
             folds_chosen: false,
             scroll: UniformListScrollHandle::new(),
-            horizontal_bar: Default::default(),
             load_task: None,
             loading: false,
             connect_task: None,
@@ -591,8 +588,7 @@ impl CiLogTab {
         body.child(div().flex_1().min_h(px(0.0)).relative()
             .child(list)
             .child(crate::scroll::bar("ci-log-bar", &handle))
-            .child(crate::scroll::horizontal_bar("ci-log-horizontal-bar", &handle,
-                &self.horizontal_bar, theme, entity.clone())))
+            .child(crate::scroll::horizontal_bar("ci-log-horizontal-bar", &handle)))
             .into_any_element()
     }
 
@@ -635,5 +631,96 @@ impl CiLogTab {
                     }).collect())));
         }
         rendered.into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::text_selection::testing;
+    use gpui::{TestAppContext, point};
+
+    /// A press that starts on the log's sideways bar, and the drag after it, scroll the lines
+    /// and start no text selection: the bar is the track's, never the log's text. The pointer
+    /// wanders up over the first line during the drag, as a hand does.
+    #[gpui::test]
+    async fn a_drag_on_the_sideways_bar_scrolls_the_log_and_selects_nothing(
+        cx: &mut TestAppContext,
+    ) {
+        let log: String = (0..60)
+            .map(|row| format!("line {row:03} {}\n", "x".repeat(300)))
+            .collect();
+        cx.update(crate::ely::init);
+        let (tab, _, cx) = testing::host(cx, move |_, _| {
+            let reference = ChangeRef {
+                forge: Forge::GitHub,
+                host: "github.com".into(),
+                project: "owner/repo".into(),
+                number: 1,
+            };
+            let job = CheckJob {
+                job_id: 1,
+                run_id: None,
+                retryable: false,
+            };
+            let mut tab = CiLogTab::new(reference, job, "test".into(), None);
+            // Loaded and complete: the render neither connects nor ticks.
+            tab.started = true;
+            tab.log.finish(Ok(Loaded {
+                doc: ansi_log::parse(log.as_bytes(), LogFlavor::GitHub),
+                dropped: 0,
+                complete: true,
+                published: true,
+            }));
+            tab
+        });
+        // The bar is drawn from the geometry the frame before left: a second frame.
+        for _ in 0..3 {
+            cx.run_until_parked();
+            cx.update(|window, cx| {
+                window.refresh();
+                window.simulate_next_frame(cx);
+            });
+        }
+        cx.run_until_parked();
+
+        let lines = cx
+            .debug_bounds("ci-log-lines")
+            .expect("the log's lines are drawn");
+        let track = cx
+            .debug_bounds("ci-log-horizontal-bar-track")
+            .expect("lines wider than the pane show a horizontal bar");
+        let line = lines.top() + px(10.0);
+
+        testing::reset_clipboard(cx);
+        testing::drag_bar_over_content(cx, track, line);
+        let x = tab.read_with(&cx.cx, |tab, _| {
+            tab.scroll.0.borrow().base_handle.offset().x
+        });
+        assert!(
+            x <= px(-20.),
+            "the lines did not scroll sideways: their offset is {x:?}"
+        );
+        cx.simulate_keystrokes("ctrl-c");
+        assert_eq!(
+            testing::clipboard(cx).as_deref(),
+            Some(testing::SENTINEL),
+            "a drag on the bar selected text"
+        );
+
+        // The canary: a drag that starts in the text does select it, or the silence above proves
+        // nothing.
+        testing::reset_clipboard(cx);
+        testing::drag(
+            cx,
+            point(lines.left() + px(80.0), line),
+            point(lines.right() - px(30.0), line),
+        );
+        cx.simulate_keystrokes("ctrl-c");
+        assert_ne!(
+            testing::clipboard(cx).as_deref(),
+            Some(testing::SENTINEL),
+            "a drag in the text selects it"
+        );
     }
 }

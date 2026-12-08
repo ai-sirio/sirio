@@ -1,11 +1,11 @@
 // The thumb maths, the drag payload and the follow-the-tail state are ported from bezel-ui 0.1.4
-// (MIT); see THIRD_PARTY_NOTICES.md. The two bars over a `ScrollHandle` are Sirio's own.
+// (MIT); see THIRD_PARTY_NOTICES.md.
 //! The maths Sirio's own scrollbars share, the drag payload they pass, the two
-//! generic bars over a `ScrollHandle`, and the state that keeps a view pinned
+//! generic Ely bars over a scroll source, and the state that keeps a view pinned
 //! to the end of content that grows under it.
 //!
 //! The bars the app puts over a tracked surface are built here: [`bar`], Ely's
-//! vertical bar, and [`horizontal_bar`], Sirio's own horizontal one, each with
+//! vertical bar, and [`horizontal_bar`], its horizontal one, each with
 //! the canvas that stands in for it until the content first overflows. The
 //! terminal's and the transcript's are drawn elsewhere; what all of them have
 //! in common is here: where a thumb sits in its track, which scroll offset a
@@ -22,14 +22,14 @@
 
 use std::{cell::Cell, ops::Range, rc::Rc};
 
-use gpui::{
-    AnyElement, Axis, Entity, Pixels, ScrollHandle, SharedString, canvas, div, point, prelude::*,
-    px,
+use ely_gpui_component::{
+    layout::{ScrollModel, ScrollSource, Scrollbar},
+    theme::ActiveTheme as _,
 };
-
-use sirio_theme::Theme;
-
-use crate::horizontal_scroll::{self, HorizontalBarState};
+use gpui::{
+    AnyElement, App, Axis, Empty, Pixels, RenderOnce, ScrollHandle, SharedString, Window, canvas,
+    div, point, prelude::*, px,
+};
 
 /// Shortest a thumb may get, however long the document — below this it stops
 /// being something a pointer can catch.
@@ -229,20 +229,11 @@ pub(crate) fn bar(id: impl Into<SharedString>, handle: &ScrollHandle) -> AnyElem
 
 fn bar_with(id: impl Into<SharedString>, handle: &ScrollHandle, presence: f32) -> AnyElement {
     let id: SharedString = id.into();
-    let has_overflow = |handle: &ScrollHandle| {
-        thumb(
-            handle.bounds().size.height,
-            handle.max_offset().y,
-            handle.offset().y,
-            MIN_THUMB,
-        )
-        .is_some()
-    };
-    if !has_overflow(handle) {
+    if !overflows(handle, Axis::Vertical) {
         let watched = handle.clone();
         return canvas(
             move |_, window, _| {
-                if has_overflow(&watched) {
+                if overflows(&watched, Axis::Vertical) {
                     window.request_animation_frame();
                 }
             },
@@ -269,55 +260,99 @@ fn bar_with(id: impl Into<SharedString>, handle: &ScrollHandle, presence: f32) -
         .into_any_element()
 }
 
-/// The horizontal counterpart of [`bar`], for a surface wider than
-/// its viewport. The bar overlays the surface's own box, so it spans
-/// exactly the viewport it reports on and never reflows what is beneath
-/// it; a drag moves only X, leaving the vertical offset where it was.
-/// While there is nothing to show, the same canvas watch asks for the
-/// frame that paints the bar once the content first lays out wider.
-pub(crate) fn horizontal_bar<V: 'static>(
-    id: &'static str,
-    handle: &ScrollHandle,
-    state: &HorizontalBarState,
-    theme: &Theme,
-    entity: Entity<V>,
-) -> AnyElement {
-    let has_overflow = |handle: &ScrollHandle| {
-        thumb(
-            handle.bounds().size.width,
-            handle.max_offset().x,
-            handle.offset().x,
-            MIN_THUMB,
-        )
-        .is_some()
-    };
-    if !has_overflow(handle) {
-        let watched = handle.clone();
-        return canvas(
-            move |_, window, _| {
-                if has_overflow(&watched) {
-                    window.request_animation_frame();
-                }
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .size_full()
-        .into_any_element();
+/// Whether a scroll box overflows along `axis` by enough for a thumb to fit its track.
+fn overflows(handle: &ScrollHandle, axis: Axis) -> bool {
+    let (viewport, max_offset) = geometry(handle, axis);
+    thumb(viewport, max_offset, px(0.0), MIN_THUMB).is_some()
+}
+
+/// What a [`HorizontalBar`] moves: a box's handle, or a scroll its owner keeps.
+enum Along {
+    Handle(ScrollHandle),
+    Model(Rc<dyn ScrollModel>),
+}
+
+/// Ely's horizontal bar over one tracked surface, along the bottom of the positioned parent it is
+/// a child of, for a surface wider than its viewport: the horizontal counterpart of [`bar`]. The
+/// bar overlays the surface's own box, so it spans exactly the viewport it reports on and never
+/// reflows what is beneath it; a drag moves only X.
+///
+/// Ely's track is twice the theme's scrollbar thickness tall, and its thumb sits in the top half.
+/// A wrapper that covers exactly that track carries the selector `{id}-track`, which the
+/// drawn-frame tests find the bar by (every Ely thumb shares one selector, so none of them can),
+/// and which exists only while there is overflow to show. `id` names Ely's own track.
+///
+/// The bar can only draw from the geometry the *previous* frame left. While there is nothing to
+/// show, a canvas watches a handle for the frame that first lays the content out wider; while the
+/// bar is up, [`request_frame_when_geometry_moves`] does the same for a box that resizes or
+/// content that grows under it. A scroll the owner keeps has no box to watch: its owner's own
+/// frames draw the bar, and Ely's bar asks for one more when the model moves under it.
+#[derive(IntoElement)]
+pub(crate) struct HorizontalBar {
+    id: SharedString,
+    along: Along,
+}
+
+/// [`HorizontalBar`] over a box's `handle`.
+pub(crate) fn horizontal_bar(id: impl Into<SharedString>, handle: &ScrollHandle) -> HorizontalBar {
+    HorizontalBar {
+        id: id.into(),
+        along: Along::Handle(handle.clone()),
     }
-    let drag_handle = handle.clone();
-    horizontal_scroll::bar(
-        id,
-        handle.bounds().size.width,
-        handle.max_offset().x,
-        handle.offset().x,
-        state,
-        theme,
-        move |x, cx| {
-            drag_handle.set_offset(point(x, drag_handle.offset().y));
-            entity.update(cx, |_, cx| cx.notify());
-        },
-    )
+}
+
+/// [`HorizontalBar`] over a scroll its owner keeps.
+pub(crate) fn horizontal_bar_over(
+    id: impl Into<SharedString>,
+    model: impl ScrollModel + 'static,
+) -> HorizontalBar {
+    HorizontalBar {
+        id: id.into(),
+        along: Along::Model(Rc::new(model)),
+    }
+}
+
+impl RenderOnce for HorizontalBar {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (source, watched) = match self.along {
+            Along::Handle(handle) if !overflows(&handle, Axis::Horizontal) => {
+                return canvas(
+                    move |_, window, _| {
+                        if overflows(&handle, Axis::Horizontal) {
+                            window.request_animation_frame();
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_full()
+                .into_any_element();
+            }
+            Along::Handle(handle) => (ScrollSource::Handle(handle.clone()), Some(handle)),
+            Along::Model(model) if model.place(Axis::Horizontal, cx).is_none() => {
+                return Empty.into_any_element();
+            }
+            Along::Model(model) => (ScrollSource::Model(model), None),
+        };
+        let track = cx
+            .theme()
+            .scrollbar_thickness()
+            .to_pixels(window.rem_size())
+            * 2.0;
+        let selector = format!("{}-track", self.id);
+        div()
+            .debug_selector(move || selector.clone())
+            .absolute()
+            .left_0()
+            .right_0()
+            .bottom_0()
+            .h(track)
+            .child(Scrollbar::new(self.id, source, Axis::Horizontal).presence(1.0))
+            .children(
+                watched.map(|handle| request_frame_when_geometry_moves(&handle, Axis::Horizontal)),
+            )
+            .into_any_element()
+    }
 }
 
 // ---------------------------------------------------------------------------

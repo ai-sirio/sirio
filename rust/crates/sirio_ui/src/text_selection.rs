@@ -779,6 +779,31 @@ pub(crate) mod testing {
         clipboard(cx)
     }
 
+    /// A drag that starts on a horizontal bar's thumb and goes along the bar while the pointer
+    /// wanders up over the content at `line`, as a hand does. `bar` is the bar's track, where the
+    /// thumb sits at rest, in its first few pixels. The first move starts the drag, the second is
+    /// where a bar anchors its grab, the later ones are what it follows; the release is over the
+    /// content too, so a press the content's own handler heard would select from where it landed
+    /// to there.
+    pub(crate) fn drag_bar_over_content(
+        cx: &mut VisualTestContext,
+        bar: gpui::Bounds<Pixels>,
+        line: Pixels,
+    ) {
+        let from = point(bar.left() + px(8.0), bar.top() + px(3.0));
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+        for (step, y) in [(1.0, from.y), (2.0, from.y), (3.0, line), (4.0, line)] {
+            let to = point(from.x + px(20.0 * step), y);
+            cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+        }
+        cx.simulate_mouse_up(
+            point(from.x + px(80.0), line),
+            MouseButton::Left,
+            Modifiers::none(),
+        );
+        cx.run_until_parked();
+    }
+
     /// Drags across the whole element `selector` — from just inside its left
     /// edge to well past its right end, on its middle line — then presses
     /// Ctrl+C, and returns what the clipboard holds. The clipboard is set to
