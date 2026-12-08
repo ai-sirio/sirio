@@ -10,23 +10,16 @@
 //! because Sirio is watched from elsewhere — an agent runs for minutes while
 //! the user works in another window, and the sidebar bloom is what says it is
 //! still going.
-//!
-//! translateY is implemented as a relative-position `top` inset: taffy applies
-//! relative insets after layout, so — like a CSS transform — siblings never
-//! move.
 
 use std::{collections::HashMap, time::Duration, time::Instant};
 
-use gpui::{
-    Animation, AnimationElement, AnimationExt, App, Context, ElementId, EntityId, Global,
-    IntoElement, Styled, px,
-};
+use gpui::{App, Context, EntityId, Global};
 
 mod curve;
 mod hover;
 pub mod phase;
 
-pub use curve::{CubicBezier, EASE, EASE_TAILWIND};
+pub use curve::{CubicBezier, EASE_TAILWIND};
 pub use hover::{Fade, hover_listener, hover_t};
 pub use phase::*;
 
@@ -255,29 +248,4 @@ pub fn pulse_delta(period: Duration, painter: Painter, cx: &mut App) -> f32 {
     let epoch = *clock.epoch.get_or_insert(now);
     let period = period.as_secs_f32();
     ((now - epoch).as_secs_f32() / period).fract()
-}
-
-// ---------------------------------------------------------------------------
-// The menu exit
-// ---------------------------------------------------------------------------
-
-/// Popover-out: 0.1s — quicker than the entrance (exits should get out of the
-/// way; matches the Radix convention of a shorter close than open).
-pub const MENU_OUT: Duration = Duration::from_millis(100);
-
-/// Popover exit: fade to 0 + translateY 0→−2 over [`MENU_OUT`]. The eased
-/// progress `t` comes from the caller (computed off the popup's closing instant
-/// at render time): `with_animation`'s element-id-keyed clock replays from 0 on
-/// remount, and a replay mid-exit is a full-opacity flash. The wall-clock
-/// progress is monotonic by construction; the animation wrapper here only pumps
-/// frames for the exit's span, its own delta unused.
-pub fn menu_out<E>(id: impl Into<ElementId>, t: f32, element: E) -> AnimationElement<E>
-where
-    E: Styled + IntoElement + 'static,
-{
-    element.with_animation(
-        id,
-        Animation::new(MENU_OUT).with_easing(|delta| EASE.eval(delta)),
-        move |el, _| el.relative().opacity(1.0 - t).top(px(-2.0 * t)),
-    )
 }

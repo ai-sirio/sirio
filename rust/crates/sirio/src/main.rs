@@ -6186,8 +6186,8 @@ struct SirioWorkspace {
     /// `shellRects` read.
     shell_rects: Rc<shell_rects::ShellRects>,
     /// The tab the rail's peek shows (spec 2026-11-01-primary-rail §5), by
-    /// tab id. Closed with `close`, never `begin_close`: a dying card would
-    /// keep painting a live terminal after focus moved on.
+    /// tab id. It closes at once, so a card never keeps painting a live
+    /// terminal after focus moved on.
     primary_peek: sirio_ui::popup::Popup<usize>,
     /// Set when the peek opens; the render that draws it hands the peeked
     /// view focus on the next frame, because focus reads the last drawn frame.
@@ -27857,7 +27857,6 @@ impl SirioWorkspace {
                 format!("workspace-tab-menu-layer-{menu_tab_id}"),
                 sirio_ui::popup::HANG_GAP,
                 menu,
-                None,
                 cx,
             ))
     }

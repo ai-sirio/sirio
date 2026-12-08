@@ -14,11 +14,6 @@ impl Chat {
             .composer_context_menu
             .get()
             .expect("mounted composer context menu");
-        // A menu that is closing has no exit to play: it is gone at once, and
-        // takes no more clicks.
-        if self.composer_context_menu.closing_since().is_some() {
-            return div().into_any_element();
-        }
         let entity = cx.entity();
         let menu = ComposerContextItem::ALL
             .into_iter()
@@ -55,9 +50,6 @@ impl Chat {
             .transcript_context_menu
             .get()
             .expect("mounted transcript context menu");
-        if self.transcript_context_menu.closing_since().is_some() {
-            return div().into_any_element();
-        }
         let entity = cx.entity();
         let link = self.transcript_menu_link.as_deref();
         let items = TranscriptContextItem::ALL

@@ -37,7 +37,7 @@ use crate::markdown::{
     self, FileLinkInputs, MarkdownBlocks, Policy, SelectionHost, StreamingDoc, Surface, ViewFlags,
     markdown_view,
 };
-use crate::popup::{Filter, Popup, reap_popup};
+use crate::popup::{Filter, Popup};
 use crate::sidebar::icons::{Icon, IconElement, IconSize};
 
 #[cfg(test)]
@@ -6655,8 +6655,8 @@ impl Chat {
     }
 
     fn close_composer_context_menu(&mut self, cx: &mut Context<Self>) {
-        if self.composer_context_menu.begin_close() {
-            reap_popup(cx, |chat| &mut chat.composer_context_menu);
+        if self.composer_context_menu.is_open() {
+            self.composer_context_menu.close();
             cx.notify();
         }
     }
@@ -6710,8 +6710,8 @@ impl Chat {
     }
 
     fn close_transcript_context_menu(&mut self, cx: &mut Context<Self>) {
-        if self.transcript_context_menu.begin_close() {
-            reap_popup(cx, |chat| &mut chat.transcript_context_menu);
+        if self.transcript_context_menu.is_open() {
+            self.transcript_context_menu.close();
             cx.notify();
         }
     }

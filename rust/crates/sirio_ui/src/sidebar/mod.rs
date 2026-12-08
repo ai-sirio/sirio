@@ -36,9 +36,7 @@ use sirio_theme::{AgentBrandColor, Theme, Typography};
 
 use crate::caret;
 use crate::loading;
-use crate::popup::{
-    HANG_GAP, Popup, hang_below, hang_below_end, leaving, menu_card, menu_label, menu_row, reap_popup,
-};
+use crate::popup::{HANG_GAP, Popup, hang_below, hang_below_end, menu_card, menu_label, menu_row};
 use crate::project_forms::{
     CloneForm, CloneFormEvent, CloneJob, CloneJobEvent, CreateForm, CreateFormEvent, CreateJob,
     CreateJobEvent, clone_failure_notice,
@@ -1935,8 +1933,8 @@ impl Sidebar {
     }
 
     fn close_context_menu(&mut self, cx: &mut Context<Self>) {
-        if self.context_menu.begin_close() {
-            reap_popup(cx, |sidebar| &mut sidebar.context_menu);
+        if self.context_menu.is_open() {
+            self.context_menu.close();
             cx.notify();
         }
     }
@@ -2304,8 +2302,8 @@ impl Sidebar {
     }
 
     fn close_new_chat_menu(&mut self, cx: &mut Context<Self>) {
-        if self.new_chat_menu.begin_close() {
-            reap_popup(cx, |sidebar| &mut sidebar.new_chat_menu);
+        if self.new_chat_menu.is_open() {
+            self.new_chat_menu.close();
             cx.notify();
         }
     }
@@ -2332,22 +2330,22 @@ impl Sidebar {
     }
 
     fn close_bell_menu(&mut self, cx: &mut Context<Self>) {
-        if self.bell_menu.begin_close() {
-            reap_popup(cx, |sidebar| &mut sidebar.bell_menu);
+        if self.bell_menu.is_open() {
+            self.bell_menu.close();
             cx.notify();
         }
     }
 
     fn close_view_menu(&mut self, cx: &mut Context<Self>) {
-        if self.view_menu.begin_close() {
-            reap_popup(cx, |sidebar| &mut sidebar.view_menu);
+        if self.view_menu.is_open() {
+            self.view_menu.close();
             cx.notify();
         }
     }
 
     fn close_add_project_menu(&mut self, cx: &mut Context<Self>) {
-        if self.add_project_menu.begin_close() {
-            reap_popup(cx, |sidebar| &mut sidebar.add_project_menu);
+        if self.add_project_menu.is_open() {
+            self.add_project_menu.close();
             cx.notify();
         }
     }
@@ -3438,8 +3436,8 @@ impl Sidebar {
     }
 
     fn close_worktree_close_menu(&mut self, cx: &mut Context<Self>) {
-        if self.worktree_close_menu.begin_close() {
-            reap_popup(cx, |sidebar| &mut sidebar.worktree_close_menu);
+        if self.worktree_close_menu.is_open() {
+            self.worktree_close_menu.close();
             cx.notify();
         }
     }
@@ -4138,7 +4136,6 @@ impl Sidebar {
         cx: &App,
     ) -> impl IntoElement {
         let menu = popup.get().expect("mounted context menu").clone();
-        let closing = popup.closing_since();
         let remote_tracking = menu.remote_tracking.clone();
         let chat_picker_open = menu.chat_picker_open;
         let is_main = menu.is_main;
@@ -4217,12 +4214,7 @@ impl Sidebar {
         let card = card.on_mouse_down_out(move |_, _, cx| {
             entity.update(cx, |sidebar, cx| sidebar.close_context_menu(cx));
         });
-        layer(
-            "sidebar-context-menu-layer",
-            Hang::At(position),
-            leaving("sidebar-context-menu-layer", closing, card),
-            cx,
-        )
+        layer("sidebar-context-menu-layer", Hang::At(position), card, cx)
     }
 
     /// The agents New Chat expands into, indented under it as the + menu
@@ -4305,9 +4297,10 @@ impl Sidebar {
     ) -> gpui::AnyElement {
         let view = self.view;
         let entity = cx.entity();
-        let menu = self.view_menu.get().map(|_| {
-            Self::render_view_menu(&self.view_menu, entity, view, *theme, cx).into_any_element()
-        });
+        let menu = self
+            .view_menu
+            .get()
+            .map(|_| Self::render_view_menu(entity, view, *theme, cx).into_any_element());
         div()
             .debug_selector(|| "sidebar-header".to_owned())
             .relative()
@@ -4333,8 +4326,7 @@ impl Sidebar {
                     .text_size(theme.typography.scaled(13.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.ely.fg)
-                    .on_mouse_down(
-                        MouseButton::Left,
+                    .capture_any_mouse_down(
                         cx.listener(|this, _, _, _| this.view_menu.note_trigger_press()),
                     )
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_view_menu(cx)))
@@ -4396,7 +4388,6 @@ impl Sidebar {
                     "sidebar-new-chat-menu-layer",
                     HANG_GAP,
                     card,
-                    self.new_chat_menu.closing_since(),
                     cx,
                 ))
             }
@@ -4425,9 +4416,10 @@ impl Sidebar {
                     .when(enabled, |row| {
                         row.cursor_pointer()
                             .hover(|style| style.bg(theme.ely.hover))
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _, _, _| this.new_chat_menu.note_trigger_press()),
+                            .capture_any_mouse_down(
+                                cx.listener(|this, _, _, _| {
+                                    this.new_chat_menu.note_trigger_press()
+                                }),
                             )
                             .on_click(cx.listener(|this, _, _, cx| this.toggle_new_chat_menu(cx)))
                     })
@@ -4474,7 +4466,6 @@ impl Sidebar {
                 .map(|(reason, row)| (*reason, (*row).clone()))
                 .collect::<Vec<_>>();
             Self::render_bell_menu(
-                &self.bell_menu,
                 &self.probe.bell_menu,
                 cx.entity(),
                 rows,
@@ -4492,6 +4483,9 @@ impl Sidebar {
             .child(probe_canvas(&self.probe.bell))
             .relative()
             .flex_none()
+            .capture_any_mouse_down(
+                cx.listener(|this, _, _, _| this.bell_menu.note_trigger_press()),
+            )
             // The icon button prevents the default of its mouse-down, so it
             // never takes focus: without this, focus would stay in whatever
             // held it (a terminal running an agent) and Escape, which the
@@ -4499,10 +4493,7 @@ impl Sidebar {
             // would reach that instead of closing the popover.
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, _, window, cx| {
-                    this.bell_menu.note_trigger_press();
-                    this.context_menu_focus.focus(window, cx);
-                }),
+                cx.listener(|this, _, window, cx| this.context_menu_focus.focus(window, cx)),
             )
             .child(button)
             .child({
@@ -4517,7 +4508,6 @@ impl Sidebar {
     }
 
     fn render_bell_menu(
-        popup: &Popup<()>,
         bell_menu_probe: &ProbeCell,
         entity: gpui::Entity<Self>,
         entries: Vec<(sessions::BellReason, sessions::SessionRow)>,
@@ -4602,17 +4592,10 @@ impl Sidebar {
                     ),
             );
         }
-        hang_below_end(
-            "sidebar-bell-menu-layer",
-            HANG_GAP,
-            card,
-            popup.closing_since(),
-            cx,
-        )
+        hang_below_end("sidebar-bell-menu-layer", HANG_GAP, card, cx)
     }
 
     fn render_view_menu(
-        popup: &Popup<()>,
         entity: gpui::Entity<Self>,
         current: SidebarView,
         theme: Theme,
@@ -4662,17 +4645,10 @@ impl Sidebar {
             .on_mouse_down_out(move |_, _, cx| {
                 outside.update(cx, |sidebar, cx| sidebar.close_view_menu(cx));
             });
-        hang_below(
-            "sidebar-view-menu-layer",
-            HANG_GAP,
-            card,
-            popup.closing_since(),
-            cx,
-        )
+        hang_below("sidebar-view-menu-layer", HANG_GAP, card, cx)
     }
 
     fn render_add_project_menu(
-        popup: &Popup<()>,
         entity: gpui::Entity<Self>,
         theme: Theme,
         cx: &App,
@@ -4717,13 +4693,7 @@ impl Sidebar {
             .on_mouse_down_out(move |_, _, cx| {
                 entity.update(cx, |sidebar, cx| sidebar.close_add_project_menu(cx));
             });
-        hang_below(
-            "add-project-menu-layer",
-            HANG_GAP,
-            card,
-            popup.closing_since(),
-            cx,
-        )
+        hang_below("add-project-menu-layer", HANG_GAP, card, cx)
     }
 
     fn render_add_project_item(
@@ -4749,7 +4719,6 @@ impl Sidebar {
         cx: &App,
     ) -> impl IntoElement {
         let menu = popup.get().expect("mounted closure menu").clone();
-        let closing = popup.closing_since();
         let remote_reason = menu.remote_tracking.disabled_reason();
         let disk_entity = entity.clone();
         let remote_entity = entity.clone();
@@ -4814,7 +4783,7 @@ impl Sidebar {
         layer(
             "worktree-close-menu-layer",
             Hang::At(menu.position),
-            leaving("worktree-close-menu-layer", closing, card),
+            card,
             cx,
         )
     }
@@ -5072,15 +5041,10 @@ impl Render for Sidebar {
             )
             .into_any_element()
         });
-        let add_project_menu = self.add_project_menu.get().map(|_| {
-            Self::render_add_project_menu(
-                &self.add_project_menu,
-                entity.clone(),
-                theme,
-                cx,
-            )
-            .into_any_element()
-        });
+        let add_project_menu = self
+            .add_project_menu
+            .get()
+            .map(|_| Self::render_add_project_menu(entity.clone(), theme, cx).into_any_element());
         let project_form = self.project_form.clone();
         let reorder_drop_entity = entity.clone();
         let panel_width = self.panel_width;
@@ -5538,7 +5502,7 @@ impl Render for Sidebar {
                                         .items_center()
                                         .justify_center()
                                         .hover(|style| style.bg(theme.ely.hover).rounded(theme.radii.control))
-                                        .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, _| {
+                                        .capture_any_mouse_down(cx.listener(|this, _, _, _| {
                                             this.add_project_menu.note_trigger_press();
                                         }))
                                         .on_click(cx.listener(|this, _, _, cx| {
@@ -10406,6 +10370,39 @@ mod tests {
         cx.executor().advance_clock(std::time::Duration::from_secs(1));
         cx.run_until_parked();
         assert!(cx.debug_bounds("sidebar-new-chat-menu").is_none(), "escape closes it");
+    }
+
+    /// The title is the view menu's own trigger: the press that lands on it
+    /// while the card is open is also the card's outside press, which closes
+    /// the menu. The click that follows must find it closed and leave it so,
+    /// not open it again.
+    #[gpui::test]
+    async fn a_second_press_on_the_sidebar_title_closes_the_view_menu(cx: &mut TestAppContext) {
+        cx.update(Theme::init);
+        cx.update(crate::ely::init);
+        let window = cx.add_window(|_window, cx| sessions_fixture(cx));
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        cx.run_until_parked();
+
+        click_control(&mut cx, "sidebar-title");
+        assert!(
+            cx.debug_bounds("sidebar-view-menu").is_some(),
+            "the first press opens the menu"
+        );
+        click_control(&mut cx, "sidebar-title");
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+        assert!(
+            !window
+                .update(&mut cx, |s, _, _| s.view_menu.is_open())
+                .unwrap(),
+            "a second press on the title leaves the menu closed"
+        );
+        assert!(
+            cx.debug_bounds("sidebar-view-menu").is_none(),
+            "a second press on the title takes the menu away"
+        );
     }
 
     #[gpui::test]
