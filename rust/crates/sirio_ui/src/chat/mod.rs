@@ -22766,20 +22766,13 @@ two"
         cx.run_until_parked();
     }
 
-    /// Chooses a row of the composer's context menu and lets the menu leave.
-    /// A closing menu draws nothing (`render_composer_context_menu` returns an
-    /// empty element for it), so it is out of the frame and off the pointer at
-    /// once; the clock is still moved past the exit timer so the popup state
-    /// itself is reaped.
+    /// Chooses a row of the composer's context menu. The menu closes at once,
+    /// so the frame drawn after the click has no card.
     fn choose_composer_context_item(cx: &mut VisualTestContext, selector: &'static str) {
         let row = cx
             .debug_bounds(selector)
             .unwrap_or_else(|| panic!("{selector} is offered"));
         cx.simulate_click(row.center(), Modifiers::none());
-        cx.run_until_parked();
-        cx.cx
-            .executor()
-            .advance_clock(std::time::Duration::from_secs(1));
         cx.run_until_parked();
         refresh_frame(cx);
     }

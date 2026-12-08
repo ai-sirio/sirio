@@ -745,8 +745,10 @@ impl Render for TabBar {
             // Recorded in the capture phase, ahead of the card's own
             // `on_mouse_down_out`: that one closes the menu on this same press,
             // and a bubble listener would find it already closed.
-            .capture_any_mouse_down(cx.listener(|this, _, _, _| {
-                this.menu_open.note_trigger_press();
+            .capture_any_mouse_down(cx.listener(|this, event: &gpui::MouseDownEvent, _, _| {
+                if event.button == gpui::MouseButton::Left {
+                    this.menu_open.note_trigger_press();
+                }
             }))
             // Swallowing mouse-down here would stop GPUI ever pairing it
             // with the mouse-up into a click, so the menu never opened.

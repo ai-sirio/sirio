@@ -76,8 +76,14 @@ impl<T> Popup<T> {
     /// click handler cannot tell "this press dismissed it; stay closed" from
     /// "open fresh": a plain toggle closes and reopens it. The trigger is
     /// painted before the card it hangs, so its capture listener runs before
-    /// the card's. Every trigger click is preceded by a trigger mouse-down, so
-    /// the note is never stale.
+    /// the card's.
+    ///
+    /// Call it for a left press only: gpui pairs a click with the left button
+    /// alone, so another button's note would wait for a click that never
+    /// comes. A keyboard activation (Enter or Space on a focused trigger) is a
+    /// click with no press before it, so it finds no note and opens the popup.
+    /// A left press released off its trigger makes no click either, and its
+    /// note waits for the next left press on the trigger.
     pub fn note_trigger_press(&mut self) {
         self.pressed_while_open = self.inner.is_some();
     }

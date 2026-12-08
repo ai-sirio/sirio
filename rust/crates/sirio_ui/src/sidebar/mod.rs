@@ -2216,10 +2216,8 @@ impl Sidebar {
             .context_menu
             .get()
             .and_then(|menu| menu.remote_tracking.upstream().cloned());
-        // A chosen command is a completed transition, so unmount immediately;
-        // keeping the exit overlay alive would occlude an immediate follow-up
-        // right-click on the same row. Pointer dismissal still animates via
-        // `close_context_menu`.
+        // A chosen command is a completed transition: the menu is unmounted
+        // before the command runs.
         self.context_menu.close();
         self.new_chat_menu.close();
         cx.notify();
@@ -4326,9 +4324,11 @@ impl Sidebar {
                     .text_size(theme.typography.scaled(13.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.ely.fg)
-                    .capture_any_mouse_down(
-                        cx.listener(|this, _, _, _| this.view_menu.note_trigger_press()),
-                    )
+                    .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, _, _| {
+                        if event.button == MouseButton::Left {
+                            this.view_menu.note_trigger_press();
+                        }
+                    }))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_view_menu(cx)))
                     .child("Sirio")
                     .child(
@@ -4416,11 +4416,13 @@ impl Sidebar {
                     .when(enabled, |row| {
                         row.cursor_pointer()
                             .hover(|style| style.bg(theme.ely.hover))
-                            .capture_any_mouse_down(
-                                cx.listener(|this, _, _, _| {
-                                    this.new_chat_menu.note_trigger_press()
-                                }),
-                            )
+                            .capture_any_mouse_down(cx.listener(
+                                |this, event: &MouseDownEvent, _, _| {
+                                    if event.button == MouseButton::Left {
+                                        this.new_chat_menu.note_trigger_press();
+                                    }
+                                },
+                            ))
                             .on_click(cx.listener(|this, _, _, cx| this.toggle_new_chat_menu(cx)))
                     })
                     .when(!enabled, |row| {
@@ -4483,9 +4485,11 @@ impl Sidebar {
             .child(probe_canvas(&self.probe.bell))
             .relative()
             .flex_none()
-            .capture_any_mouse_down(
-                cx.listener(|this, _, _, _| this.bell_menu.note_trigger_press()),
-            )
+            .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, _, _| {
+                if event.button == MouseButton::Left {
+                    this.bell_menu.note_trigger_press();
+                }
+            }))
             // The icon button prevents the default of its mouse-down, so it
             // never takes focus: without this, focus would stay in whatever
             // held it (a terminal running an agent) and Escape, which the
@@ -5502,8 +5506,10 @@ impl Render for Sidebar {
                                         .items_center()
                                         .justify_center()
                                         .hover(|style| style.bg(theme.ely.hover).rounded(theme.radii.control))
-                                        .capture_any_mouse_down(cx.listener(|this, _, _, _| {
-                                            this.add_project_menu.note_trigger_press();
+                                        .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, _, _| {
+                                            if event.button == MouseButton::Left {
+                                                this.add_project_menu.note_trigger_press();
+                                            }
                                         }))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.start_add_project(cx);
@@ -10024,6 +10030,46 @@ mod tests {
         cx.executor().advance_clock(std::time::Duration::from_secs(1));
         cx.run_until_parked();
         assert!(!window.update(&mut cx, |s, _, _| s.bell_menu.is_open()).unwrap(), "Escape closed it");
+    }
+
+    /// Only a left press is the press of a trigger's click. A right press on the
+    /// bell while its menu is open still closes the menu, but pairs with no
+    /// click, so it must leave no note behind: Enter or Space released on the
+    /// focused bell is a click with no press at all, and it has to open the menu.
+    #[gpui::test]
+    async fn a_right_press_on_the_bell_leaves_no_note_for_a_keyboard_activation(
+        cx: &mut TestAppContext,
+    ) {
+        let (window, mut cx) = new_chat_fixture(cx, true);
+        click_control(&mut cx, "sidebar-bell");
+        assert!(
+            window
+                .update(&mut cx, |s, _, _| s.bell_menu.is_open())
+                .unwrap(),
+            "the bell opened"
+        );
+        let bell = cx.debug_bounds("sidebar-bell").expect("the bell is drawn");
+        cx.simulate_mouse_down(bell.center(), MouseButton::Right, Modifiers::none());
+        cx.simulate_mouse_up(bell.center(), MouseButton::Right, Modifiers::none());
+        cx.run_until_parked();
+        assert!(
+            !window
+                .update(&mut cx, |s, _, _| s.bell_menu.is_open())
+                .unwrap(),
+            "a press outside the card closes the menu"
+        );
+        // A keyboard activation reaches the bell's `on_click` handler with no
+        // mouse press before it.
+        window
+            .update(&mut cx, |s, _, cx| s.toggle_bell_menu(cx))
+            .unwrap();
+        cx.run_until_parked();
+        assert!(
+            window
+                .update(&mut cx, |s, _, _| s.bell_menu.is_open())
+                .unwrap(),
+            "a keyboard activation opens the menu"
+        );
     }
 
     /// A pill the keyboard is on belongs to one visit to the list: closing
