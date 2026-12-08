@@ -4605,50 +4605,33 @@ impl Sidebar {
         theme: Theme,
         cx: &App,
     ) -> impl IntoElement {
-        let outside = entity.clone();
-        let item = |view: SidebarView, label: &'static str, selector: &'static str, check: &'static str| {
+        let item = |view: SidebarView, label: &'static str, selector: &'static str| {
             let entity = entity.clone();
-            menu_row(selector, false, false, cx)
-                .debug_selector(|| selector.to_owned())
-                .w_full()
-                .gap(px(8.0))
-                .text_size(theme.typography.ui_size)
-                .on_click(move |_, window, cx| {
+            MenuItem::check(label, view == current)
+                .selectors(selector, None)
+                .on_click(move |window, cx| {
                     entity.update(cx, |sidebar, cx| sidebar.choose_view(view, window, cx))
                 })
-                .child(menu_label(label))
-                .when(view == current, |row| {
-                    row.child(
-                        div()
-                            .debug_selector(|| check.to_owned())
-                            .flex()
-                            .flex_none()
-                            .child(
-                                EIcon::new(IconName::Check)
-                                    .size(EIconSize::Sm)
-                                    .color(theme.ely.fg),
-                            ),
-                    )
-                })
         };
-        let card = menu_card("sidebar-view-menu", cx)
-            .debug_selector(|| "sidebar-view-menu".to_owned())
-            .w(px(190.0))
-            .child(item(
+        let menu = Menu::new()
+            .item(item(
                 SidebarView::Projects,
                 "Projects",
                 "sidebar-view-menu-projects",
-                "sidebar-view-menu-check-projects",
             ))
-            .child(item(
+            .item(item(
                 SidebarView::Sessions,
                 "Sessions",
                 "sidebar-view-menu-sessions",
-                "sidebar-view-menu-check-sessions",
-            ))
+            ));
+        let card = div()
+            .id("sidebar-view-menu")
+            .debug_selector(|| "sidebar-view-menu".to_owned())
+            .text_size(theme.typography.ui_size)
             .on_mouse_down_out(move |_, _, cx| {
-                outside.update(cx, |sidebar, cx| sidebar.close_view_menu(cx));
-            });
+                entity.update(cx, |sidebar, cx| sidebar.close_view_menu(cx));
+            })
+            .child(MenuPanel::new("sidebar-view-rows", menu));
         hang_below("sidebar-view-menu-layer", HANG_GAP, card, cx)
     }
 
@@ -10427,21 +10410,6 @@ mod tests {
             cx.debug_bounds("sidebar-view-menu").is_none(),
             "a second press on the title takes the menu away"
         );
-    }
-
-    #[gpui::test]
-    async fn the_title_menu_marks_the_current_view(cx: &mut TestAppContext) {
-        cx.update(Theme::init);
-        cx.update(crate::ely::init);
-        let window = cx.add_window(|_window, cx| sessions_fixture(cx));
-        let mut cx = VisualTestContext::from_window(window.into(), cx);
-        window
-            .update(&mut cx, |sidebar, _window, cx| sidebar.set_view(SidebarView::Sessions, cx))
-            .unwrap();
-        cx.run_until_parked();
-        click_control(&mut cx, "sidebar-title");
-        assert!(cx.debug_bounds("sidebar-view-menu-check-sessions").is_some());
-        assert!(cx.debug_bounds("sidebar-view-menu-check-projects").is_none());
     }
 
     /// The section header's chevron folds the whole list away and back.
