@@ -4685,66 +4685,40 @@ impl Sidebar {
     ) -> impl IntoElement {
         let menu = popup.get().expect("mounted closure menu").clone();
         let remote_reason = menu.remote_tracking.disabled_reason();
-        let disk_entity = entity.clone();
-        let remote_entity = entity.clone();
-
-        let disk_row = menu_row("worktree-close-item-remove-disk", false, false, cx)
-            .debug_selector(|| "worktree-close-item-remove-disk".to_owned())
-            .text_size(theme.typography.ui_size)
-            .w_full()
-            .on_click(move |_, window, cx| {
-                disk_entity.update(cx, |sidebar, cx| {
-                    sidebar.choose_worktree_close(false, window, cx)
-                });
-            })
-            .child(menu_label("Remove from disk"));
-
-        let mut remote_row = menu_row(
-            "worktree-close-item-remove-remote-and-disk",
-            false,
-            remote_reason.is_some(),
-            cx,
-        )
-        .debug_selector(|| "worktree-close-item-remove-remote-and-disk".to_owned())
-        .text_size(theme.typography.ui_size)
-        .w_full()
-        .justify_between()
-        .child(
-            menu_label("Remove from disk and remote branch")
-                .debug_selector(|| "worktree-close-item-remove-remote-and-disk-label".to_owned()),
-        );
-        // Disabled without the reason beside the label: it did not fit
-        // the card. The command palette still shows it.
-        if remote_reason.is_none() {
-            remote_row = remote_row.on_click(move |_, window, cx| {
-                remote_entity.update(cx, |sidebar, cx| {
-                    sidebar.choose_worktree_close(true, window, cx)
-                });
-            });
-        }
-
+        let choice = |label: &'static str, selector: &'static str, remote: bool| {
+            let entity = entity.clone();
+            MenuItem::new(label)
+                .selectors(selector, None)
+                .disabled(remote && remote_reason.is_some())
+                .on_click(move |window, cx| {
+                    entity.update(cx, |sidebar, cx| {
+                        sidebar.choose_worktree_close(remote, window, cx)
+                    })
+                })
+        };
         // The heading names the target at the moment of choice (#372), in
-        // the branch's own case — a kebab branch name is unreadable
-        // uppercased, so this is a plain muted line rather than a tracked
-        // capitals heading.
-        let card = menu_card("worktree-close-menu", cx)
+        // the branch's own case. The disabled choice does not carry its
+        // reason beside the label: it did not fit the card. The command
+        // palette still shows it.
+        let rows = Menu::new().group(
+            format!("Remove worktree {}", menu.branch),
+            [
+                choice("Remove from disk", "worktree-close-item-remove-disk", false),
+                choice(
+                    "Remove from disk and remote branch",
+                    "worktree-close-item-remove-remote-and-disk",
+                    true,
+                ),
+            ],
+        );
+        let card = div()
+            .id("worktree-close-menu")
             .debug_selector(|| "worktree-close-menu".to_owned())
             .text_size(theme.typography.ui_size)
-            .w(px(280.0))
-            .child(
-                div()
-                    .px(px(8.0))
-                    .pt(px(6.0))
-                    .pb(px(4.0))
-                    .text_size(theme.typography.scaled(11.0))
-                    .text_color(theme.ely.fg_muted)
-                    .child(format!("Remove worktree {}", menu.branch)),
-            )
-            .child(disk_row)
-            .child(remote_row)
             .on_mouse_down_out(move |_, _, cx| {
                 entity.update(cx, |sidebar, cx| sidebar.close_worktree_close_menu(cx));
-            });
+            })
+            .child(MenuPanel::new("worktree-close-rows", rows).width(px(280.0)));
         layer(
             "worktree-close-menu-layer",
             Hang::At(menu.position),
@@ -7462,13 +7436,12 @@ mod tests {
         );
     }
 
-    /// The menus' rows follow the interface size, and a label wider than its
-    /// row neither wraps nor shrinks: unless the row clips it, it runs out
-    /// of the card over whatever is behind the menu. At the largest size the
-    /// closure menu's longest label ends inside its card, cut with an
-    /// ellipsis if need be.
+    /// The menus' rows follow the interface size: at the largest size the
+    /// closure menu's longest row ends inside its card, its label cut with an
+    /// ellipsis if need be, not run out of the card over whatever is behind
+    /// the menu.
     #[gpui::test]
-    async fn the_closure_menu_keeps_its_longest_label_inside_its_card_at_the_largest_size(
+    async fn the_closure_menu_keeps_its_longest_row_inside_its_card_at_the_largest_size(
         cx: &mut gpui::TestAppContext,
     ) {
         let project_root = std::env::temp_dir();
@@ -7534,12 +7507,12 @@ mod tests {
         let card = cx
             .debug_bounds("worktree-close-menu")
             .expect("the hover-x opens the closure menu");
-        let label = cx
-            .debug_bounds("worktree-close-item-remove-remote-and-disk-label")
-            .expect("the longest label is drawn");
+        let row = cx
+            .debug_bounds("worktree-close-item-remove-remote-and-disk")
+            .expect("the longest row is drawn");
         assert!(
-            label.right() <= card.right(),
-            "the label ends inside the card: label={label:?}, card={card:?}"
+            row.right() <= card.right(),
+            "the row ends inside the card: row={row:?}, card={card:?}"
         );
     }
 
