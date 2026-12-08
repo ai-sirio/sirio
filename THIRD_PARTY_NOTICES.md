@@ -221,7 +221,6 @@ naming the crate it came from. In `rust/crates/sirio_ui/src/` that is:
 - `scroll.rs`: the scrollbar's thumb maths, its drag payload and the follow-the-tail state;
 - `chat/thought.rs`: `Takeover`;
 - `chat/transcript.rs`: `tracked_upper`, the day heading's letter tracking;
-- `combobox.rs`: the type-to-filter select, and the closed face of a select (`select_trigger`);
 - `sidebar/tree_keys.rs`: the tree's arrow-key bindings and cursor step;
 - `settings/scaffold.rs`: the settings page skeleton (headline, section card, rows, meta line) and its
   status dot.

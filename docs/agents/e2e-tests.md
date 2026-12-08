@@ -1386,7 +1386,7 @@ Scripts/bezel-off-captures.sh --out-dir DIR --xvfb   # -> prints "CAPTURES OK: D
 # is in all of them), the file view with highlighted Rust, a terminal (its scrollbar at rest, hovered and
 # dragged, and Sirio's own close confirmation, opened with ctrl+alt+w: a tab's close from the tab bar goes to the
 # platform's prompt, gpui's fallback card on X11), the Agents, Language Servers and Git Hosting pages, the
-# History view while its git log is held (the loading state), the worktree combobox shut and open, and
+# History view while its git log is held (the loading state), the worktree picker shut and open, and
 # the Changes view's diff with its sideways bar, and what the Ely components add: the menus world (the
 # sidebar's and the tab strip's six menus, each photographed open and still), the sidebar world (more
 # projects than its list is tall) and frames in settings (the Agents page's empty state) and files (the
