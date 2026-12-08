@@ -81,9 +81,10 @@ impl<T> Popup<T> {
     /// Call it for a left press only: gpui pairs a click with the left button
     /// alone, so another button's note would wait for a click that never
     /// comes. A keyboard activation (Enter or Space on a focused trigger) is a
-    /// click with no press before it, so it finds no note and opens the popup.
-    /// A left press released off its trigger makes no click either, and its
-    /// note waits for the next left press on the trigger.
+    /// click with no press before it, so it finds no note of its own and opens
+    /// the popup. A left press released off its trigger makes no click either,
+    /// so its note is not consumed: the next left press on the trigger replaces
+    /// it, but a keyboard activation before that press would still find it.
     pub fn note_trigger_press(&mut self) {
         self.pressed_while_open = self.inner.is_some();
     }

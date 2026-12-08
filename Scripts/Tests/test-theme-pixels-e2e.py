@@ -682,7 +682,8 @@ def thumb_slid(track):
     """The proof of a drag for a thumb that is drawn on its strip: where the thumb's ink is with the pointer on it, and the check,
     run while it is held, that the ink slid along the strip in the drag's direction by at least a quarter of the drag and is as long
     as it was. Only a thumb that was taken moves its own ink. A press beside the strip starts a text selection in the content: the
-    ink stays, and the selection, which the pane paints under the strip too, makes the run along the line longer than the thumb."""
+    ink stays, and where the selection is painted under the strip too (the terminal's), it makes the run along the line longer
+    than the thumb."""
     def prove(c, what, grab_at, drag_to):
         vertical = drag_to[0] == grab_at[0]
         axis = 1 if vertical else 0
@@ -816,7 +817,7 @@ def markdown_world(c):
     send_markdown_reply(c)
     c.frame("chat-markdown-code")
     # The block's bar ends at y=416 (its border): 409 is 7 px inside it.
-    # The thumb rests at the strip's start (x=1224..1574 on y=409) and the track is bare at x=1860: it slides right by the drag.
+    # The thumb rests at the strip's start (x=1224..1575 on y=409, the end inclusive) and the track is bare at x=1860: it slides right by the drag.
     thumb_states(c, "chat-sideways", "chat-markdown-code", (1400, 409), (1640, 409), (1224, 396, 700, 28), "sideways bar of a code block",
                  thumb_slid((1224, 1890, 1860)))
 

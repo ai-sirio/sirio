@@ -147,8 +147,9 @@ pub(crate) fn bar(id: impl Into<SharedString>, handle: &ScrollHandle) -> AnyElem
 
 /// [`bar`] for a surface whose bar should not sit on it while it is idle: Ely's `Scrollbar::auto`
 /// shows the thumb while the surface moves or the pointer is on the bar, holds it for 900 ms,
-/// then fades it over 320 ms. The faded track stays mounted, so a press where the thumb was
-/// still grabs it.
+/// then fades it over 320 ms; under reduced motion the fade is 1 ms, so the bar vanishes at once
+/// (Sirio sets Ely's `reduced_motion` in `ely::init`). The faded track stays mounted, so a press
+/// where the thumb was still grabs it.
 pub(crate) fn bar_auto(id: impl Into<SharedString>, handle: &ScrollHandle) -> AnyElement {
     bar_with(id, handle, true)
 }

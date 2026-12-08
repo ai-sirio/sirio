@@ -819,8 +819,9 @@ pub(crate) mod testing {
     }
 
     /// A drag that starts on a horizontal bar's thumb at `from` and goes along the bar while the
-    /// pointer wanders to `line`, over the content, as a hand does. `from` is where the thumb sits
-    /// at rest, in the first few pixels of the bar's track. The first move starts the drag, the
+    /// pointer wanders to `line`, over the content, as a hand does. `from` is a point on the thumb
+    /// where it sits at rest, near the start of the bar's track (the callers press 20 to 80 px
+    /// along it, inside the thumb). The first move starts the drag, the
     /// second is where a bar anchors its grab, the later ones are what it follows; the release is
     /// over the content too, so a press the content's own handler heard would select from where it
     /// landed to there.
