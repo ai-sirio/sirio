@@ -6563,9 +6563,11 @@ struct SirioWorkspace {
     /// the moment it gets one back, so `render_group_surfaces` can just
     /// look one up instead of deciding whether to build one mid-render.
     empty_pane_prompts: BTreeMap<usize, Entity<TerminalView>>,
-    /// The select the no-worktree state draws. Kept alive across frames so
-    /// an open menu survives a re-render; `sync_worktree_picker` keeps its
-    /// list in step with the catalog.
+    /// The select the no-worktree state draws. Held across frames so the
+    /// subscription to its `Selected` event outlives a draw;
+    /// `sync_worktree_picker` keeps its list in step with the catalog. Its
+    /// menu is built from that list on every draw, so an open one follows a
+    /// change.
     worktree_picker: Entity<WorktreePicker>,
     /// F-TERM-PTY-08: records where every live terminal pane in this
     /// worktree currently sits, keyed by the same `terminal-{pane_id}`
@@ -17522,8 +17524,9 @@ impl SirioWorkspace {
     /// Keeps the no-worktree picker's list equal to the catalog. Called every
     /// render like `sync_empty_pane_prompts`, but only with no worktree
     /// selected — the picker is only drawn then. `set_choices` is a no-op
-    /// when nothing changed, so an open menu is not rebuilt under the
-    /// pointer.
+    /// when nothing changed, so a steady list notifies nobody; the picker
+    /// builds its menu from the list on every draw, so an open menu follows
+    /// a change.
     fn sync_worktree_picker(&mut self, cx: &mut Context<Self>) {
         if self.has_current_worktree() {
             return;

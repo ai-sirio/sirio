@@ -62,13 +62,20 @@ impl Render for WorktreePicker {
         let picker = cx.weak_entity();
         let menu = self.choices.iter().fold(Menu::new(), |menu, choice| {
             let (picker, path) = (picker.clone(), choice.path.clone());
-            menu.item(MenuItem::new(choice.label()).on_click(move |_, cx| {
-                picker
-                    .update(cx, |_, cx| {
-                        cx.emit(WorktreePickerEvent::Selected(path.clone()))
-                    })
-                    .ok();
-            }))
+            menu.item(
+                MenuItem::new(choice.label())
+                    .selectors(
+                        format!("worktree-picker-row-{}", choice.path.display()),
+                        None,
+                    )
+                    .on_click(move |_, cx| {
+                        picker
+                            .update(cx, |_, cx| {
+                                cx.emit(WorktreePickerEvent::Selected(path.clone()))
+                            })
+                            .ok();
+                    }),
+            )
         });
         div()
             .id("worktree-picker")
@@ -157,6 +164,12 @@ mod tests {
         settle(cx);
     }
 
+    /// Whether a row is drawn, found by Sirio's own selector (`worktree-picker-row-` and the
+    /// choice's path), so two choices with one label are still two rows.
+    fn drawn(selector: &'static str, cx: &mut VisualTestContext) -> bool {
+        cx.debug_bounds(selector).is_some()
+    }
+
     /// Opens the menu with a click on its button.
     fn open(cx: &mut VisualTestContext) {
         click("worktree-picker", cx);
@@ -186,7 +199,18 @@ mod tests {
         settle(cx);
 
         open(cx);
-        click("menu-row-other / dev", cx);
+        assert!(
+            !drawn("worktree-picker-row-/repos/sirio-feature", cx),
+            "the row of the dropped choice is gone"
+        );
+        let first = cx
+            .debug_bounds("worktree-picker-row-/repos/other")
+            .expect("the new choice is drawn");
+        let second = cx
+            .debug_bounds("worktree-picker-row-/repos/sirio")
+            .expect("the kept choice is drawn");
+        assert!(first.top() < second.top(), "the new choice leads the list");
+        click("worktree-picker-row-/repos/other", cx);
 
         assert_eq!(*seen.borrow(), vec![WorktreePickerEvent::Selected(c.path)]);
     }
@@ -202,7 +226,7 @@ mod tests {
         );
 
         open(cx);
-        click("menu-row-sirio / feature", cx);
+        click("worktree-picker-row-/repos/sirio-feature", cx);
 
         assert_eq!(
             *seen.borrow(),
@@ -250,9 +274,10 @@ mod tests {
         open(cx);
         cx.simulate_input("hot");
         settle(cx);
-        assert!(cx.debug_bounds("menu-row-sirio / hotfix").is_some());
+        assert!(drawn("worktree-picker-row-/repos/sirio-hotfix", cx));
         assert!(
-            cx.debug_bounds("menu-row-sirio / main").is_none(),
+            !drawn("worktree-picker-row-/repos/sirio", cx)
+                && !drawn("worktree-picker-row-/repos/sirio-feature", cx),
             "typing narrowed the rows to the one that matches"
         );
         press("enter", cx);
@@ -263,18 +288,18 @@ mod tests {
             ))]
         );
         assert!(
-            cx.debug_bounds("menu-row-sirio / hotfix").is_none(),
+            !drawn("worktree-picker-row-/repos/sirio-hotfix", cx),
             "a picked row closes the menu"
         );
 
         open(cx);
         assert!(
-            cx.debug_bounds("menu-row-sirio / main").is_some(),
+            drawn("worktree-picker-row-/repos/sirio", cx),
             "reopened, the menu lists every row again"
         );
         press("escape", cx);
         assert!(
-            cx.debug_bounds("menu-row-sirio / main").is_none(),
+            !drawn("worktree-picker-row-/repos/sirio", cx),
             "Escape closes the menu"
         );
         assert_eq!(seen.borrow().len(), 1, "and picks nothing");

@@ -379,9 +379,9 @@ mod tests {
     }
 
     /// Bezel bound Ctrl+N and Ctrl+P, macOS only, in its multi-line context alone: a single-line
-    /// field answered neither, and was nested in lists (the combobox, the model search) that bind
-    /// Down and Up themselves. Down in a one-line field goes to the end of the text, Up to its
-    /// start, so a caret that stays put shows the chord was not taken as one.
+    /// field answered neither, and was nested in lists (the combobox Sirio had then, the model
+    /// search) that bound Down and Up themselves. Down in a one-line field goes to the end of the
+    /// text, Up to its start, so a caret that stays put shows the chord was not taken as one.
     #[gpui::test]
     async fn ctrl_n_and_ctrl_p_do_not_move_a_single_line_field_the_way_down_and_up_do(
         cx: &mut TestAppContext,
