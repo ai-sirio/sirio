@@ -4301,7 +4301,7 @@ impl Sidebar {
         let menu = self
             .view_menu
             .get()
-            .map(|_| Self::render_view_menu(entity, view, *theme, cx).into_any_element());
+            .map(|_| Self::render_view_menu(entity, view, cx).into_any_element());
         div()
             .debug_selector(|| "sidebar-header".to_owned())
             .relative()
@@ -4496,11 +4496,12 @@ impl Sidebar {
             .child(button)
             .child({
                 let bell = self.bell_bounds.clone();
+                let menu_open = self.bell_menu.is_open();
                 // The canvas covers the bell, and the menu hangs from the box
-                // it measured on the last paint: a bell that moved asks for the
-                // frame that puts the menu under it.
+                // it measured on the last paint: while the menu is open, a bell
+                // that moved asks for the frame that puts it under the bell.
                 let measure = move |bounds, window: &mut Window, _: &mut App| {
-                    if bell.replace(bounds) != bounds {
+                    if bell.replace(bounds) != bounds && menu_open {
                         window.request_animation_frame();
                     }
                 };
@@ -4612,7 +4613,6 @@ impl Sidebar {
     fn render_view_menu(
         entity: gpui::Entity<Self>,
         current: SidebarView,
-        theme: Theme,
         cx: &App,
     ) -> impl IntoElement {
         let item = |view: SidebarView, label: &'static str, selector: &'static str| {
@@ -4637,7 +4637,6 @@ impl Sidebar {
         let card = div()
             .id("sidebar-view-menu")
             .debug_selector(|| "sidebar-view-menu".to_owned())
-            .text_size(theme.typography.ui_size)
             .on_mouse_down_out(move |_, _, cx| {
                 entity.update(cx, |sidebar, cx| sidebar.close_view_menu(cx));
             })
@@ -4645,11 +4644,7 @@ impl Sidebar {
         hang_below("sidebar-view-menu-layer", HANG_GAP, card, cx)
     }
 
-    fn render_add_project_menu(
-        entity: gpui::Entity<Self>,
-        theme: Theme,
-        cx: &App,
-    ) -> impl IntoElement {
+    fn render_add_project_menu(entity: gpui::Entity<Self>, cx: &App) -> impl IntoElement {
         let item = |label: &'static str,
                     selector: &'static str,
                     run: fn(&mut Self, &mut Window, &mut Context<Self>)| {
@@ -4679,7 +4674,6 @@ impl Sidebar {
         let card = div()
             .id("add-project-menu")
             .debug_selector(|| "add-project-menu".to_owned())
-            .text_size(theme.typography.ui_size)
             .on_mouse_down_out(move |_, _, cx| {
                 entity.update(cx, |sidebar, cx| sidebar.close_add_project_menu(cx));
             })
@@ -4690,7 +4684,6 @@ impl Sidebar {
     fn render_worktree_close_menu(
         popup: &Popup<OpenWorktreeCloseMenu>,
         entity: gpui::Entity<Self>,
-        theme: Theme,
         cx: &App,
     ) -> impl IntoElement {
         let menu = popup.get().expect("mounted closure menu").clone();
@@ -4724,7 +4717,6 @@ impl Sidebar {
         let card = div()
             .id("worktree-close-menu")
             .debug_selector(|| "worktree-close-menu".to_owned())
-            .text_size(theme.typography.ui_size)
             .on_mouse_down_out(move |_, _, cx| {
                 entity.update(cx, |sidebar, cx| sidebar.close_worktree_close_menu(cx));
             })
@@ -4982,18 +4974,13 @@ impl Render for Sidebar {
             .into_any_element()
         });
         let worktree_close_menu = self.worktree_close_menu.get().map(|_| {
-            Self::render_worktree_close_menu(
-                &self.worktree_close_menu,
-                entity.clone(),
-                theme,
-                cx,
-            )
-            .into_any_element()
+            Self::render_worktree_close_menu(&self.worktree_close_menu, entity.clone(), cx)
+                .into_any_element()
         });
         let add_project_menu = self
             .add_project_menu
             .get()
-            .map(|_| Self::render_add_project_menu(entity.clone(), theme, cx).into_any_element());
+            .map(|_| Self::render_add_project_menu(entity.clone(), cx).into_any_element());
         let project_form = self.project_form.clone();
         let reorder_drop_entity = entity.clone();
         let panel_width = self.panel_width;
@@ -7443,86 +7430,6 @@ mod tests {
              ('release'), not from HEAD -- the release-only marker file must \
              be present at {}",
             expected_path.display()
-        );
-    }
-
-    /// The menus' rows follow the interface size: at the largest size the
-    /// closure menu's longest row ends inside its card, its label cut with an
-    /// ellipsis if need be, not run out of the card over whatever is behind
-    /// the menu.
-    #[gpui::test]
-    async fn the_closure_menu_keeps_its_longest_row_inside_its_card_at_the_largest_size(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        let project_root = std::env::temp_dir();
-        cx.update(Theme::init);
-        cx.update(crate::ely::init);
-        cx.update(|cx| Theme::set_interface_font_size(18, cx));
-        let window = cx.open_window(size(px(400.0), px(400.0)), |_window, cx| {
-            Sidebar::from_projects(
-                vec![SidebarProject {
-                    id: "closure-menu".into(),
-                    name: "Project".into(),
-                    is_git: true,
-                    root_path: project_root.clone(),
-                    worktrees: vec![
-                        SidebarWorktree {
-                            branch: "main".into(),
-                            path: project_root.clone(),
-                            is_primary: true,
-                            missing: false,
-                            comment: None,
-                        },
-                        SidebarWorktree {
-                            branch: "feat/closing".into(),
-                            path: project_root.join("closing"),
-                            is_primary: false,
-                            missing: false,
-                            comment: None,
-                        },
-                    ],
-                }],
-                cx,
-            )
-        });
-        let mut cx = VisualTestContext::from_window(window.into(), cx);
-        cx.run_until_parked();
-
-        let sidebar_entity =
-            cx.update(|window, _| window.root::<Sidebar>().flatten().expect("sidebar root"));
-        let row_id = sidebar_entity
-            .read_with(&cx, |sidebar, _| {
-                sidebar
-                    .rows
-                    .iter()
-                    .find(|row| row.kind == RowKind::Worktree && !row.is_primary)
-                    .map(|row| row.id)
-            })
-            .expect("the removable worktree row exists");
-        let row_selector: &'static str =
-            Box::leak(format!("sidebar-row-{row_id}").into_boxed_str());
-        let remove_selector: &'static str =
-            Box::leak(format!("remove-worktree-{row_id}").into_boxed_str());
-        let row = cx
-            .debug_bounds(row_selector)
-            .expect("the worktree row is drawn");
-        cx.simulate_mouse_move(row.center(), None, Modifiers::none());
-        cx.run_until_parked();
-        let remove_button = cx
-            .debug_bounds(remove_selector)
-            .expect("the hover-x is drawn once the row is hovered");
-        cx.simulate_click(remove_button.center(), Modifiers::none());
-        cx.run_until_parked();
-
-        let card = cx
-            .debug_bounds("worktree-close-menu")
-            .expect("the hover-x opens the closure menu");
-        let row = cx
-            .debug_bounds("worktree-close-item-remove-remote-and-disk")
-            .expect("the longest row is drawn");
-        assert!(
-            row.right() <= card.right(),
-            "the row ends inside the card: row={row:?}, card={card:?}"
         );
     }
 
