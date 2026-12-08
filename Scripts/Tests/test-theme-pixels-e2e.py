@@ -61,11 +61,11 @@ its list is tall. The frames added of a bar are taken held by a drag, never whil
 frames too), and a held drag is framed only if something that only a thumb drag moves did move while it was held: the thumb's own
 ink along its strip, as long as it was (the fences, the Changes diff, the terminal), the rows the transcript paints, the Preview's
 page, the sidebar's list. A press that missed the thumb, and started a text selection beside it, fails the run. Every bar is
-grabbed 7 px inside its edge. The bars of the chat transcript, of the Markdown fences, of the Changes diff and of the file view's
-Preview are today Sirio's own strips 10 px wide (the thumb's centre line 5 px from the edge); Ely's are tracks 12 px wide (centre
-line 9 px); 7 px lies on both, so that one set of grab points serves the build before and the build after. The sidebar's bar is
-already Ely's (its thumb 291..296, the track's end at x=303) and is grabbed at the same 7 px. The terminal's bar stays Sirio's, and
-so does its point.
+grabbed 7 px inside its edge. The bars of the chat transcript and of the Markdown fences are Sirio's own strips 10 px wide (the
+thumb's centre line 5 px from the edge); the bars of the Changes diff and of the file view's Preview were the same before the swap
+and are Ely's tracks now, 12 px wide (centre line 9 px); 7 px lies on both, so that one set of grab points serves the build before
+and the build after. The sidebar's bar is Ely's in both (its thumb 291..296, the track's end at x=303) and is grabbed at the same
+7 px. The terminal's bar stays Sirio's, and so does its point.
 
 What differs between two runs of the same binary (a clock) is named in MASKS, each with the frames it covers and why, and
 applied to both sides; comparison.txt lists them.

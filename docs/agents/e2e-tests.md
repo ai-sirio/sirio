@@ -1380,15 +1380,17 @@ Scripts/bezel-off-captures.sh --out-dir DIR --xvfb   # -> prints "CAPTURES OK: D
 # Xvfb (:91 by default, --display :N; it refuses :97 and your own $DISPLAY) with Mesa's lavapipe and SIRIO_REDUCED_MOTION=1, where a frame repeats
 # byte for byte. Four combinations, Argilla (its own text ladder) and Notte, each dark and light,
 # written into the world's database before launch the way visual-sweep.sh --setting writes them;
-# 36 frames each (144 a run), in twelve worlds: the composer's chips (Fast on, a chip hovered) and the titlebar button,
+# 38 frames each (152 a run), in twelve worlds: the composer's chips (Fast on, a chip hovered) and the titlebar button,
 # a Markdown reply with code and its sideways bar at rest, hovered and dragged, the transcript with its
 # turn rail and its scrollbar hovered and dragged, a tool-call card and an open thought (the pane launcher
 # is in all of them), the file view with highlighted Rust, a terminal (its scrollbar at rest, hovered and
 # dragged, and Sirio's own close confirmation, opened with ctrl+alt+w: a tab's close from the tab bar goes to the
 # platform's prompt, gpui's fallback card on X11), the Agents, Language Servers and Git Hosting pages, the
-# History view while its git log is held (the loading state), the worktree picker shut and open, and
+# History view while its git log is held (the loading state), the worktree picker (Ely's SearchableMenu) shut and open, and
 # the Changes view's diff with its sideways bar, and what the Ely components add: the menus world (the
-# sidebar's and the tab strip's six menus, each photographed open and still), the sidebar world (more
+# sidebar's six menus and the tab strip's two, each photographed open and still; its repository has a linked
+# worktree, `other`, so that a card has the cross that opens the worktree-close menu, and the frames
+# sidebar-add-project-menu and sidebar-worktree-close-menu are the ones it adds), the sidebar world (more
 # projects than its list is tall) and frames in settings (the Agents page's empty state) and files (the
 # Preview's page bar, in a pane narrower than its page). For the Ely components a swapped surface must
 # differ and every other frame must match; a held bar drag is framed only if something that only a
@@ -1408,7 +1410,7 @@ Scripts/bezel-off-captures.sh --out-dir DIR --xvfb   # -> prints "CAPTURES OK: D
 # --no-masks] compares two sets exactly (8-bit RGBA, no tolerance) outside the named MASKS at the top of the
 # script (the time between chat turns, the Agents header's Refreshed clock), writes AFTER/../comparison.txt
 # and AFTER/../diff/ (a directory it made, marked by a file: it refuses to replace one it did not make), and
-# prints one line per difference with its bounding box. Every frame of the script's own list (36 x 4 = 144) must
+# prints one line per difference with its bounding box. Every frame of the script's own list (38 x 4 = 152) must
 # exist on both sides, so two partial sets cannot match; a frame off the list or of another size differs. With
 # --mask-evidence, comparison.txt says for every mask in how many frames its region differs between BEFORE
 # and BEFORE2 (a second capture of the same binary), and a mask where it differs in none is a difference.

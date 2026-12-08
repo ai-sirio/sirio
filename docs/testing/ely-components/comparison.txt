@@ -1,0 +1,69 @@
+theme pixels comparison
+before: $HOME/.cache/st/ely-pixels/before-a
+after:  $HOME/.cache/st/ely-pixels/after
+rule:   every frame of the script's list equal to its frame, exactly (8-bit RGBA, no tolerance), outside the masks; a frame missing on either side is a difference (152 frames expected)
+masks:  14
+mask evidence: $HOME/.cache/st/ely-pixels/before-b (a second capture of the binary of BEFORE: each mask must hide a region that differs between the two)
+  */chat-markdown-code  x=1518 y=777 w=44 h=13  the time between chat turns (HH:MM)  evidence: differs in 4 of 4 frames
+  */chat-sideways-hover  x=1518 y=777 w=44 h=13  the time between chat turns (HH:MM)  evidence: differs in 4 of 4 frames
+  */chat-sideways-drag  x=1518 y=777 w=44 h=13  the time between chat turns (HH:MM)  evidence: differs in 4 of 4 frames
+  */chat-transcript  x=1518 y=536 w=44 h=13  the time between chat turns (HH:MM)  evidence: differs in 4 of 4 frames
+  */chat-transcript  x=1518 y=777 w=44 h=13  the time between chat turns (HH:MM)  evidence: differs in 4 of 4 frames
+  */chat-turn-rail  x=1518 y=536 w=44 h=13  the time between chat turns (HH:MM)  evidence: differs in 4 of 4 frames
+  */chat-turn-rail  x=1518 y=777 w=44 h=13  the time between chat turns (HH:MM)  evidence: differs in 4 of 4 frames
+  */chat-scrollbar-hover  x=1518 y=536 w=44 h=13  the time between chat turns (HH:MM)  evidence: differs in 4 of 4 frames
+  */chat-scrollbar-hover  x=1518 y=777 w=44 h=13  the time between chat turns (HH:MM)  evidence: differs in 4 of 4 frames
+  */chat-scrollbar-drag  x=1518 y=650 w=44 h=13  the time between chat turns (HH:MM)  evidence: differs in 4 of 4 frames
+  */chat-tool-call  x=1518 y=502 w=44 h=13  the time between chat turns (HH:MM)  evidence: differs in 4 of 4 frames
+  */chat-thought-open  x=1518 y=529 w=44 h=13  the time between chat turns (HH:MM)  evidence: differs in 4 of 4 frames
+  */settings-agents  x=1150 y=92 w=345 h=34  the header of the Agents page: the Refreshed HH:MM:SS clock and the search box that moves with its width  evidence: differs in 4 of 4 frames
+  */settings-agents-empty  x=1150 y=92 w=345 h=34  the header of the Agents page: the Refreshed HH:MM:SS clock and the search box that moves with its width  evidence: differs in 4 of 4 frames
+DIFFERENT: argilla-dark/changes-diff (288 pixels, largest channel difference 47, bounding box x=2097 y=953 w=25 h=12)
+DIFFERENT: argilla-dark/changes-sideways-drag (738 pixels, largest channel difference 224, bounding box x=2087 y=258 w=98 h=707)
+DIFFERENT: argilla-dark/changes-sideways-hover (288 pixels, largest channel difference 89, bounding box x=2097 y=953 w=25 h=12)
+DIFFERENT: argilla-dark/file-preview-sideways (2548 pixels, largest channel difference 47, bounding box x=1646 y=897 w=213 h=12)
+DIFFERENT: argilla-dark/settings-agents-empty (7690 pixels, largest channel difference 212, bounding box x=840 y=245 w=720 h=148)
+DIFFERENT: argilla-dark/settings-git-hosting (10798 pixels, largest channel difference 212, bounding box x=840 y=224 w=720 h=171)
+DIFFERENT: argilla-dark/sidebar-add-project-menu (9973 pixels, largest channel difference 202, bounding box x=276 y=106 w=229 h=178)
+DIFFERENT: argilla-dark/sidebar-view-menu (8043 pixels, largest channel difference 202, bounding box x=18 y=49 w=230 h=162)
+DIFFERENT: argilla-dark/sidebar-worktree-close-menu (15346 pixels, largest channel difference 202, bounding box x=244 y=246 w=367 h=134)
+DIFFERENT: argilla-dark/tab-context-menu (7286 pixels, largest channel difference 202, bounding box x=327 y=84 w=173 h=307)
+DIFFERENT: argilla-dark/worktree-picker (13210 pixels, largest channel difference 212, bounding box x=990 y=418 w=280 h=200)
+DIFFERENT: argilla-dark/worktree-picker-open (49077 pixels, largest channel difference 218, bounding box x=947 y=418 w=366 h=328)
+DIFFERENT: argilla-light/changes-diff (288 pixels, largest channel difference 51, bounding box x=2097 y=953 w=25 h=12)
+DIFFERENT: argilla-light/changes-sideways-drag (738 pixels, largest channel difference 194, bounding box x=2087 y=258 w=98 h=707)
+DIFFERENT: argilla-light/changes-sideways-hover (288 pixels, largest channel difference 97, bounding box x=2097 y=953 w=25 h=12)
+DIFFERENT: argilla-light/file-preview-sideways (2548 pixels, largest channel difference 51, bounding box x=1646 y=897 w=213 h=12)
+DIFFERENT: argilla-light/settings-agents-empty (7692 pixels, largest channel difference 236, bounding box x=840 y=245 w=720 h=148)
+DIFFERENT: argilla-light/settings-git-hosting (10800 pixels, largest channel difference 235, bounding box x=840 y=224 w=720 h=171)
+DIFFERENT: argilla-light/sidebar-add-project-menu (8335 pixels, largest channel difference 236, bounding box x=276 y=115 w=218 h=156)
+DIFFERENT: argilla-light/sidebar-view-menu (5835 pixels, largest channel difference 236, bounding box x=18 y=60 w=218 h=128)
+DIFFERENT: argilla-light/sidebar-worktree-close-menu (14036 pixels, largest channel difference 236, bounding box x=258 y=246 w=342 h=118)
+DIFFERENT: argilla-light/tab-context-menu (7286 pixels, largest channel difference 236, bounding box x=327 y=84 w=173 h=307)
+DIFFERENT: argilla-light/worktree-picker (13208 pixels, largest channel difference 236, bounding box x=990 y=418 w=280 h=200)
+DIFFERENT: argilla-light/worktree-picker-open (42410 pixels, largest channel difference 236, bounding box x=959 y=418 w=342 h=313)
+DIFFERENT: notte-dark/changes-diff (288 pixels, largest channel difference 45, bounding box x=2097 y=953 w=25 h=12)
+DIFFERENT: notte-dark/changes-sideways-drag (738 pixels, largest channel difference 184, bounding box x=2087 y=258 w=98 h=707)
+DIFFERENT: notte-dark/changes-sideways-hover (288 pixels, largest channel difference 75, bounding box x=2097 y=953 w=25 h=12)
+DIFFERENT: notte-dark/file-preview-sideways (2548 pixels, largest channel difference 45, bounding box x=1646 y=897 w=213 h=12)
+DIFFERENT: notte-dark/settings-agents-empty (7690 pixels, largest channel difference 199, bounding box x=840 y=245 w=720 h=148)
+DIFFERENT: notte-dark/settings-git-hosting (10798 pixels, largest channel difference 199, bounding box x=840 y=224 w=720 h=171)
+DIFFERENT: notte-dark/sidebar-add-project-menu (11059 pixels, largest channel difference 163, bounding box x=276 y=104 w=231 h=182)
+DIFFERENT: notte-dark/sidebar-view-menu (8559 pixels, largest channel difference 163, bounding box x=18 y=49 w=230 h=162)
+DIFFERENT: notte-dark/sidebar-worktree-close-menu (17543 pixels, largest channel difference 163, bounding box x=244 y=246 w=370 h=134)
+DIFFERENT: notte-dark/tab-context-menu (7284 pixels, largest channel difference 163, bounding box x=327 y=84 w=173 h=307)
+DIFFERENT: notte-dark/worktree-picker (13183 pixels, largest channel difference 199, bounding box x=990 y=418 w=280 h=200)
+DIFFERENT: notte-dark/worktree-picker-open (49294 pixels, largest channel difference 200, bounding box x=947 y=418 w=366 h=328)
+DIFFERENT: notte-light/changes-diff (288 pixels, largest channel difference 51, bounding box x=2097 y=953 w=25 h=12)
+DIFFERENT: notte-light/changes-sideways-drag (738 pixels, largest channel difference 159, bounding box x=2087 y=258 w=98 h=707)
+DIFFERENT: notte-light/changes-sideways-hover (288 pixels, largest channel difference 82, bounding box x=2097 y=953 w=25 h=12)
+DIFFERENT: notte-light/file-preview-sideways (2548 pixels, largest channel difference 51, bounding box x=1646 y=897 w=213 h=12)
+DIFFERENT: notte-light/settings-agents-empty (7692 pixels, largest channel difference 222, bounding box x=840 y=245 w=720 h=148)
+DIFFERENT: notte-light/settings-git-hosting (10800 pixels, largest channel difference 224, bounding box x=840 y=224 w=720 h=171)
+DIFFERENT: notte-light/sidebar-add-project-menu (8335 pixels, largest channel difference 183, bounding box x=276 y=115 w=218 h=156)
+DIFFERENT: notte-light/sidebar-view-menu (5831 pixels, largest channel difference 183, bounding box x=18 y=60 w=218 h=128)
+DIFFERENT: notte-light/sidebar-worktree-close-menu (14036 pixels, largest channel difference 183, bounding box x=258 y=246 w=342 h=118)
+DIFFERENT: notte-light/tab-context-menu (7286 pixels, largest channel difference 183, bounding box x=327 y=84 w=173 h=307)
+DIFFERENT: notte-light/worktree-picker (13207 pixels, largest channel difference 214, bounding box x=990 y=418 w=280 h=200)
+DIFFERENT: notte-light/worktree-picker-open (42400 pixels, largest channel difference 214, bounding box x=959 y=418 w=342 h=313)
+THEME PIXELS DIFFER
