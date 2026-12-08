@@ -6000,19 +6000,7 @@ mod tests {
             "the Markdown bar above leaves the surface less than the pane's \
              height; neither the document nor its bar may hang below it"
         );
-        // At rest the thumb sits at the start of its track, in the track's first few pixels.
-        let rest = gpui::point(track.left() + px(8.), track.top() + px(3.));
-        let end = gpui::point(track.right() + px(50.), rest.y);
-        cx.simulate_mouse_move(rest, None, Modifiers::none());
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.simulate_mouse_down(rest, MouseButton::Left, Modifiers::none());
-        // The first move starts the drag, the second is where the bar anchors its grab.
-        for x in [rest.x + px(8.), rest.x + px(16.)] {
-            cx.simulate_mouse_move(gpui::point(x, rest.y), MouseButton::Left, Modifiers::none());
-        }
-        cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::none());
-        cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
-        cx.run_until_parked();
+        crate::text_selection::testing::drag_bar_to_end(&mut cx, track);
         view.read_with(&cx.cx, |v, _| {
             let handle = &v.scroll.preview;
             assert_eq!(
@@ -6047,17 +6035,16 @@ mod tests {
 
     /// A press that starts on the Preview's sideways bar, and the drag after it, scroll the page
     /// and start no text selection: the bar is the track's, never the Markdown body's text. The
-    /// pointer wanders up over the page's text during the drag, as a hand does.
+    /// document is one long paragraph, so there is text under the thumb wherever the bar lies, and
+    /// the press is asserted to be over it; the pointer wanders up over the text during the drag,
+    /// as a hand does.
     #[gpui::test]
     async fn a_drag_on_the_preview_sideways_bar_scrolls_and_selects_nothing(
         cx: &mut gpui::TestAppContext,
     ) {
         use crate::text_selection::testing;
 
-        let mut source = String::from("# Title\n\n");
-        for i in 0..40 {
-            source.push_str(&format!("Paragraph {i}: {}\n\n", "word ".repeat(60)));
-        }
+        let source = format!("{}\n", "word ".repeat(6000));
         let dir = std::env::temp_dir().join(format!(
             "sirio-preview-bar-drag-{}-{}",
             std::process::id(),
@@ -6079,35 +6066,19 @@ mod tests {
         let track = cx
             .debug_bounds("file-markdown-horizontal-bar-track")
             .expect("a column wider than the pane shows a horizontal bar");
-        let line = viewport.top() + px(60.0);
+        let text = view
+            .read_with(&cx.cx, |v, _| {
+                (v.scroll.layouts.borrow().as_ref()).and_then(|layouts| layouts.text_bounds(0))
+            })
+            .expect("the paragraph's text is drawn");
 
-        testing::reset_clipboard(cx);
-        testing::drag_bar_over_content(cx, track, line);
-        let x = view.read_with(&cx.cx, |v, _| v.scroll.preview.offset().x);
-        assert!(
-            x <= px(-20.),
-            "the page did not scroll sideways: its offset is {x:?}"
-        );
-        cx.simulate_keystrokes("ctrl-c");
-        assert_eq!(
-            testing::clipboard(cx).as_deref(),
-            Some(testing::SENTINEL),
-            "a drag on the bar selected text"
-        );
-
-        // The canary: a drag that starts in the text does select it, or the silence above proves
-        // nothing.
-        testing::reset_clipboard(cx);
-        testing::drag(
+        testing::assert_bar_drag_scrolls_and_selects_nothing(
             cx,
-            gpui::point(viewport.left() + px(30.0), line),
-            gpui::point(viewport.right() - px(30.0), line),
-        );
-        cx.simulate_keystrokes("ctrl-c");
-        assert_ne!(
-            testing::clipboard(cx).as_deref(),
-            Some(testing::SENTINEL),
-            "a drag in the text selects it"
+            track,
+            px(40.0),
+            text,
+            viewport.top() + px(60.0),
+            |cx| view.read_with(&cx.cx, |v, _| v.scroll.preview.offset().x),
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

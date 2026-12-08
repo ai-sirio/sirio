@@ -779,18 +779,56 @@ pub(crate) mod testing {
         clipboard(cx)
     }
 
-    /// A drag that starts on a horizontal bar's thumb and goes along the bar while the pointer
-    /// wanders up over the content at `line`, as a hand does. `bar` is the bar's track, where the
-    /// thumb sits at rest, in its first few pixels. The first move starts the drag, the second is
-    /// where a bar anchors its grab, the later ones are what it follows; the release is over the
-    /// content too, so a press the content's own handler heard would select from where it landed
-    /// to there.
+    /// Presses the thumb of a horizontal bar at rest, in the first pixels of `track`, and drags
+    /// it well past the track's end. The first move starts the drag, the second is where the bar
+    /// anchors its grab, the third carries it to the end.
+    pub(crate) fn drag_bar_to_end(cx: &mut VisualTestContext, track: gpui::Bounds<Pixels>) {
+        let rest = point(track.left() + px(8.0), track.top() + px(3.0));
+        cx.simulate_mouse_move(rest, None, Modifiers::none());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.simulate_mouse_down(rest, MouseButton::Left, Modifiers::none());
+        for x in [rest.x + px(8.0), rest.x + px(16.0)] {
+            cx.simulate_mouse_move(point(x, rest.y), MouseButton::Left, Modifiers::none());
+        }
+        let end = point(track.right() + px(50.0), rest.y);
+        cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+    }
+
+    /// One wheel gesture over `over`, far longer than any content, then the frames a scrolling
+    /// list needs to settle: it leaves a list scrolled to its end, its last row against the
+    /// viewport's bottom edge, which is where a horizontal bar's track lies.
+    pub(crate) fn wheel_to_end(cx: &mut VisualTestContext, over: Point<Pixels>) {
+        cx.simulate_mouse_move(over, None, Modifiers::none());
+        cx.simulate_event(gpui::ScrollEvent {
+            position: over,
+            delta: gpui::ScrollDelta::Pixels(point(px(0.0), px(-100_000.0))),
+            modifiers: Modifiers::none(),
+            touch_phase: gpui::TouchPhase::Moved,
+            source: gpui::ScrollSource::Pointer,
+        });
+        for _ in 0..3 {
+            cx.run_until_parked();
+            cx.update(|window, cx| {
+                window.refresh();
+                window.simulate_next_frame(cx);
+            });
+        }
+        cx.run_until_parked();
+    }
+
+    /// A drag that starts on a horizontal bar's thumb at `from` and goes along the bar while the
+    /// pointer wanders to `line`, over the content, as a hand does. `from` is where the thumb sits
+    /// at rest, in the first few pixels of the bar's track. The first move starts the drag, the
+    /// second is where a bar anchors its grab, the later ones are what it follows; the release is
+    /// over the content too, so a press the content's own handler heard would select from where it
+    /// landed to there.
     pub(crate) fn drag_bar_over_content(
         cx: &mut VisualTestContext,
-        bar: gpui::Bounds<Pixels>,
+        from: Point<Pixels>,
         line: Pixels,
     ) {
-        let from = point(bar.left() + px(8.0), bar.top() + px(3.0));
         cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
         for (step, y) in [(1.0, from.y), (2.0, from.y), (3.0, line), (4.0, line)] {
             let to = point(from.x + px(20.0 * step), y);
@@ -802,6 +840,63 @@ pub(crate) mod testing {
             Modifiers::none(),
         );
         cx.run_until_parked();
+    }
+
+    /// What a press and a drag that start on a horizontal bar's thumb must do: scroll the content
+    /// along and begin no text selection, the bar being the track's and never the text's.
+    ///
+    /// The press lands `inset` inside the track's left edge, in the thumb's rows, and `text` is
+    /// the bounds of the content host's text that lies under that point when the track is not
+    /// there: the first assertion is that the press is inside it. A press outside every text could
+    /// not select anything whatever the track did, and the silence after it would prove nothing.
+    /// `wander` is the y the pointer goes up to during the drag, on a line of text that is still
+    /// drawn once the content has scrolled to its end, and `offset` reads the X the bar moves.
+    ///
+    /// The selection is asserted before the scroll, so a bar the text's own press handler reached
+    /// first reads as "a drag on the bar selected text" rather than as a bar that did not move.
+    pub(crate) fn assert_bar_drag_scrolls_and_selects_nothing(
+        cx: &mut VisualTestContext,
+        track: gpui::Bounds<Pixels>,
+        inset: Pixels,
+        text: gpui::Bounds<Pixels>,
+        wander: Pixels,
+        offset: impl Fn(&mut VisualTestContext) -> Pixels,
+    ) {
+        let press = point(track.left() + inset, track.top() + px(3.0));
+        assert!(
+            text.contains(&press),
+            "the press {press:?} is not over the content's text {text:?}: it could not select \
+             anything, so the test would prove nothing about the bar"
+        );
+
+        reset_clipboard(cx);
+        drag_bar_over_content(cx, press, wander);
+        cx.simulate_keystrokes("ctrl-c");
+        assert_eq!(
+            clipboard(cx).as_deref(),
+            Some(SENTINEL),
+            "a drag on the bar selected text"
+        );
+        let moved = offset(cx);
+        assert!(
+            moved <= px(-20.0),
+            "the content did not scroll: its X is {moved:?}"
+        );
+
+        // The canary: a drag that starts in the text does select it, or the silence above proves
+        // nothing.
+        reset_clipboard(cx);
+        drag(
+            cx,
+            point(press.x, wander),
+            point(track.right() - px(30.0), wander),
+        );
+        cx.simulate_keystrokes("ctrl-c");
+        assert_ne!(
+            clipboard(cx).as_deref(),
+            Some(SENTINEL),
+            "a drag in the text selects it"
+        );
     }
 
     /// Drags across the whole element `selector` — from just inside its left

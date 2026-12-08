@@ -624,7 +624,7 @@ impl CiLogTab {
                 Some(Mark::Notice) => theme.ely.info,
                 None => theme.ely.fg,
             };
-            rendered = rendered.child(div().text_color(tone).child(
+            rendered = rendered.child(div().debug_selector(|| "ci-log-line-text".to_owned()).text_color(tone).child(
                 selectable_text(row.text.clone()).id(("ci-log-line", line))
                     .highlights(row.spans.iter().map(|(range, style)| {
                         (range.clone(), highlight(style, theme))
@@ -638,11 +638,12 @@ impl CiLogTab {
 mod tests {
     use super::*;
     use crate::text_selection::testing;
-    use gpui::{TestAppContext, point};
+    use gpui::TestAppContext;
 
     /// A press that starts on the log's sideways bar, and the drag after it, scroll the lines
-    /// and start no text selection: the bar is the track's, never the log's text. The pointer
-    /// wanders up over the first line during the drag, as a hand does.
+    /// and start no text selection: the bar is the track's, never the log's text. The thumb is
+    /// pressed over the last row's text, and the pointer wanders up over the first line during
+    /// the drag, as a hand does.
     #[gpui::test]
     async fn a_drag_on_the_sideways_bar_scrolls_the_log_and_selects_nothing(
         cx: &mut TestAppContext,
@@ -684,43 +685,30 @@ mod tests {
         }
         cx.run_until_parked();
 
+        // Scrolled to its end the log has its last row against the bottom edge, under the bar's
+        // track: the thumb is pressed on a line of text.
         let lines = cx
             .debug_bounds("ci-log-lines")
             .expect("the log's lines are drawn");
+        testing::wheel_to_end(cx, lines.center());
         let track = cx
             .debug_bounds("ci-log-horizontal-bar-track")
             .expect("lines wider than the pane show a horizontal bar");
-        let line = lines.top() + px(10.0);
+        let text = cx
+            .debug_bounds("ci-log-line-text")
+            .expect("the last row's text is drawn");
 
-        testing::reset_clipboard(cx);
-        testing::drag_bar_over_content(cx, track, line);
-        let x = tab.read_with(&cx.cx, |tab, _| {
-            tab.scroll.0.borrow().base_handle.offset().x
-        });
-        assert!(
-            x <= px(-20.),
-            "the lines did not scroll sideways: their offset is {x:?}"
-        );
-        cx.simulate_keystrokes("ctrl-c");
-        assert_eq!(
-            testing::clipboard(cx).as_deref(),
-            Some(testing::SENTINEL),
-            "a drag on the bar selected text"
-        );
-
-        // The canary: a drag that starts in the text does select it, or the silence above proves
-        // nothing.
-        testing::reset_clipboard(cx);
-        testing::drag(
+        testing::assert_bar_drag_scrolls_and_selects_nothing(
             cx,
-            point(lines.left() + px(80.0), line),
-            point(lines.right() - px(30.0), line),
-        );
-        cx.simulate_keystrokes("ctrl-c");
-        assert_ne!(
-            testing::clipboard(cx).as_deref(),
-            Some(testing::SENTINEL),
-            "a drag in the text selects it"
+            track,
+            px(80.0),
+            text,
+            lines.top() + px(10.0),
+            |cx| {
+                tab.read_with(&cx.cx, |tab, _| {
+                    tab.scroll.0.borrow().base_handle.offset().x
+                })
+            },
         );
     }
 }

@@ -7889,26 +7889,7 @@ mod tests {
             .expect("edit wide file");
     }
 
-    /// Presses the thumb of a horizontal bar at rest, in the first pixels of `track`, and drags
-    /// it well past the track's end. The first move starts the drag, the second is where the bar
-    /// anchors its grab, the third carries it to the end.
-    fn drag_bar_to_end(cx: &mut VisualTestContext, track: Bounds<Pixels>) {
-        let rest = gpui::point(track.left() + px(8.0), track.top() + px(3.0));
-        cx.simulate_mouse_move(rest, None, Modifiers::none());
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.simulate_mouse_down(rest, gpui::MouseButton::Left, Modifiers::none());
-        for x in [rest.x + px(8.0), rest.x + px(16.0)] {
-            cx.simulate_mouse_move(
-                gpui::point(x, rest.y),
-                gpui::MouseButton::Left,
-                Modifiers::none(),
-            );
-        }
-        let end = gpui::point(track.right() + px(50.0), rest.y);
-        cx.simulate_mouse_move(end, gpui::MouseButton::Left, Modifiers::none());
-        cx.simulate_mouse_up(end, gpui::MouseButton::Left, Modifiers::none());
-        cx.run_until_parked();
-    }
+    use crate::text_selection::testing::{self, drag_bar_to_end};
 
     #[gpui::test]
     async fn changes_unified_horizontal_bar_tracks_only_expanded_wide_code(
@@ -8127,22 +8108,41 @@ mod tests {
         );
     }
 
-    /// A repo whose one changed file turns a short line into a very long one: the new side of its
-    /// split diff overflows, the old side does not.
-    fn split_right_fixture(dir: &Path) {
+    /// Which side of the replaced lines carries the one wide line.
+    #[derive(Clone, Copy)]
+    enum WideSide {
+        Old,
+        New,
+    }
+
+    /// A repo whose one changed file replaces sixty lines, so its diff is taller than the window
+    /// and, scrolled to its end, has its last row against the bottom edge, under a sideways bar's
+    /// track. One of the sixty, the one before the last, is a very long line on `wide`'s side: a
+    /// pointer that goes up one row from the last is over code that is still drawn once the bar
+    /// has carried the code to its end.
+    fn tall_diff_fixture(dir: &Path, wide: WideSide) {
         git(dir, &["init", "-q"]);
         git(dir, &["config", "user.email", "tests@example.invalid"]);
         git(dir, &["config", "user.name", "Sirio tests"]);
-        let wide: String =
+        let long: String =
             (1..40).map(|i| format!("seg{i:03}-")).collect::<String>() + &"漢🙂界".repeat(24);
-        std::fs::write(dir.join("split.txt"), "head\nshort\ntail\n").expect("seed split file");
-        git(dir, &["add", "split.txt"]);
+        let text = |side: &str, long_side: bool| -> String {
+            (0..60)
+                .map(|row| match (row, long_side) {
+                    (58, true) => format!("{side}-{row:03} {long}\n"),
+                    _ => format!("{side}-{row:03} code\n"),
+                })
+                .collect()
+        };
+        let old = text("old", matches!(wide, WideSide::Old));
+        let new = text("new", matches!(wide, WideSide::New));
+        std::fs::write(dir.join("tall.txt"), old).expect("seed tall file");
+        git(dir, &["add", "tall.txt"]);
         git(
             dir,
             &["-c", "commit.gpgSign=false", "commit", "-q", "-m", "base"],
         );
-        std::fs::write(dir.join("split.txt"), format!("head\n{wide}\ntail\n"))
-            .expect("write long replacement");
+        std::fs::write(dir.join("tall.txt"), new).expect("rewrite tall file");
     }
 
     /// The tab over `repo` under the shell-shaped root (Ctrl+C reaches the selection there), its
@@ -8153,8 +8153,7 @@ mod tests {
         split: bool,
     ) -> (gpui::Entity<ChangesTab>, &mut VisualTestContext) {
         cx.update(crate::ely::init);
-        let (tab, _, cx) =
-            crate::text_selection::testing::host(cx, move |_, cx| ChangesTab::new(repo, cx));
+        let (tab, _, cx) = testing::host(cx, move |_, cx| ChangesTab::new(repo, cx));
         wait_for_tab(cx, &tab, |tab| section_count(tab, "Changed") == 1);
         let row = cx
             .debug_bounds("changes-file-row")
@@ -8173,48 +8172,34 @@ mod tests {
             window.simulate_next_frame(app);
         });
         cx.run_until_parked();
+        // Scrolled to its end the diff has its last row against the bottom edge, under the
+        // sideways bar's track: the thumb is pressed on a row of code.
+        let list = cx.debug_bounds("changes-list").expect("the diff is drawn");
+        testing::wheel_to_end(cx, list.center());
         (tab, cx)
     }
 
     /// A press that starts on a diff's sideways bar, and the drag after it, scroll the code under
-    /// it and start no text selection: the bar is the track's, never the rows' text. The pointer
-    /// wanders up over the code at `line` during the drag, as a hand does. `offset` reads the X
-    /// the bar moves.
-    fn assert_bar_drag_scrolls_and_selects_nothing(
+    /// it and start no text selection: the bar is the track's, never the rows' text. The thumb is
+    /// pressed over the last row's code, and the pointer wanders up one row, over the wide line,
+    /// during the drag, as a hand does.
+    fn assert_bar_drag_on_a_diff(
         cx: &mut VisualTestContext,
-        track: Bounds<Pixels>,
-        line: Pixels,
+        track: &'static str,
+        code: &'static str,
         offset: impl Fn(&mut VisualTestContext) -> Pixels,
     ) {
-        use crate::text_selection::testing;
-
-        testing::reset_clipboard(cx);
-        testing::drag_bar_over_content(cx, track, line);
-        let moved = offset(cx);
-        assert!(
-            moved <= px(-20.0),
-            "the code did not scroll: its X is {moved:?}"
-        );
-        cx.simulate_keystrokes("ctrl-c");
-        assert_eq!(
-            testing::clipboard(cx).as_deref(),
-            Some(testing::SENTINEL),
-            "a drag on the bar selected text"
-        );
-
-        // The canary: a drag that starts in the code does select it, or the silence above proves
-        // nothing.
-        testing::reset_clipboard(cx);
-        testing::drag(
+        let track = cx
+            .debug_bounds(track)
+            .expect("the wide code draws its horizontal bar");
+        let last = cx.debug_bounds(code).expect("the last row's code is drawn");
+        testing::assert_bar_drag_scrolls_and_selects_nothing(
             cx,
-            gpui::point(track.left() + px(10.0), line),
-            gpui::point(track.right() - px(10.0), line),
-        );
-        cx.simulate_keystrokes("ctrl-c");
-        assert_ne!(
-            testing::clipboard(cx).as_deref(),
-            Some(testing::SENTINEL),
-            "a drag in the code selects it"
+            track,
+            px(20.0),
+            last,
+            last.center().y - px(DIFF_LINE_HEIGHT),
+            offset,
         );
     }
 
@@ -8223,19 +8208,14 @@ mod tests {
         cx: &mut TestAppContext,
     ) {
         let dir = TempDir::new();
-        wide_line_fixture(&dir.0);
+        tall_diff_fixture(&dir.0, WideSide::New);
         let (tab, cx) = hosted_diff(cx, dir.0.clone(), false);
-        let track = cx
-            .debug_bounds("changes-unified-horizontal-bar-track")
-            .expect("expanded wide unified code draws its horizontal bar");
-        // The rows are head, the old line, the new (wide) line, tail: the last one drawn is tail.
-        let tail = cx
-            .debug_bounds("changes-diff-line")
-            .expect("the rows are drawn");
-        let line = tail.center().y - px(DIFF_LINE_HEIGHT);
-        assert_bar_drag_scrolls_and_selects_nothing(cx, track, line, |cx| {
-            tab.read_with(&cx.cx, |tab, _| tab.unified_x)
-        });
+        assert_bar_drag_on_a_diff(
+            cx,
+            "changes-unified-horizontal-bar-track",
+            "changes-diff-content",
+            |cx| tab.read_with(&cx.cx, |tab, _| tab.unified_x),
+        );
     }
 
     #[gpui::test]
@@ -8243,19 +8223,14 @@ mod tests {
         cx: &mut TestAppContext,
     ) {
         let dir = TempDir::new();
-        split_horizontal_fixture(&dir.0);
+        tall_diff_fixture(&dir.0, WideSide::Old);
         let (tab, cx) = hosted_diff(cx, dir.0.clone(), true);
-        let track = cx
-            .debug_bounds("changes-split-left-horizontal-bar-track")
-            .expect("long old-side code draws a left horizontal bar");
-        // The rows are head, the replaced pair (the old side is the wide line), tail.
-        let tail = cx
-            .debug_bounds("changes-split-left")
-            .expect("the rows are drawn");
-        let line = tail.center().y - px(DIFF_LINE_HEIGHT);
-        assert_bar_drag_scrolls_and_selects_nothing(cx, track, line, |cx| {
-            tab.read_with(&cx.cx, |tab, _| tab.split_left_x)
-        });
+        assert_bar_drag_on_a_diff(
+            cx,
+            "changes-split-left-horizontal-bar-track",
+            "changes-split-old-content",
+            |cx| tab.read_with(&cx.cx, |tab, _| tab.split_left_x),
+        );
         assert_eq!(
             tab.read_with(&cx.cx, |tab, _| tab.split_right_x),
             px(0.0),
@@ -8268,19 +8243,14 @@ mod tests {
         cx: &mut TestAppContext,
     ) {
         let dir = TempDir::new();
-        split_right_fixture(&dir.0);
+        tall_diff_fixture(&dir.0, WideSide::New);
         let (tab, cx) = hosted_diff(cx, dir.0.clone(), true);
-        let track = cx
-            .debug_bounds("changes-split-right-horizontal-bar-track")
-            .expect("long new-side code draws a right horizontal bar");
-        // The rows are head, the replaced pair (the new side is the wide line), tail.
-        let tail = cx
-            .debug_bounds("changes-split-right")
-            .expect("the rows are drawn");
-        let line = tail.center().y - px(DIFF_LINE_HEIGHT);
-        assert_bar_drag_scrolls_and_selects_nothing(cx, track, line, |cx| {
-            tab.read_with(&cx.cx, |tab, _| tab.split_right_x)
-        });
+        assert_bar_drag_on_a_diff(
+            cx,
+            "changes-split-right-horizontal-bar-track",
+            "changes-split-new-content",
+            |cx| tab.read_with(&cx.cx, |tab, _| tab.split_right_x),
+        );
         assert_eq!(
             tab.read_with(&cx.cx, |tab, _| tab.split_left_x),
             px(0.0),
