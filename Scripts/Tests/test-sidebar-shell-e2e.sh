@@ -1223,7 +1223,7 @@ press_key Escape
 wait_for 6 "Esc closed the bell's menu" "R['sidebarBellMenu'] is None"
 EDGE="$(( $(get "R['left'].x + R['left'].w") - 3 )) $(get "R['left'].y + R['left'].h / 2")"
 drag_window "$EDGE" -120
-wait_for 6 "the sidebar is 300 px wide again" "R['left'].w <= 301"
+wait_for 6 "the sidebar is 300 px wide again" "abs(R['left'].w - 300) <= 0.5"
 park_pointer
 
 # ---- step 7 ----------------------------------------------------------------
