@@ -89,7 +89,7 @@ ANSI, syntax, selection) stay the shared `Semantic` block.
 ## The vocabulary
 
 Sirio's colours are held in Ely's `Palette` vocabulary (`ely-palette`), plus
-the 35 `SirioColors` (21 when the vocabulary was introduced; the rest are the
+the 33 `SirioColors` (21 when the vocabulary was introduced; the rest are the
 colours the UI read from bezel's theme, frozen as tokens of their own on
 2026-12-06) for the colours Ely has no field for, or whose value
 differs from the Ely field of the same meaning (spec §3.2). Every colour

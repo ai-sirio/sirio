@@ -1020,13 +1020,20 @@ Scripts/Tests/test-zed-layout-e2e.sh   # -> prints "ZED LAYOUT E2E OK"
 # collapse all, the card's cross), cropped at its own rect from the layout
 # read, holds more than one colour under the pointer and exactly one at rest (the
 # frames/ keep the by-eye record); the title menu
-# switches to Sessions and back; the hover card opens beside the sidebar (4 px
+# switches to Sessions and back, and is photographed in both views (title-menu,
+# title-menu-sessions): the check in a row's leading slot is on the current view's row
+# alone (more than one colour in that row's slot crop, one in the other row's) and the
+# slots of the two frames differ; the hover card opens beside the sidebar (4 px
 # past its visible right edge) and closes when the pointer leaves; the main
 # worktree is the Primary, a click on its star unsets it (served flag true then
 # false, the star crop changes) and a second click restores it, the Primary's
 # star being drawn at rest and under the pointer; a session left unread (a
 # codex stub reports running then done in the other worktree) lights the bell,
-# whose menu selects that session's tab; Search shows the filter and
+# whose menu selects that session's tab, and the sidebar widened to 420 px by its grab
+# strip (the 300 px sidebar hides the placement: the window's margin pins the card at
+# x = 8 there) opens the bell's menu again with its card 6 px under the bell and ending
+# at the bell's right edge (each within 0.5 px), after which the sidebar must be 300 px
+# wide again (`abs(w - 300) <= 0.5`, not merely at most 301); Search shows the filter and
 # Esc hides it; a click on the centre pane, then a card, then the centre pane
 # moves listFocused false, true, false, and the list's left edge is the same
 # focused and unfocused (no focus ring is drawn); a plain folder project's card
@@ -1388,9 +1395,10 @@ Scripts/bezel-off-captures.sh --out-dir DIR --xvfb   # -> prints "CAPTURES OK: D
 # platform's prompt, gpui's fallback card on X11), the Agents, Language Servers and Git Hosting pages, the
 # History view while its git log is held (the loading state), the worktree picker (Ely's SearchableMenu) shut and open, and
 # the Changes view's diff with its sideways bar, and what the Ely components add: the menus world (the
-# sidebar's six menus and the tab strip's two, each photographed open and still; its repository has a linked
-# worktree, `other`, so that a card has the cross that opens the worktree-close menu, and the frames
-# sidebar-add-project-menu and sidebar-worktree-close-menu are the ones it adds), the sidebar world (more
+# sidebar's six menus and the tab strip's two, each photographed open and still; the frames
+# sidebar-add-project-menu and sidebar-worktree-close-menu are the two it adds. Its repository has a
+# linked worktree, `other`, which only the worktree-close frame needs: a card has the cross that opens that
+# menu only then), the sidebar world (more
 # projects than its list is tall) and frames in settings (the Agents page's empty state) and files (the
 # Preview's page bar, in a pane narrower than its page). For the Ely components a swapped surface must
 # differ and every other frame must match; a held bar drag is framed only if something that only a

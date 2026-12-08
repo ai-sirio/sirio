@@ -18,20 +18,26 @@ machine that took the before frames.
 ## Verdict
 
 - **Pixels:** `THEME PIXELS DIFFER` on exactly 12 frames in each of the 4 combinations (48 of 152). The other 104
-  (26 frames in each combination) are byte for byte equal. Every one of the 12 is explained below. No line reads
+  (26 frames in each combination) are byte for byte equal outside the masked regions: 10 of those 26 frames carry a
+  mask (nine chat and tool-call frames with the time between chat turns, and `settings-agents` with its Refreshed
+  clock), and the other 16 are equal over the whole frame. Every one of the 12 is explained below. No line reads
   `MASK WITHOUT EVIDENCE`.
-- **End to end:** the five E2Es of the touched areas print their success lines on the final binaries.
-- **Code:** product code is -1,500 / +592 lines, tests are -493 / +1,264, against the design's estimate of
-  -1,250 / +215 for product code. See "Line counts".
+- **End to end:** the five E2Es of the touched areas print their success lines on binaries built at `b397ecc4e`, the
+  product tree the final review read. The sidebar-shell E2E was run again after the final review's fixes; see "After the
+  evidence".
+- **Code:** at `2d96630cc`, product code is -1,500 / +592 lines, tests are -493 / +1,264, against the design's estimate of
+  -1,250 / +215 for product code. See "Line counts", which also gives what the final review's fixes added.
 - **Kept on purpose:** two surfaces that the design called for a swap (the Markdown sideways bar failed its keep rule;
   the chat transcript bar passed the rule and was kept on a review finding the rule did not cover), and four menus.
   Each has its evidence below.
 
 ## The tree and the binaries
 
-The binaries below were built at `b397ecc4e`. `git diff --stat b397ecc4e..HEAD -- rust/` is empty (the commit after it,
-`ea76806d9`, changed only the capture script, and this one changes only docs and the script's docstring), so they are
-the binaries of the final product tree.
+The binaries below were built at `b397ecc4e`. `git diff --stat b397ecc4e..2d96630cc -- rust/` is empty (the commit after
+`b397ecc4e`, `ea76806d9`, changed only the capture script, and `b17ddb2fc` and `2d96630cc` only docs and the script's
+docstring), so they are the binaries of the product tree that the final review read. The final review's fix wave came after
+them and changed `sirio_terminal`, which `sirio` links, so `bin-after/sirio` is the evidence's binary and not the last
+tree's: see "After the evidence" for the commits and why no frame or E2E line follows from them.
 
 | Set | Built from | `sirio` | `sirioctl` | `sirio-host` |
 |---|---|---|---|---|
@@ -49,37 +55,106 @@ The scroll drag probe is a cargo example, not part of these sets. Its two copies
 `86018858dd16b5e37e411acbfd1da988b3f9cbcc06493c35dcc7e346fbeff838`, built at `b397ecc4e`). The second was made with
 `cargo build -p sirio_ui --example scroll_drag_probe` under the cargo lock, then copied out of `rust/target/debug/examples/`.
 
+## After the evidence
+
+The final review of the whole branch (`dc5f2b605..2d96630cc`) asked for one product fix and a set of corrections. The
+commits it produced, in order, on top of `2d96630cc`:
+
+| Commit | Change |
+|---|---|
+| `7b51c2342` | `sirio_terminal`: the drag of a left press the pane never saw reaches no guest and extends no selection, and a left release outside the pane clears the selection anchor. One test, red before |
+| `785d188a2` | Tests: the sidebar bar's grab test is named for what it proves, the Agents empty-state test checks the wrapper's height, the sideways-bar gate a scroll of 20 px, the transcript gate calls `Chat::at_newest_row`; the transcript bar's header comment |
+| `e33c83edb` | Comments only: the bar's fade under reduced motion, the popup's press note, the bar drag helper, the pixel script's thumb docstring and one range comment |
+| `e8e38712c` | `Scripts/Tests/lib/bin-dir.sh`: the shared lock file is appended to (`9>>`), not truncated |
+| `42c553526` | `test-sidebar-shell-e2e.sh`: the restored sidebar width is checked as `abs(w - 300) <= 0.5` |
+| the commit after `42c553526` | This page, `docs/agents/e2e-tests.md`, `docs/THEME-PROVENANCE.md` and `THIRD_PARTY_NOTICES.md` |
+
+None of them changes a frame or the result of the four E2Es that were not run again (the scroll drag probe, the Primary
+rail and the two chat scripts), and the 152 frames were not captured again:
+
+- The terminal change drops what a terminal pane sends to its guest, and the selection it extends, for a left drag whose
+  press the pane did not see. No script here (the capture, the five E2Es) turns on mouse tracking in a guest or reads a
+  terminal's selection, and the capture's terminal-bar drags start on the bar, which anchors no selection. The one drag
+  across panes with the button held is the sidebar-shell E2E's resize of the sidebar, which was run again; the other four
+  press and release in place.
+- The other changes are test code, comments and docstrings (the pixel script's code is that of `ea76806d9`; an AST
+  comparison with docstrings stripped finds no difference), the lock file's open mode (a build that no `--bin-dir` run
+  makes) and one E2E assertion.
+
+`bin-after` is the binary of `b397ecc4e`; the last tree's `sirio` also holds the terminal change, which does not touch the
+sidebar. The sidebar-shell E2E, whose check changed, was run again on `bin-after` with the final script:
+
+```bash
+env -u WAYLAND_DISPLAY Scripts/Tests/test-sidebar-shell-e2e.sh --display :131 --out-dir $P/e2e/sidebar-shell-final --bin-dir $P/bin-after
+```
+
+It printed `SIDEBAR SHELL E2E OK (default)` with 93 `OK` lines (the earlier run's count, and the same set of checks apart
+from the restore check's text), among them `ok    the sidebar is 300 px wide again: expected abs(R['left'].w - 300) <= 0.5, drawn
+true`. Its transcript names the commit it ran at (`42c553526`), and its log is `$P/e2e/sidebar-shell-final.log`.
+
 ## Re-run
 
 Build, copy out of `rust/target`, capture the before set twice and the after set once, compare. A capture of the 152
-frames takes about 18 minutes (four combinations) and needs a free display; `:131` is arbitrary, the script refuses `:97` and your
-own `$DISPLAY`. It runs the copy it is given and refuses a path inside `rust/target`.
+frames takes about 18 minutes (four combinations); the script starts and stops its own Xvfb on the display it is given
+(`:131` is arbitrary: it refuses `:97` and your own `$DISPLAY`). It runs the copy it is given and refuses a path inside
+`rust/target`. From the repository root:
 
 ```bash
-cd rust && CARGO_BUILD_JOBS=4 flock ~/.cache/sirio-wt/.cargo.lock cargo build -p sirio -p sirio_control -p sirio_host --bin sirio --bin sirioctl --bin sirio-host
-# copy target/debug/{sirio,sirioctl,sirio-host} to $HOME/.cache/st/ely-pixels/bin-after/ with COMMIT and SHA256SUMS
-# bin-before/ is the same build of be9249dd1, taken before the first swap
-cd .. && export TMPDIR=$HOME/.cache/st/theme-tmp P=$HOME/.cache/st/ely-pixels
+export TMPDIR=$HOME/.cache/st/theme-tmp P=$HOME/.cache/st/ely-pixels
+mkdir -p "$TMPDIR" "$P"
+
+# bin-after: the build of the tree being judged (the evidence's is b397ecc4e), copied out of rust/target
+(cd rust && CARGO_BUILD_JOBS=4 flock ~/.cache/sirio-wt/.cargo.lock cargo build -p sirio -p sirio_control -p sirio_host --bin sirio --bin sirioctl --bin sirio-host)
+mkdir -p "$P/bin-after"
+cp rust/target/debug/sirio rust/target/debug/sirioctl rust/target/debug/sirio-host "$P/bin-after/"
+git rev-parse HEAD > "$P/bin-after/COMMIT"
+(cd "$P/bin-after" && sha256sum sirio sirioctl sirio-host > SHA256SUMS)
+
+# bin-before: the build of be9249dd1 (its rust/ is that of dc5f2b605), in a worktree and a target directory of its own
+git worktree add --detach "$P/src-before" be9249dd1
+(cd "$P/src-before/rust" && CARGO_TARGET_DIR="$P/target-before" CARGO_BUILD_JOBS=4 flock ~/.cache/sirio-wt/.cargo.lock cargo build -p sirio -p sirio_control -p sirio_host --bin sirio --bin sirioctl --bin sirio-host)
+mkdir -p "$P/bin-before"
+cp "$P/target-before/debug/sirio" "$P/target-before/debug/sirioctl" "$P/target-before/debug/sirio-host" "$P/bin-before/"
+git -C "$P/src-before" rev-parse HEAD > "$P/bin-before/COMMIT"
+(cd "$P/bin-before" && sha256sum sirio sirioctl sirio-host > SHA256SUMS)
+
+# the captures: the same script on both binaries, the before set twice
 python3 -I Scripts/Tests/test-theme-pixels-e2e.py --capture $P/before-a --bin $P/bin-before/sirio --display :131
 python3 -I Scripts/Tests/test-theme-pixels-e2e.py --capture $P/before-b --bin $P/bin-before/sirio --display :131
 python3 -I Scripts/Tests/test-theme-pixels-e2e.py --capture $P/after --bin $P/bin-after/sirio --display :131
-python3 -I Scripts/Tests/test-theme-pixels-e2e.py --compare $P/before-a $P/before-b --mask-evidence $P/before-b
-python3 -I Scripts/Tests/test-theme-pixels-e2e.py --compare $P/before-a $P/after --mask-evidence $P/before-b
+
+# the compares: each writes comparison.txt and diff/ next to its second set, so each output is renamed at once
+python3 -I Scripts/Tests/test-theme-pixels-e2e.py --compare $P/before-a $P/before-b --mask-evidence $P/before-b | tee $P/compare-ab-evidence.log
+mv $P/comparison.txt $P/comparison-ab-evidence.txt
+python3 -I Scripts/Tests/test-theme-pixels-e2e.py --compare $P/before-a $P/after --mask-evidence $P/before-b | tee $P/compare-after.log   # DIFFER, exit 1
+mv $P/comparison.txt $P/comparison-after.txt
+sed "s#$HOME#\$HOME#g" $P/comparison-after.txt > docs/testing/ely-components/comparison.txt
 ```
+
+A rebuild is not byte for byte the recorded build (a debug binary holds its source paths, so a build in another
+directory differs), so a re-run judges its frames by its own compares and not by the hashes in the table above. The `sed`
+line makes the committed `comparison.txt` from the compare's output: its only edit is the home directory prefix (run on the
+recorded output it gives the committed file back).
 
 Each capture printed `THEME PIXELS CAPTURED (152 frames)` with no `UNSTABLE`, `FAIL` or `NOTE` line (the after capture
 printed one `NOT REACHED`, the translucent settings card of macOS and Windows, as the before captures do). The compare of the
 two before sets, which says whether the machine drifts, printed `THEME PIXELS MATCH (152 frames)`, with 14 masks (each a
 clock) each differing in 4 of 4 frames between the two. The compare of the before set with the after set wrote
-`comparison.txt` and the difference images under `$P/diff/`, and printed `THEME PIXELS DIFFER` (exit 1). The two files
-`comparison-ab-t12.txt` and `comparison-ab-t12-evidence.txt` in `$P` are the two compares of the before sets.
+`comparison.txt` and the difference images under `$P/diff/`, and printed `THEME PIXELS DIFFER` (exit 1). The recorded run kept
+its compares as `comparison-ab-t12.txt` and `comparison-ab-t12-evidence.txt` (the two compares of the before sets) in `$P`,
+named by hand.
 
-The capture script is `Scripts/Tests/test-theme-pixels-e2e.py` of `ea76806d9` (the transcripts do not record its hash; see
-Follow-ups). This commit changes only its module docstring (five lines of prose that still called the Changes and Preview
-bars Sirio's own); the code did not move. `ea76806d9` added the two frames `sidebar-add-project-menu` and `sidebar-worktree-close-menu`, and a linked
-worktree `other` in the menus world's repository, so that a card has the cross that opens the closure menu. Every frame of
-the menus world shows that second card. The before sets were taken again with that script, so they are not the sets of
-earlier runs. It is 152 frames: 38 in each combination.
+The capture script is `Scripts/Tests/test-theme-pixels-e2e.py` as of `ea76806d9` (the transcripts do not record its hash; see
+Follow-ups). `b17ddb2fc` and `e33c83edb` changed only its docstrings and comments (the former five lines of prose that
+still called the Changes and Preview bars Sirio's own, the latter the `thumb_slid` docstring and a range comment); the code did
+not move. `ea76806d9` added the two frames `sidebar-add-project-menu` and `sidebar-worktree-close-menu`, and a linked
+worktree `other` in the menus world's repository. Only the worktree-close frame needs `other` (a card has the cross that opens
+that menu only then), but every frame of the menus world shows that second card. The before sets were taken again with that
+script, so they are not the sets of earlier runs. It is 152 frames: 38 in each combination.
+
+Not committed, because they were scratch tools of the run: the implementation plan (`docs/superpowers/plans` is gitignored), the
+wrapper that started and stopped the Xvfb of the three E2Es that need one (the commands are under "End to end"), and the script
+that split the line counts (the totals below are `git diff --stat` and `--numstat`; its rule is stated under "Line counts").
 
 ## The pixel verdict
 
@@ -103,8 +178,9 @@ differ between dark and light only because Ely's soft shadow is drawn against an
 | `sidebar-worktree-close-menu` | 10, converted menu (frame added by this project) | The heading restyled in Ely's heading style (it was 11 px muted), rows pushed right by the lead slot, still 280 px wide, Ely's shadow |
 | `tab-context-menu` | 10, converted menu | Only the labels moved: the first label's left edge went from x=327 to x=349 (the 22 px lead slot), and every row's text with it. The card, its dividers and its shadow are identical |
 
-`changes-diff` is the one frame that the design's list of expected differences did not name. It is expected all the same:
-the swapped Changes bar is drawn at rest, and the 25 by 12 px box is that bar. Nothing else in the frame differs.
+`changes-diff` is the one frame that the design's list of expected differences did not name. It is expected all the same: the
+implementation plan's compare rule expects a difference in "any frame where a swapped bar shows at rest" (the plan is not
+committed), the swapped Changes bar is drawn at rest, and the 25 by 12 px box is that bar. Nothing else in the frame differs.
 
 ### Frames that match (26 in each combination)
 
@@ -128,7 +204,7 @@ A match on a frame that should differ would mean its surface was not reached. No
 
 | # | Surface | Verdict | Frames and checks |
 |---|---|---|---|
-| 1-2 | Horizontal bars: the file view's Preview, the CI log, the scroll drag probe's pane 3, the Changes diff (unified, split left and right) | Swapped to Ely's `Scrollbar`. `horizontal_scroll.rs` is gone. The Changes bar scrolls through a small `DiffBarModel` | `changes-*`, `file-preview-sideways`. Each bar has a test that a press on its thumb, and a drag that wanders over the text, scroll and select nothing; each test goes red when the paint order is mutated. The CI log's bar has no pixel frame: its gpui test covers it, and the probe's pane 3 draws the same kind of bar |
+| 1-2 | Horizontal bars: the file view's Preview, the CI log, the scroll drag probe's pane 3, the Changes diff (unified, split left and right) | Swapped to Ely's `Scrollbar`. `horizontal_scroll.rs` is gone. The Changes bar scrolls through a small `DiffBarModel` | `changes-*`, `file-preview-sideways`. The file view, the CI log and the Changes diff (unified, split left and split right) each have a test that a press on the thumb, and a drag that wanders over the text, scroll and select nothing; each of those five goes red when the paint order is mutated. The probe's pane 3 has no such test: `test-scroll-drag-probe.sh` proves its thumb follows the pointer, not that no text is selected. The CI log's bar has no pixel frame: its gpui test covers it, and the probe's pane 3 draws the same kind of bar |
 | 3 | Markdown sideways bar (fences, tables) | **Kept** | `chat-sideways-*` match |
 | 4 | Chat transcript bar | **Kept** | `chat-scrollbar-*` match |
 | 5 | Sidebar fading bars | Swapped to `Scrollbar::auto()` | `sidebar-scrollbar-drag` matches (timing only); a gpui test and `test-sidebar-shell-e2e.sh` |
@@ -152,7 +228,9 @@ The gate test `a_drag_on_the_sideways_bar_scrolls_and_selects_nothing`
 ### Kept surface 4: the chat transcript bar
 
 The swapped bar passed the design's keep rule: a drag to the bottom landed on the newest row, the jump disc's count
-stayed at 0, and `test-scroll-drag-probe.sh` passed. The review of that swap then found what the rule did not cover.
+stayed at 0, and `test-scroll-drag-probe.sh` passed (its pane 2 draws Ely's `Scrollbar` in a panel-sized overlay, not
+`render_transcript_bar`, so that pass says nothing about the transcript's own bar). The review of that swap then found what the
+rule did not cover.
 Ely's list source jumps on an upward thumb drag across row boundaries: `bounds_for_item` is `None` above the top row, so
 the offset inside the item falls to 0, and a drag up over tall replies moves the list to the wrong place. A test of the
 upward drag failed on Ely's bar, so the bar went back to Sirio's `list_scrollbar` and stays.
@@ -161,6 +239,11 @@ Two gate tests in `rust/crates/sirio_ui/src/chat/mod.rs` pin it:
 `dragging_the_transcript_thumb_to_the_end_lands_on_the_newest_row` and
 `dragging_the_transcript_thumb_up_across_tall_replies_never_jumps_back`. The second one failed on Ely's bar at its step 4
 (the list offset went to `{61, 0 px}` and then `{61, 65.6 px}`) and passes on the kept bar.
+
+Two limits of these gates, for whoever swaps the bar later. The first one is a wiring test: a drag to the end of the track
+reaches a ratio of 1, which Ely's list source answers with `scroll_to_end` without reading a row, so rows the list has not
+measured yet are not exercised. The second is not a full acceptance check for a later Ely swap: a downward drag into rows
+that are not measured yet also lands at offset 0 in that source, and no test drags down into such rows.
 
 ### Kept menus
 
@@ -173,9 +256,10 @@ Two gate tests in `rust/crates/sirio_ui/src/chat/mod.rs` pin it:
 - **The chat's two context menus** were already `MenuPanel`. They only lost the dead closing branch of `Popup`.
 
 How the menus are hung, so that rows and placement are not confused. Rows on Ely's `MenuPanel`: the view, add project, worktree
-close and tab context menus. Hung by Ely's `layer`: the worktree close menu, the sidebar's context menu, the bell and the "+"
-menu. Hung by Sirio's own `hang_below`, which stays with four callers: the view menu, the add project menu, the tab context
-menu (in `main.rs`) and the New Chat menu.
+close and tab context menus, and the chat's two context menus (the composer's and the transcript's). Hung by Ely's `layer`: the
+worktree close menu, the sidebar's context menu, the bell, the "+" menu and the chat's two context menus
+(`chat/menus.rs:32` and `:79`). Hung by Sirio's own `hang_below`, which stays with four callers: the view menu, the add project
+menu, the tab context menu (in `main.rs`) and the New Chat menu.
 
 ## Visible changes accepted under the "Aspetto di Ely" rule
 
@@ -205,23 +289,38 @@ frames above.
 
 ## Known behaviour differences
 
-These change what a user sees or does and are not in the frames. The final review of the whole branch may still fix
-some of them.
+These change what a user sees or does and are not in the frames. The final review of the whole branch sent the four
+marked **Awaiting Enzo's decision** to him as product calls; nothing in the code was changed for them.
 
 - **The sidebar's bar** flashes for about 1.2 s when its list reappears (switching Projects and Sessions, showing the
   sidebar again), because Ely's activity lives per element and frame. It vanishes at once, with no fade, when the pointer
   leaves its track after more than 1.22 s idle. A drag that is not the bar's (a card being reordered) no longer holds it up.
-  Its hover zone is 12 px, not 14.
+  Its hover zone is 12 px, not 14. Awaiting Enzo's decision.
+- **Under reduced motion the sidebar's bar vanishes in 1 ms.** Sirio sets Ely's `reduced_motion` (`ely::init`), and Ely's fade
+  then lasts 1 ms; the old bar always faded over 300 ms. Awaiting Enzo's decision.
+- **The worktree picker picks on press.** A row of Ely's menu runs when the button goes down; the old combobox picked on
+  click. Enter still picks on release. Awaiting Enzo's decision.
+- **On the tab strip the two menus pick differently.** The tab context menu's rows act on press, Close, Close Others and
+  Close to the Right among them, so a press can no longer be cancelled by sliding off the row (a tab with a live terminal, a
+  streaming chat or unsaved changes still asks before it closes), while the "+" menu on the same strip still picks on
+  release. Awaiting Enzo's decision.
 - **Ctrl+N and Ctrl+P** no longer move between the rows of the worktree picker (they were the old combobox's bindings).
 - **Escape in the worktree picker** is now handled by a bubbling key handler behind the window's capture phase. It is low
   risk and was not run.
-- **Ely's track takes presses in its bottom 12 px strip** of a surface that overflows sideways. That covers the last
-  visible row, and the strip's corner covers the last 12 px of the vertical thumb. The vertical bars Sirio already drew with
-  Ely had the same property on the right edge.
+- **Ely's track takes presses in its bottom 12 px strip** of a surface that overflows sideways. The design waived a gate on the
+  premise that the text "scrolls clear of the strip". That holds for the Preview (24 px of padding under its text) and not for
+  the CI log: scrolled to its end, the log's last row lies under the track, and 6 px of its 18 px row stay clickable (a drag
+  that starts above the strip still selects into it). The Changes diff's bars start to the right of its gutter; its bottom
+  padding was not read. The track's corner also covers the last 12 px of the vertical thumb, as the vertical bars Sirio
+  already drew with Ely do at the right edge. Awaiting Enzo's decision: accept it, or pad the log's bottom by the track's
+  height while it overflows.
 - **The Changes sideways drag** leaves the code about 108 px away from where Sirio's bar left it for the same 40 px drag
   (`changes-sideways-drag`). It is Ely's geometry, not a defect of the diff model: the thumb slid 27 px (Sirio's: 28 px),
   the track is 64 px of travel (Sirio's: 63 px), the content agrees with the thumb in both builds, and both bars lag the
   pointer by 12 to 13 px from the first steps of the harness's hold.
+- **A terminal pane ignores the drag of a left press it never saw.** A press that went to a menu row or to the worktree
+  picker, followed by a move over a terminal with the button held, no longer sends motion to a guest that asked for
+  button-event tracking, and extends no selection (see "The terminal guard").
 
 ## The terminal guard
 
@@ -235,18 +334,25 @@ It covers every cause: the pick-on-press menus over a terminal, and a drag that 
 Two tests in `rust/crates/sirio_terminal/src/lib.rs` pin it, each red before the guard:
 `a_left_release_with_no_press_before_it_is_not_reported_to_the_guest` and
 `a_press_released_outside_the_pane_does_not_pass_a_later_lone_release`. A first click, whose press and release both reach
-the guest, is the positive control of the first one, so a guard that drops every release fails there. The fix round's recorded run of the
-crate's suite under nextest: 146 passed, 1 skipped (not re-run for this page).
+the guest, is the positive control of the first one, so a guard that drops every release fails there.
 
-Two gaps remain. During the same lone gesture (a row press, then the pointer over the pane with the
-button held) `on_link_hover_move` still sends motion reports with Left held to a 1002 or 1003 guest. And
-`left_press_seen` means that the press reached the pane, not that the guest was told: Shift held at the press and let go
-before the button, or tracking switched on in the middle of a gesture, still sends an unpaired Release. The first is
-reached through the new pick-on-press path; the second already existed before this project.
+The final review found the same rule unenforced for motion: during the same lone gesture (a row press, then the pointer over
+the pane with the button held) `on_link_hover_move` still sent motion reports with Left held to a 1002 or 1003 guest, and
+extended the selection from an anchor an earlier press had left. `7b51c2342` closes it: motion with the left button held
+needs a press the pane saw, for the guest and for the selection alike, and a left release outside the pane now clears the
+selection anchor (read from the code: the anchor was set by the press and cleared only by a release inside the pane; no test
+isolates that clear). The third test, `a_drag_whose_press_the_pane_never_saw_sends_no_motion_to_the_guest`, was red before
+the change (one report with the left button held, code 32, reached a 1002 guest: `left: 1, right: 0`) and is green after it.
+Its second half is the positive control: a press the pane saw, then a drag, still reports its motion, so a guard that
+drops all motion fails there. The crate's suite under nextest after the change: 147 passed, 1 skipped.
+
+One gap remains. `left_press_seen` means that the press reached the pane, not that the guest was told: Shift held at the
+press and let go before the button, or tracking switched on in the middle of a gesture, still sends an unpaired Release.
+It already existed before this project.
 
 ## End to end
 
-Each script ran on a copy of the final binaries (`--bin-dir`), one at a time, with `TMPDIR=$HOME/.cache/st/theme-tmp`,
+Each script ran on a copy of the binaries built at `b397ecc4e` (`--bin-dir`), one at a time, with `TMPDIR=$HOME/.cache/st/theme-tmp`,
 `env -u WAYLAND_DISPLAY` and a private X display that is never `:97`. Logs and artifacts are under
 `$HOME/.cache/st/ely-pixels/e2e/` (`<name>.log` beside `<name>/`); the baselines, taken on `bin-before` at the start of
 the project, are under `$HOME/.cache/st/ely-pixels/e2e-before/`.
@@ -260,10 +366,12 @@ env -u WAYLAND_DISPLAY Scripts/Tests/test-chat-message-actions-e2e.sh --display 
 env -u WAYLAND_DISPLAY Scripts/Tests/test-chat-richer-messages-e2e.sh --display :143 --out-dir $P/e2e/chat-richer-messages --bin-dir $P/bin-after
 ```
 
-The probe, the sidebar and the rail script need an Xvfb already running on their display, of the geometry above; a
-wrapper started it and stopped it after each run (`Xvfb :132 -screen 0 1280x800x24`, `:133` at 1720x1000x24, `:134` at
-1920x1200x24). The two chat scripts start their own. The scripts take the cargo lock themselves, so none was wrapped in
-another `flock`.
+The probe, the sidebar and the rail script need an Xvfb already running on their display; a wrapper, which is not
+committed, started it before each run and stopped it after (`Xvfb :132 -screen 0 1280x800x24 &`, `Xvfb :133 -screen 0
+1720x1000x24 &` and `Xvfb :134 -screen 0 1920x1200x24 &`, each followed by a wait for its socket in `/tmp/.X11-unix` and a
+`kill` of its pid after the script). The two chat scripts start their own. Under `--bin-dir` the scripts build nothing and
+take no lock (their headers say so), which is why no outer `flock` was used; without `--bin-dir` they take the lock
+themselves, and a `flock` of your own around them would hang.
 
 | E2E | After, on `bin-after` | Baseline, on `bin-before` |
 |---|---|---|
@@ -276,11 +384,14 @@ another `flock`.
 No log holds a `FAIL:` line, and the two chat scripts printed `mise config unchanged` with the same hash in both runs. Each
 log names the SHA-256 of the binary it ran, which is the one in the tables above (the probe's log names the probe's).
 
-The scripts are not the ones of the baselines. After the baselines, `test-scroll-drag-probe.sh` was changed for the
-probe's pane 3 (Ely's bar, grabbed 9 px in), and `test-sidebar-shell-e2e.sh` gained the checks of the view menu's check
-mark in its lead slot (the title menu is now captured in both views) and of the bell's card placement in a 420 px sidebar,
-and had two comments updated for the bar's 320 ms fade. The comparison of success lines is therefore of the final scripts
-on the final binary against the first scripts on the first binary. The probe's measurements (the lines that begin with
+The scripts are not the ones of the baselines. After the baselines, `f0d4e19e7` and `98f41e3a7` (the copied-binary run and its
+shared guard, `Scripts/Tests/lib/bin-dir.sh`) changed all five scripts: plumbing only, where the binaries come from and
+`--bin-dir`, with no check added or removed, so the counts of the three scripts that changed in nothing else (92, 100 and
+123 checks) are those of the baselines. Besides that, `test-scroll-drag-probe.sh` was changed for the probe's pane 3 (Ely's
+bar, grabbed 9 px in), and `test-sidebar-shell-e2e.sh` gained the checks of the view menu's check mark in its lead slot (the
+title menu is now captured in both views) and of the bell's card placement in a 420 px sidebar, and had two comments
+updated for the bar's 320 ms fade. The comparison of success lines is therefore of the final scripts on the final
+binary against the first scripts on the first binary. The probe's measurements (the lines that begin with
 `bar`, `drag` and `appearance`) are the same text in both runs.
 
 ### Not run, and why
@@ -300,8 +411,9 @@ on the final binary against the first scripts on the first binary. The probe's m
 
 ## Line counts
 
-`git diff --stat dc5f2b605..HEAD -- rust/crates`: 33 files changed, 1,860 insertions, 1,996 deletions. Split by rule, the
-parts add up to those two totals (1,500 + 493 + 3 = 1,996 and 592 + 1,264 + 4 = 1,860).
+`git diff --stat dc5f2b605..2d96630cc -- rust/crates` (the tree the final review read; HEAD has moved since): 33 files changed,
+1,860 insertions, 1,996 deletions. Split by rule, the parts add up to those two totals (1,500 + 493 + 3 = 1,996 and
+592 + 1,264 + 4 = 1,860).
 
 | Part | Deleted | Added | Net |
 |---|---|---|---|
@@ -310,10 +422,15 @@ parts add up to those two totals (1,500 + 493 + 3 = 1,996 and 592 + 1,264 + 4 = 
 | The two examples (`scroll_drag_probe`, `surfaces_probe`) | 3 | 4 | +1 |
 | Design estimate, product code (its table's total) | 1,250 | 215 | -1,035 (the design says about -1,050; its rows add up to -1,227 / +215, net -1,012) |
 
+The final review's fixes are not in that table: `git diff --shortstat 2d96630cc..42c553526 -- rust/crates` is 9 files changed,
+142 insertions, 32 deletions. By the rule below, counted by hand from that diff: product +29 / -12 (the terminal handler's
++14 / -2, and comments in `scroll.rs`, `popup.rs` and `list_scroll.rs`), tests +113 / -20 (the new terminal test and its
+helper +78 / -2; the other tests and the comments of test helpers +35 / -18).
+
 How the lines were counted: a changed line is a test line when its file is a test file (under `tests/`, named
 `*_tests.rs`, `tests.rs` or `testing.rs`, or declared as an out-of-line `#[cfg(test)] mod`) or when it lies inside a
 `#[cfg(test)]` item (a module, a function, a field, a statement), found by brace matching on both sides of the diff. Every
-other line of `rust/crates/**/src` is product. The counting script is not committed. No `#[test]`, `#[gpui::test]` or
+other line of `rust/crates/**/src` is product. The counting script is not committed (the totals above are `git diff --stat` of the range named; the split is its work). No `#[test]`, `#[gpui::test]` or
 `TestAppContext` line was counted as product.
 
 Product code comes out at -908 net. That is 104 lines less saved than the design's rows add up to (-1,012), 127 less than
