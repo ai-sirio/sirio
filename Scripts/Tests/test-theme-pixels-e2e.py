@@ -53,7 +53,7 @@ UNSTABLE in transcript.log and fails the run. A chat message's header reads "jus
 worlds that each take their frames within HEADER_BUDGET of their first message, and a frame refused for being later fails the run.
 
 The Ely components (spec 2026-12-07-ely-components-design.md) add what spec 8.3 had no frame for. The sidebar's and the tab
-strip's six menus (world menus) are each photographed fully open and still: opened, proved open by the pixels of its region,
+strip's eight menus (world menus) are each photographed fully open and still: opened, proved open by the pixels of its region,
 framed, closed by a press on the empty pane, and the region must come back to what it was before the next menu opens. The Agents
 page's empty state (settings) is its search holding a name that no agent has. The file view's Preview (files) is taken in a pane
 narrower than its 720 px page, so that the page's own horizontal bar is drawn, and the sidebar (sidebar) holds more projects than
@@ -115,7 +115,8 @@ WORLD_FRAMES = {
     "history": ["history-loading"],
     "picker": ["worktree-picker", "worktree-picker-open"],
     "changes": ["changes-diff", "changes-sideways-hover", "changes-sideways-drag"],
-    "menus": ["sidebar-context-menu", "sidebar-view-menu", "sidebar-bell-menu", "sidebar-new-chat-menu", "new-tab-menu", "tab-context-menu"],
+    "menus": ["sidebar-context-menu", "sidebar-view-menu", "sidebar-bell-menu", "sidebar-new-chat-menu", "sidebar-add-project-menu",
+              "sidebar-worktree-close-menu", "new-tab-menu", "tab-context-menu"],
     "sidebar": ["sidebar-scrollbar-drag"],
 }
 
@@ -689,6 +690,8 @@ def thumb_slid(track):
         drag = drag_to[axis] - grab_at[axis]
         rest = thumb_ink(c, vertical, fixed, track)
         c.need(rest is not None, f"the thumb of the {what} is drawn on the line the pointer grabs it on", f"line {track}")
+        # A press on a bare track is not a grab: a track that pages or jumps to the pointer would slide the ink all the same.
+        c.need(rest[0] <= grab_at[axis] <= rest[1], f"the pointer grabs the thumb of the {what} at rest", f"thumb {rest}, pointer {grab_at[axis]}")
 
         def check():
             held = thumb_ink(c, vertical, fixed, track)
@@ -1068,7 +1071,7 @@ def history_world(c):
 
 
 def picker_world(c):
-    """The worktree combobox: a project with no worktree selected, the picker closed and open."""
+    """The worktree picker: a project with no worktree selected, the picker closed and open."""
     w, H = c.w, c.H
     project_added(c)
     w.ctl("close-workspace", "--workspace", str(w.repo), check=False)
@@ -1077,7 +1080,7 @@ def picker_world(c):
     c.frame("worktree-picker")
     H.press(w.window, 1130, 599)
     time.sleep(0.8)
-    c.frame("worktree-picker-open", "worktree-picker", (900, 560, 460, 260), "opening the combobox")
+    c.frame("worktree-picker-open", "worktree-picker", (900, 560, 460, 260), "opening the picker")
     H.x("key", "Escape")
     time.sleep(0.5)
 
@@ -1145,9 +1148,12 @@ def menu_frame(c, state, region, open_it):
 
 
 def menus_world(c):
-    """The sidebar's context, view, bell and New Chat menus, the tab bar's "+" menu and the tab context menu, each fully open
-    and still, one at a time. The bell is empty (Nothing needs you): its entries would carry the age of a session."""
+    """The sidebar's context, view, bell, New Chat, add project and worktree close menus, the tab bar's "+" menu and the tab
+    context menu, each fully open and still, one at a time. The bell is empty (Nothing needs you): its entries would carry the
+    age of a session. The repository has a second, linked worktree (other) so that a card has the cross that opens the closure
+    menu: the primary checkout has none."""
     w, H = c.w, c.H
+    subprocess.run(["git", "worktree", "add", "-q", "-b", "other", str(w.dir / "other")], cwd=w.repo, check=True)
     project_added(c)
     # The agents the app has probed (main.rs chat_agents, which also counts Claude on its native transport: the Open list's
     # openListAgents): wait until two reads a second apart agree, and need the two stub agents. This proves the app's agent
@@ -1169,7 +1175,14 @@ def menus_world(c):
     shell, rail = shell_rects(c), json.loads(layout_of(c)["railRects"])
     title, bell, new_chat, card = shell["sidebarTitle"], shell["sidebarBell"], shell["sidebarNewChat"], shell["sidebarCard"]
     strip, new_tab = shell["primaryStrip"], rail["new"]
-    c.need(all((title, bell, new_chat, card, strip, new_tab)), "the sidebar's title, bell, New Chat and card, the tab strip and its + are drawn")
+    collapse, cross = shell["sidebarHeaderCollapseAll"], shell["sidebarCardRemove"]
+    c.need(all((title, bell, new_chat, card, strip, new_tab, collapse, cross)),
+           "the sidebar's title, bell, New Chat, card, section header and the cross of a removable card, the tab strip and its + are drawn")
+    # The section header's add project button is the last of three 20 px buttons 4 px apart, the first two drawn only under the pointer
+    # and located all the same: it sits one gap right of collapse all. It hangs its menu under itself, the menu as wide as the sidebar
+    # or more (the region is wider than the sidebar, so that either width and its anchoring are inside it).
+    add = (collapse[0] + collapse[2] + 4, collapse[1], 20, 20)
+    c.need(add[0] + add[2] <= title[0] + 300, "the add project button is inside the sidebar", add)
     # The sidebar's menus hang under their triggers; the context menu opens at the press; the + menu hangs under its button.
     under = lambda rect, height: (4, int(rect[1] + rect[3]) + 2, 300, height)
     menu_frame(c, "sidebar-context-menu", (int(card[0]) + 90, int(card[1]) + 10, 340, 200),
@@ -1177,6 +1190,13 @@ def menus_world(c):
     menu_frame(c, "sidebar-view-menu", under(title, 90), lambda: H.press(w.window, *centre(title)))
     menu_frame(c, "sidebar-bell-menu", under(bell, 70), lambda: H.press(w.window, *centre(bell)))
     menu_frame(c, "sidebar-new-chat-menu", under(new_chat, 90), lambda: H.press(w.window, *centre(new_chat)))
+    menu_frame(c, "sidebar-add-project-menu", (4, int(add[1] + add[3]) + 2, 560, 120), lambda: H.press(w.window, *centre(add)))
+
+    def close_worktree():
+        # The cross is drawn only while the pointer is on its card; the menu opens at the click.
+        c.hover(centre(cross))
+        H.press(w.window, *centre(cross))
+    menu_frame(c, "sidebar-worktree-close-menu", (int(cross[0]) - 20, int(cross[1]) - 10, 330, 170), close_worktree)
     menu_frame(c, "new-tab-menu", (int(new_tab[0]) - 20, int(new_tab[1] + new_tab[3]) + 2, 300, 150), lambda: H.press(w.window, *centre(new_tab)))
     menu_frame(c, "tab-context-menu", (int(strip[0]), int(strip[1] + strip[3]) + 2, 460, 430),
                lambda: H.press(w.window, strip[0] + 40, strip[1] + strip[3] / 2, button="3"))
