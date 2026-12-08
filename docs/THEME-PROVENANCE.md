@@ -407,8 +407,8 @@ construction: `docs/testing/theme-single-source/mapping.tsv` names the Sirio tok
 that stands for each bezel value the UI read, and the proof checked every row in
 all 36 combinations (9 bases × dark/light × opaque/translucent) before the read
 moved. A read no existing token matched got a token named for what it paints
-(`sirio.field_fill`, `sirio.settings_card`, `sirio.toggle_on_fill`, the
-`sirio.markdown_code_*` family, eight `Radii` fields), frozen in `presets.rs` by
+(`sirio.settings_card`, `sirio.toggle_on_fill`, the
+`sirio.markdown_code_*` family, seven `Radii` fields), frozen in `presets.rs` by
 hand.
 
 ## Changing a colour
