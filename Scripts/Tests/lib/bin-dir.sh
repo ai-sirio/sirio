@@ -68,7 +68,7 @@ build_and_copy() { # [--no-build] NAME=DEST...
   mkdir -p "$HOME/.cache/sirio-wt"
   (
     # errexit is off inside a subshell that is the left side of ||, so every step says so itself.
-    exec 9>"$HOME/.cache/sirio-wt/.cargo.lock" || exit 1
+    exec 9>>"$HOME/.cache/sirio-wt/.cargo.lock" || exit 1
     flock 9 || exit 1
     for spec in "$@"; do
       name=${spec%%=*}
