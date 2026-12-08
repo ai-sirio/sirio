@@ -3984,8 +3984,9 @@ impl TerminalView {
 
     /// A left release outside the pane ends a press this pane saw: it must not
     /// stay on record and pass a later release that has no press of its own,
-    /// and the anchor of its selection drag ends with it (the autoscroll task
-    /// stops at its next tick without one).
+    /// and its selection drag ends with it: the anchor goes, and so does the
+    /// autoscroll task, which would otherwise stay on record and keep a later
+    /// drag at the pane's edge from arming its own.
     fn on_left_mouse_up_out(
         &mut self,
         _: &MouseUpEvent,
@@ -3993,6 +3994,7 @@ impl TerminalView {
         _: &mut gpui::Context<Self>,
     ) {
         self.left_press_seen = false;
+        self.autoscroll = None;
         if let Some(terminal) = self.running_terminal() {
             *terminal.selection_anchor.lock() = None;
         }
