@@ -1,16 +1,13 @@
 // Ported from bezel-ui 0.1.4 (MIT); see THIRD_PARTY_NOTICES.md.
-//! A popup menu: the state behind it (its open / closing / closed lifecycle and
-//! the searchable list a picker shows) and the pieces every Sirio menu is
-//! drawn from.
+//! A popup menu: the open state behind it, the searchable list a picker shows,
+//! and the pieces every Sirio menu is drawn from.
 //!
-//! The lifecycle decides *whether* a popup is mounted and which row is active.
+//! The state decides *whether* a popup is mounted and which row is active.
 //! The drawing is Ely's: [`menu_card`] is its card, [`menu_row`] the frame of
 //! a row, [`divider`] its separator, and [`hang_below`] / [`hang_above_at`]
 //! float a card the way Ely's `menus::layer` does. The rows keep their own
-//! children. What Ely cannot draw, the exit, stays Sirio's: [`leaving`] plays
-//! [`motion::menu_out`] while the popup is closing.
-
-use std::time::{Duration, Instant};
+//! children. A menu closes at once: the frame after `close` it is not mounted,
+//! and there is no exit to play.
 
 use ely_gpui_component::{
     menus::{panel_surface, row_frame},
@@ -23,25 +20,20 @@ use gpui::{
     SharedString, Stateful, anchored, div, prelude::*, px,
 };
 
-use crate::motion;
-
 // ---------------------------------------------------------------------------
-// Popup — open/closing/closed lifecycle (exit animations)
+// Popup — the open state
 // ---------------------------------------------------------------------------
 
-/// Popup state with an exit phase. gpui unmounts an element the frame its
-/// state drops, so a closing animation needs the state held alive while
-/// [`motion::menu_out`] plays: `open` → `begin_close` (render keeps mounting,
-/// with the out animation and dead hit-testing) → [`reap_popup`]'s timer
-/// `finish_close`es ~[`motion::MENU_OUT`] later. Use [`Self::is_open`] for
-/// logic (a closing popup already reads as closed) and [`Self::get`] /
-/// [`Self::is_closing`] for rendering.
+/// Whether a popup is open, and the state it carries while it is. Ely hosts
+/// its own menus and keeps their open state to itself; Sirio reads this one
+/// from several places (the native browser is hidden while a menu is up), so
+/// it stays Sirio's. The popup closes at once: [`Self::close`] unmounts it,
+/// and [`Self::is_open`], [`Self::get`] and [`Self::open_mut`] all read the
+/// same thing.
 pub struct Popup<T> {
-    /// `Some((state, closing_since))` while mounted; `closing_since` is the
-    /// exit-phase start.
-    inner: Option<(T, Option<Instant>)>,
-    /// Whether the popup was still mounted when the current trigger press
-    /// began — see [`Self::note_trigger_press`].
+    inner: Option<T>,
+    /// Whether the popup was open when the current trigger press began — see
+    /// [`Self::note_trigger_press`].
     pressed_while_open: bool,
 }
 
@@ -56,131 +48,57 @@ impl<T> Default for Popup<T> {
 
 impl<T> Popup<T> {
     pub fn open(&mut self, value: T) {
-        self.inner = Some((value, None));
+        self.inner = Some(value);
     }
 
-    /// Open and interactive (not closing).
     pub fn is_open(&self) -> bool {
-        matches!(self.inner, Some((_, None)))
+        self.inner.is_some()
     }
 
-    pub fn is_closing(&self) -> bool {
-        matches!(self.inner, Some((_, Some(_))))
-    }
-
-    /// When the exit phase began — what the render path hands to [`leaving`]
-    /// (directly, or through [`hang_below`] and [`hang_above_at`]), which
-    /// derives the eased exit progress from it each frame.
-    pub fn closing_since(&self) -> Option<Instant> {
-        match &self.inner {
-            Some((_, Some(since))) => Some(*since),
-            _ => None,
-        }
-    }
-
-    /// The state while mounted — open OR playing the exit animation. Render
-    /// paths use this; logic paths use [`Self::open_mut`], which is `None`
-    /// during the exit phase, so event handlers on a dying popup fall through.
+    /// The state while open: what a render path draws from.
     pub fn get(&self) -> Option<&T> {
-        self.inner.as_ref().map(|(value, _)| value)
+        self.inner.as_ref()
     }
 
     pub fn open_mut(&mut self) -> Option<&mut T> {
-        match &mut self.inner {
-            Some((value, None)) => Some(value),
-            _ => None,
-        }
+        self.inner.as_mut()
     }
 
-    /// Unmount now, with no exit phase.
-    ///
-    /// For a surface that has no exit animation to play — a modal, which
-    /// takes no `closing` and paints the same either way. Sending one of those
-    /// through [`Self::begin_close`] buys nothing and costs everything: it
-    /// stays fully painted for the animation's span, and if the reap never
-    /// lands it stays forever, because nothing retries.
+    /// Unmount now.
     pub fn close(&mut self) {
         self.inner = None;
     }
 
-    /// Enter the exit phase. Returns `true` when this call started it (the
-    /// caller then schedules [`reap_popup`]); `false` if already closing or
-    /// closed.
-    pub fn begin_close(&mut self) -> bool {
-        match &mut self.inner {
-            Some((_, closing @ None)) => {
-                *closing = Some(Instant::now());
-                true
-            }
-            _ => false,
-        }
-    }
-
-    /// Record, from the trigger's `on_mouse_down`, whether this popup is
-    /// still mounted. The anchored card's `on_mouse_down_out` fires on that
-    /// same press and begins the close, so by click (mouse-up) time the
-    /// popup already reads as closed — the click handler alone cannot tell
-    /// "this press dismissed it; stay closed" from "open fresh", and a
-    /// plain toggle closes-and-reopens (user report). Both handler orders
-    /// work: open and mid-exit each count as mounted. Every trigger click
-    /// is preceded by a trigger mouse-down, so the note is never stale.
+    /// Record, from the trigger's `capture_any_mouse_down`, whether this popup
+    /// is open. The card's `on_mouse_down_out` runs in the capture phase of
+    /// that same press and closes the popup, so a bubble listener on the
+    /// trigger would find it already closed, and by click (mouse-up) time the
+    /// click handler cannot tell "this press dismissed it; stay closed" from
+    /// "open fresh": a plain toggle closes and reopens it. The trigger is
+    /// painted before the card it hangs, so its capture listener runs before
+    /// the card's.
+    ///
+    /// Call it for a left press only: gpui pairs a click with the left button
+    /// alone, so another button's note would wait for a click that never
+    /// comes. A keyboard activation (Enter or Space on a focused trigger) is a
+    /// click with no press before it, so it finds no note of its own and opens
+    /// the popup. A left press released off its trigger makes no click either,
+    /// so its note is not consumed: the next left press on the trigger replaces
+    /// it, but a keyboard activation before that press would still find it.
     pub fn note_trigger_press(&mut self) {
         self.pressed_while_open = self.inner.is_some();
     }
 
     /// Consume the press note: `true` when the press that produced the
-    /// current click found the popup mounted — the click should leave it
-    /// closed rather than reopen it.
+    /// current click found the popup open — the click should leave it closed
+    /// rather than reopen it.
     pub fn take_press_was_open(&mut self) -> bool {
         std::mem::take(&mut self.pressed_while_open)
     }
-
-    /// Drop the state now the exit phase has run its course. A popup reopened
-    /// since the matching [`Self::begin_close`] is left alone — it is `None`
-    /// again in the second slot, and the newer phase's own reap handles it.
-    ///
-    /// It does not re-check the clock. [`reap_popup`] already waited out the
-    /// span on the executor's timer, and asking `Instant::elapsed` to agree
-    /// makes one deadline depend on two clocks — where they disagree, and a
-    /// throttled executor is where, the popup is stranded open with nothing
-    /// left to retry.
-    fn finish_close(&mut self) {
-        if matches!(&self.inner, Some((_, Some(_)))) {
-            self.inner = None;
-        }
-    }
-}
-
-/// Schedule the reap for a [`Popup::begin_close`]: after the exit animation's
-/// span, drop the popup state and repaint. `popup` re-borrows the field from
-/// the view (the state can't be captured — the view owns it).
-pub fn reap_popup<V: 'static, T: 'static>(
-    cx: &mut gpui::Context<V>,
-    popup: impl Fn(&mut V) -> &mut Popup<T> + 'static,
-) {
-    cx.spawn(async move |view, cx| {
-        cx.background_executor()
-            .timer(motion::MENU_OUT.saturating_add(Duration::from_millis(20)))
-            .await;
-        view.update(cx, |view, cx| {
-            popup(view).finish_close();
-            cx.notify();
-        })
-        .ok();
-    })
-    .detach();
-}
-
-/// Eased exit progress (0..=1) for a [`Popup`] closing instant, computed from
-/// the wall clock at render time. Monotonic by construction — unlike the
-/// animation element's own clock, it can never replay from 0 mid-exit.
-pub fn exit_progress(since: Instant) -> f32 {
-    let raw = (since.elapsed().as_secs_f32() / motion::MENU_OUT.as_secs_f32()).clamp(0.0, 1.0);
-    motion::EASE.eval(raw)
 }
 
 // ---------------------------------------------------------------------------
-// Drawing — Ely's card, row frame and separator; Sirio's exit
+// Drawing — Ely's card, row frame and separator
 // ---------------------------------------------------------------------------
 
 /// The frame of one menu row: Ely's [`row_frame`] and, when the row can be
@@ -235,27 +153,6 @@ pub fn divider(cx: &App) -> Div {
     div().h_px().my_1().bg(cx.theme().colors.border)
 }
 
-/// `content` while the popup is open, and while it is closing the exit:
-/// [`motion::menu_out`] from the wall clock (`since` is
-/// [`Popup::closing_since`]), with an occluding overlay on top. The dying
-/// menu's rows must not take a click, and nor may whatever is under them.
-pub fn leaving(
-    id: impl Into<ElementId>,
-    closing: Option<Instant>,
-    content: impl IntoElement,
-) -> AnyElement {
-    let Some(since) = closing else {
-        return content.into_any_element();
-    };
-    let dying = div()
-        .relative()
-        .child(content)
-        .child(div().absolute().inset_0().occlude());
-    // A name of its own: reusing the entrance's would inherit its finished
-    // clock and snap the exit to its end.
-    motion::menu_out((id.into(), "out"), exit_progress(since), dying).into_any_element()
-}
-
 /// The gap, in pixels, between a trigger and the card [`hang_below`] opens
 /// under it.
 pub const HANG_GAP: Pixels = px(6.0);
@@ -266,7 +163,6 @@ pub fn hang_below(
     id: impl Into<ElementId>,
     gap: Pixels,
     content: impl IntoElement,
-    closing: Option<Instant>,
     cx: &App,
 ) -> AnyElement {
     div()
@@ -274,41 +170,7 @@ pub fn hang_below(
         .bottom_0()
         .left_0()
         .size_0()
-        .child(hang(
-            id.into(),
-            Anchor::TopLeft,
-            None,
-            gap,
-            content,
-            closing,
-            cx,
-        ))
-        .into_any_element()
-}
-
-/// Like [`hang_below`], but right-aligned: the card's right edge is the
-/// `relative` parent's right edge. For a trigger at the end of a row.
-pub fn hang_below_end(
-    id: impl Into<ElementId>,
-    gap: Pixels,
-    content: impl IntoElement,
-    closing: Option<Instant>,
-    cx: &App,
-) -> AnyElement {
-    div()
-        .absolute()
-        .bottom_0()
-        .right_0()
-        .size_0()
-        .child(hang(
-            id.into(),
-            Anchor::TopRight,
-            None,
-            gap,
-            content,
-            closing,
-            cx,
-        ))
+        .child(hang(id.into(), Anchor::TopLeft, None, gap, content, cx))
         .into_any_element()
 }
 
@@ -319,7 +181,6 @@ pub fn hang_above_at(
     id: impl Into<ElementId>,
     at: Point<Pixels>,
     content: impl IntoElement,
-    closing: Option<Instant>,
     cx: &App,
 ) -> AnyElement {
     hang(
@@ -328,7 +189,6 @@ pub fn hang_above_at(
         Some(at),
         HANG_GAP,
         content,
-        closing,
         cx,
     )
     .into_any_element()
@@ -345,7 +205,6 @@ fn hang(
     at: Option<Point<Pixels>>,
     gap: Pixels,
     content: impl IntoElement,
-    closing: Option<Instant>,
     cx: &App,
 ) -> Raised {
     let enter = Animation::new(ely_motion::duration(ely_motion::FAST, cx))
@@ -356,7 +215,7 @@ fn hang(
             Anchor::BottomLeft | Anchor::BottomRight => body.pb(gap),
             _ => body.pt(gap),
         })
-        .child(leaving(id.clone(), closing, content))
+        .child(content)
         .with_animation((id.clone(), "in"), enter, |body, t| body.opacity(t));
     let placed = anchored()
         .anchor(anchor)

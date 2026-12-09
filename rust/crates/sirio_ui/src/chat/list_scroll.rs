@@ -1,10 +1,13 @@
 //! The scrollbar for the transcript's virtualized list.
 //!
-//! Ely's `layout::Scrollbar` reads a gpui `ScrollHandle`, and the
-//! transcript is a `gpui::list` — it has no handle, but it answers the same
-//! three numbers (viewport, overflow, offset) through its own
-//! `*_for_scrollbar` hooks. This is a bar with the hooks in place of the
-//! handle: the geometry (`scroll::thumb`, `scroll::offset_for_thumb`,
+//! Ely's `layout::Scrollbar` can sit over a `gpui::list` (its list source takes a
+//! `ListState`), and it was tried here and put back: the source takes the height of the
+//! row it scrolls to from `ListState::bounds_for_item`, which has no answer for a row above
+//! the top one, so a thumb dragged up across tall replies jumps (the gate is
+//! `dragging_the_transcript_thumb_up_across_tall_replies_never_jumps_back`). The list
+//! answers the three numbers a bar needs (viewport, overflow, offset) through its own
+//! `*_for_scrollbar` hooks, and this is a bar with the hooks in place of a
+//! `ScrollHandle`: the geometry (`scroll::thumb`, `scroll::offset_for_thumb`,
 //! `MIN_THUMB`) and the drag payload (`ScrollbarDrag`) are
 //! [`crate::scroll`]'s, ported from bezel's, and the paint is [`Theme::ink`] — a
 //! scrollbar is a neutral overlay, not a toned surface. The strip and thumb

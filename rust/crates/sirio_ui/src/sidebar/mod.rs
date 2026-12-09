@@ -14,7 +14,7 @@
 
 use std::path::{Path, PathBuf};
 
-use ely_gpui_component::menus::{Hang, layer};
+use ely_gpui_component::menus::{Hang, Menu, MenuItem, MenuPanel, layer};
 use ely_gpui_component::{
     buttons::IconButton as EIconButton,
     data_display::{DotBadge, Tone},
@@ -36,9 +36,7 @@ use sirio_theme::{AgentBrandColor, Theme, Typography};
 
 use crate::caret;
 use crate::loading;
-use crate::popup::{
-    HANG_GAP, Popup, hang_below, hang_below_end, leaving, menu_card, menu_label, menu_row, reap_popup,
-};
+use crate::popup::{HANG_GAP, Popup, hang_below, menu_card, menu_label, menu_row};
 use crate::project_forms::{
     CloneForm, CloneFormEvent, CloneJob, CloneJobEvent, CreateForm, CreateFormEvent, CreateJob,
     CreateJobEvent, clone_failure_notice,
@@ -913,9 +911,9 @@ pub struct Sidebar {
     /// When the bell opened (Unix ms): its entries' ages are read at this
     /// instant, so the list does not tick while it is open.
     bell_opened_at_ms: i64,
-    /// The bell's drawn bottom edge, window y, from its last paint: the card
-    /// hangs under it and is bounded by what is left below.
-    bell_bottom: std::rc::Rc<std::cell::Cell<Pixels>>,
+    /// The bell's drawn box, window coordinates, from its last paint: the card
+    /// hangs under its right edge and is bounded by what is left below.
+    bell_bounds: std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>,
     /// The resolved launch source per adapter id, pushed by the host beside
     /// the tab bar's copy, so the worktree menu's New Chat offers exactly
     /// the agents the + menu does.
@@ -970,9 +968,6 @@ pub struct Sidebar {
     /// Where the sidebar was drawn last, for placing the hover card beside it.
     sidebar_bounds: std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
     list_scroll: ScrollHandle,
-    /// When each list last moved, for its fading scrollbar.
-    list_bar: crate::scroll::BarActivity,
-    sessions_bar: crate::scroll::BarActivity,
     /// The section header's chevron: the list under it is hidden. In memory only.
     list_folded: bool,
     view: SidebarView,
@@ -988,6 +983,9 @@ pub struct Sidebar {
 
 /// Space kept between the bell's card and the window's bottom edge.
 const BELL_MENU_MARGIN: Pixels = px(8.0);
+
+/// The bell's card is this wide, so Ely's layer can hang it from the bell's right edge.
+const BELL_MENU_WIDTH: Pixels = px(280.0);
 
 /// What choosing a session emits, whichever list it was chosen from.
 pub(super) fn session_event(target: SessionTarget) -> SidebarEvent {
@@ -1388,7 +1386,7 @@ impl Sidebar {
             new_chat_menu: Popup::default(),
             current_worktree: None,
             bell_opened_at_ms: 0,
-            bell_bottom: Default::default(),
+            bell_bounds: Default::default(),
             chat_launch_sources: std::collections::BTreeMap::new(),
             project_form: None,
             clones_in_flight: Vec::new(),
@@ -1404,8 +1402,6 @@ impl Sidebar {
             hover_card: Default::default(),
             sidebar_bounds: Default::default(),
             list_scroll: ScrollHandle::new(),
-            list_bar: Default::default(),
-            sessions_bar: Default::default(),
             list_folded: false,
             view: SidebarView::Projects,
             closed_sessions: Vec::new(),
@@ -1507,7 +1503,7 @@ impl Sidebar {
             new_chat_menu: Popup::default(),
             current_worktree: None,
             bell_opened_at_ms: 0,
-            bell_bottom: Default::default(),
+            bell_bounds: Default::default(),
             chat_launch_sources: std::collections::BTreeMap::new(),
             project_form: None,
             clones_in_flight: Vec::new(),
@@ -1523,8 +1519,6 @@ impl Sidebar {
             hover_card: Default::default(),
             sidebar_bounds: Default::default(),
             list_scroll: ScrollHandle::new(),
-            list_bar: Default::default(),
-            sessions_bar: Default::default(),
             list_folded: false,
             view: SidebarView::Projects,
             closed_sessions: Vec::new(),
@@ -1942,8 +1936,8 @@ impl Sidebar {
     }
 
     fn close_context_menu(&mut self, cx: &mut Context<Self>) {
-        if self.context_menu.begin_close() {
-            reap_popup(cx, |sidebar| &mut sidebar.context_menu);
+        if self.context_menu.is_open() {
+            self.context_menu.close();
             cx.notify();
         }
     }
@@ -2225,10 +2219,8 @@ impl Sidebar {
             .context_menu
             .get()
             .and_then(|menu| menu.remote_tracking.upstream().cloned());
-        // A chosen command is a completed transition, so unmount immediately;
-        // keeping the exit overlay alive would occlude an immediate follow-up
-        // right-click on the same row. Pointer dismissal still animates via
-        // `close_context_menu`.
+        // A chosen command is a completed transition: the menu is unmounted
+        // before the command runs.
         self.context_menu.close();
         self.new_chat_menu.close();
         cx.notify();
@@ -2311,8 +2303,8 @@ impl Sidebar {
     }
 
     fn close_new_chat_menu(&mut self, cx: &mut Context<Self>) {
-        if self.new_chat_menu.begin_close() {
-            reap_popup(cx, |sidebar| &mut sidebar.new_chat_menu);
+        if self.new_chat_menu.is_open() {
+            self.new_chat_menu.close();
             cx.notify();
         }
     }
@@ -2339,22 +2331,22 @@ impl Sidebar {
     }
 
     fn close_bell_menu(&mut self, cx: &mut Context<Self>) {
-        if self.bell_menu.begin_close() {
-            reap_popup(cx, |sidebar| &mut sidebar.bell_menu);
+        if self.bell_menu.is_open() {
+            self.bell_menu.close();
             cx.notify();
         }
     }
 
     fn close_view_menu(&mut self, cx: &mut Context<Self>) {
-        if self.view_menu.begin_close() {
-            reap_popup(cx, |sidebar| &mut sidebar.view_menu);
+        if self.view_menu.is_open() {
+            self.view_menu.close();
             cx.notify();
         }
     }
 
     fn close_add_project_menu(&mut self, cx: &mut Context<Self>) {
-        if self.add_project_menu.begin_close() {
-            reap_popup(cx, |sidebar| &mut sidebar.add_project_menu);
+        if self.add_project_menu.is_open() {
+            self.add_project_menu.close();
             cx.notify();
         }
     }
@@ -3445,8 +3437,8 @@ impl Sidebar {
     }
 
     fn close_worktree_close_menu(&mut self, cx: &mut Context<Self>) {
-        if self.worktree_close_menu.begin_close() {
-            reap_popup(cx, |sidebar| &mut sidebar.worktree_close_menu);
+        if self.worktree_close_menu.is_open() {
+            self.worktree_close_menu.close();
             cx.notify();
         }
     }
@@ -4145,7 +4137,6 @@ impl Sidebar {
         cx: &App,
     ) -> impl IntoElement {
         let menu = popup.get().expect("mounted context menu").clone();
-        let closing = popup.closing_since();
         let remote_tracking = menu.remote_tracking.clone();
         let chat_picker_open = menu.chat_picker_open;
         let is_main = menu.is_main;
@@ -4224,12 +4215,7 @@ impl Sidebar {
         let card = card.on_mouse_down_out(move |_, _, cx| {
             entity.update(cx, |sidebar, cx| sidebar.close_context_menu(cx));
         });
-        layer(
-            "sidebar-context-menu-layer",
-            Hang::At(position),
-            leaving("sidebar-context-menu-layer", closing, card),
-            cx,
-        )
+        layer("sidebar-context-menu-layer", Hang::At(position), card, cx)
     }
 
     /// The agents New Chat expands into, indented under it as the + menu
@@ -4312,9 +4298,10 @@ impl Sidebar {
     ) -> gpui::AnyElement {
         let view = self.view;
         let entity = cx.entity();
-        let menu = self.view_menu.get().map(|_| {
-            Self::render_view_menu(&self.view_menu, entity, view, *theme, cx).into_any_element()
-        });
+        let menu = self
+            .view_menu
+            .get()
+            .map(|_| Self::render_view_menu(entity, view, cx).into_any_element());
         div()
             .debug_selector(|| "sidebar-header".to_owned())
             .relative()
@@ -4340,10 +4327,11 @@ impl Sidebar {
                     .text_size(theme.typography.scaled(13.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.ely.fg)
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, _| this.view_menu.note_trigger_press()),
-                    )
+                    .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, _, _| {
+                        if event.button == MouseButton::Left {
+                            this.view_menu.note_trigger_press();
+                        }
+                    }))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_view_menu(cx)))
                     .child("Sirio")
                     .child(
@@ -4403,7 +4391,6 @@ impl Sidebar {
                     "sidebar-new-chat-menu-layer",
                     HANG_GAP,
                     card,
-                    self.new_chat_menu.closing_since(),
                     cx,
                 ))
             }
@@ -4432,10 +4419,13 @@ impl Sidebar {
                     .when(enabled, |row| {
                         row.cursor_pointer()
                             .hover(|style| style.bg(theme.ely.hover))
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _, _, _| this.new_chat_menu.note_trigger_press()),
-                            )
+                            .capture_any_mouse_down(cx.listener(
+                                |this, event: &MouseDownEvent, _, _| {
+                                    if event.button == MouseButton::Left {
+                                        this.new_chat_menu.note_trigger_press();
+                                    }
+                                },
+                            ))
                             .on_click(cx.listener(|this, _, _, cx| this.toggle_new_chat_menu(cx)))
                     })
                     .when(!enabled, |row| {
@@ -4480,18 +4470,8 @@ impl Sidebar {
                 .iter()
                 .map(|(reason, row)| (*reason, (*row).clone()))
                 .collect::<Vec<_>>();
-            Self::render_bell_menu(
-                &self.bell_menu,
-                &self.probe.bell_menu,
-                cx.entity(),
-                rows,
-                self.bell_opened_at_ms,
-                (window_height - self.bell_bottom.get() - HANG_GAP - BELL_MENU_MARGIN)
-                    .max(px(120.0)),
-                *theme,
-                cx,
-            )
-            .into_any_element()
+            self.render_bell_menu(cx.entity(), rows, window_height, *theme, cx)
+                .into_any_element()
         });
         div()
             .id("sidebar-bell")
@@ -4499,6 +4479,11 @@ impl Sidebar {
             .child(probe_canvas(&self.probe.bell))
             .relative()
             .flex_none()
+            .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, _, _| {
+                if event.button == MouseButton::Left {
+                    this.bell_menu.note_trigger_press();
+                }
+            }))
             // The icon button prevents the default of its mouse-down, so it
             // never takes focus: without this, focus would stay in whatever
             // held it (a terminal running an agent) and Escape, which the
@@ -4506,17 +4491,21 @@ impl Sidebar {
             // would reach that instead of closing the popover.
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, _, window, cx| {
-                    this.bell_menu.note_trigger_press();
-                    this.context_menu_focus.focus(window, cx);
-                }),
+                cx.listener(|this, _, window, cx| this.context_menu_focus.focus(window, cx)),
             )
             .child(button)
             .child({
-                let bottom = self.bell_bottom.clone();
-                gpui::canvas(move |bounds, _, _| bottom.set(bounds.bottom()), |_, _, _, _| {})
-                    .absolute()
-                    .size_full()
+                let bell = self.bell_bounds.clone();
+                let menu_open = self.bell_menu.is_open();
+                // The canvas covers the bell, and the menu hangs from the box
+                // it measured on the last paint: while the menu is open, a bell
+                // that moved asks for the frame that puts it under the bell.
+                let measure = move |bounds, window: &mut Window, _: &mut App| {
+                    if bell.replace(bounds) != bounds && menu_open {
+                        window.request_animation_frame();
+                    }
+                };
+                gpui::canvas(measure, |_, _, _, _| {}).absolute().inset_0()
             })
             .when_some(dot, |this, dot| this.child(dot))
             .when_some(menu, |this, menu| this.child(menu))
@@ -4524,21 +4513,21 @@ impl Sidebar {
     }
 
     fn render_bell_menu(
-        popup: &Popup<()>,
-        bell_menu_probe: &ProbeCell,
+        &self,
         entity: gpui::Entity<Self>,
         entries: Vec<(sessions::BellReason, sessions::SessionRow)>,
-        opened_at_ms: i64,
-        max_height: Pixels,
+        window_height: Pixels,
         theme: Theme,
         cx: &App,
     ) -> impl IntoElement {
         let outside = entity.clone();
+        let bell = self.bell_bounds.get();
+        let top = bell.bottom() + HANG_GAP;
         let mut card = menu_card("sidebar-bell-menu", cx)
             .debug_selector(|| "sidebar-bell-menu".to_owned())
-            .child(probe_canvas(bell_menu_probe))
-            .w(px(280.0))
-            .max_h(max_height)
+            .child(probe_canvas(&self.probe.bell_menu))
+            .w(BELL_MENU_WIDTH)
+            .max_h((window_height - top - BELL_MENU_MARGIN).max(px(120.0)))
             .overflow_y_scroll()
             .text_size(theme.typography.ui_size)
             .on_mouse_down_out(move |_, _, cx| {
@@ -4565,7 +4554,9 @@ impl Sidebar {
                 sessions::BellReason::Unread => theme.ely.info,
             };
             let place = format!("{} \u{b7} {}", row.project, row.branch);
-            let age = row.at.map(|at| sessions::relative_time(opened_at_ms, at));
+            let age = row
+                .at
+                .map(|at| sessions::relative_time(self.bell_opened_at_ms, at));
             card = card.child(
                 menu_row(gpui::SharedString::from(selector.clone()), false, false, cx)
                     .debug_selector(move || selector.clone())
@@ -4609,219 +4600,131 @@ impl Sidebar {
                     ),
             );
         }
-        hang_below_end(
+        // A box of no size, as `hang_below` keeps its layer in, so the layer
+        // takes no room in the bell's flow.
+        div().absolute().size_0().child(layer(
             "sidebar-bell-menu-layer",
-            HANG_GAP,
+            Hang::At(gpui::point(bell.right() - BELL_MENU_WIDTH, top)),
             card,
-            popup.closing_since(),
             cx,
-        )
+        ))
     }
 
     fn render_view_menu(
-        popup: &Popup<()>,
         entity: gpui::Entity<Self>,
         current: SidebarView,
-        theme: Theme,
         cx: &App,
     ) -> impl IntoElement {
-        let outside = entity.clone();
-        let item = |view: SidebarView, label: &'static str, selector: &'static str, check: &'static str| {
+        let item = |view: SidebarView, label: &'static str, selector: &'static str| {
             let entity = entity.clone();
-            menu_row(selector, false, false, cx)
-                .debug_selector(|| selector.to_owned())
-                .w_full()
-                .gap(px(8.0))
-                .text_size(theme.typography.ui_size)
-                .on_click(move |_, window, cx| {
+            MenuItem::check(label, view == current)
+                .selectors(selector, None)
+                .on_click(move |window, cx| {
                     entity.update(cx, |sidebar, cx| sidebar.choose_view(view, window, cx))
                 })
-                .child(menu_label(label))
-                .when(view == current, |row| {
-                    row.child(
-                        div()
-                            .debug_selector(|| check.to_owned())
-                            .flex()
-                            .flex_none()
-                            .child(
-                                EIcon::new(IconName::Check)
-                                    .size(EIconSize::Sm)
-                                    .color(theme.ely.fg),
-                            ),
-                    )
-                })
         };
-        let card = menu_card("sidebar-view-menu", cx)
-            .debug_selector(|| "sidebar-view-menu".to_owned())
-            .w(px(190.0))
-            .child(item(
+        let menu = Menu::new()
+            .item(item(
                 SidebarView::Projects,
                 "Projects",
                 "sidebar-view-menu-projects",
-                "sidebar-view-menu-check-projects",
             ))
-            .child(item(
+            .item(item(
                 SidebarView::Sessions,
                 "Sessions",
                 "sidebar-view-menu-sessions",
-                "sidebar-view-menu-check-sessions",
-            ))
+            ));
+        let card = div()
+            .id("sidebar-view-menu")
+            .debug_selector(|| "sidebar-view-menu".to_owned())
             .on_mouse_down_out(move |_, _, cx| {
-                outside.update(cx, |sidebar, cx| sidebar.close_view_menu(cx));
-            });
-        hang_below(
-            "sidebar-view-menu-layer",
-            HANG_GAP,
-            card,
-            popup.closing_since(),
-            cx,
-        )
+                entity.update(cx, |sidebar, cx| sidebar.close_view_menu(cx));
+            })
+            .child(MenuPanel::new("sidebar-view-rows", menu));
+        hang_below("sidebar-view-menu-layer", HANG_GAP, card, cx)
     }
 
-    fn render_add_project_menu(
-        popup: &Popup<()>,
-        entity: gpui::Entity<Self>,
-        theme: Theme,
-        cx: &App,
-    ) -> impl IntoElement {
-        let open_entity = entity.clone();
-        let clone_entity = entity.clone();
-        let create_entity = entity.clone();
-        let card = menu_card("add-project-menu", cx)
-            .debug_selector(|| "add-project-menu".to_owned())
-            .text_size(theme.typography.ui_size)
-            .w(px(190.0))
-            .child(Self::render_add_project_item(
-                entity.clone(),
+    fn render_add_project_menu(entity: gpui::Entity<Self>, cx: &App) -> impl IntoElement {
+        let item = |label: &'static str,
+                    selector: &'static str,
+                    run: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+            let entity = entity.clone();
+            MenuItem::new(label)
+                .selectors(selector, None)
+                .on_click(move |window, cx| {
+                    entity.update(cx, |sidebar, cx| run(sidebar, window, cx))
+                })
+        };
+        let menu = Menu::new()
+            .item(item(
                 "Open Project…",
                 "add-project-open",
-                theme,
-                cx,
-                move |_, window, cx| {
-                    open_entity.update(cx, |sidebar, cx| sidebar.start_open_project(window, cx))
-                },
+                Self::start_open_project,
             ))
-            .child(Self::render_add_project_item(
-                entity.clone(),
+            .item(item(
                 "Clone Repository…",
                 "add-project-clone",
-                theme,
-                cx,
-                move |_, _, cx| {
-                    clone_entity.update(cx, |sidebar, cx| sidebar.start_clone_project(cx))
-                },
+                |sidebar, _, cx| sidebar.start_clone_project(cx),
             ))
-            .child(Self::render_add_project_item(
-                entity.clone(),
+            .item(item(
                 "Create Project…",
                 "add-project-create",
-                theme,
-                cx,
-                move |_, _, cx| {
-                    create_entity.update(cx, |sidebar, cx| sidebar.start_create_project(cx))
-                },
-            ))
+                |sidebar, _, cx| sidebar.start_create_project(cx),
+            ));
+        let card = div()
+            .id("add-project-menu")
+            .debug_selector(|| "add-project-menu".to_owned())
             .on_mouse_down_out(move |_, _, cx| {
                 entity.update(cx, |sidebar, cx| sidebar.close_add_project_menu(cx));
-            });
-        hang_below(
-            "add-project-menu-layer",
-            HANG_GAP,
-            card,
-            popup.closing_since(),
-            cx,
-        )
-    }
-
-    fn render_add_project_item(
-        entity: gpui::Entity<Self>,
-        label: &'static str,
-        selector: &'static str,
-        theme: Theme,
-        cx: &App,
-        action: impl Fn(gpui::Entity<Self>, &mut Window, &mut gpui::App) + 'static,
-    ) -> impl IntoElement {
-        menu_row(selector, false, false, cx)
-            .debug_selector(|| selector.to_owned())
-            .w_full()
-            .text_size(theme.typography.ui_size)
-            .on_click(move |_, window, cx| action(entity.clone(), window, cx))
-            .child(menu_label(label))
+            })
+            .child(MenuPanel::new("add-project-rows", menu));
+        hang_below("add-project-menu-layer", HANG_GAP, card, cx)
     }
 
     fn render_worktree_close_menu(
         popup: &Popup<OpenWorktreeCloseMenu>,
         entity: gpui::Entity<Self>,
-        theme: Theme,
         cx: &App,
     ) -> impl IntoElement {
         let menu = popup.get().expect("mounted closure menu").clone();
-        let closing = popup.closing_since();
         let remote_reason = menu.remote_tracking.disabled_reason();
-        let disk_entity = entity.clone();
-        let remote_entity = entity.clone();
-
-        let disk_row = menu_row("worktree-close-item-remove-disk", false, false, cx)
-            .debug_selector(|| "worktree-close-item-remove-disk".to_owned())
-            .text_size(theme.typography.ui_size)
-            .w_full()
-            .on_click(move |_, window, cx| {
-                disk_entity.update(cx, |sidebar, cx| {
-                    sidebar.choose_worktree_close(false, window, cx)
-                });
-            })
-            .child(menu_label("Remove from disk"));
-
-        let mut remote_row = menu_row(
-            "worktree-close-item-remove-remote-and-disk",
-            false,
-            remote_reason.is_some(),
-            cx,
-        )
-        .debug_selector(|| "worktree-close-item-remove-remote-and-disk".to_owned())
-        .text_size(theme.typography.ui_size)
-        .w_full()
-        .justify_between()
-        .child(
-            menu_label("Remove from disk and remote branch")
-                .debug_selector(|| "worktree-close-item-remove-remote-and-disk-label".to_owned()),
-        );
-        // Disabled without the reason beside the label: it did not fit
-        // the card. The command palette still shows it.
-        if remote_reason.is_none() {
-            remote_row = remote_row.on_click(move |_, window, cx| {
-                remote_entity.update(cx, |sidebar, cx| {
-                    sidebar.choose_worktree_close(true, window, cx)
-                });
-            });
-        }
-
+        let choice = |label: &'static str, selector: &'static str, remote: bool| {
+            let entity = entity.clone();
+            MenuItem::new(label)
+                .selectors(selector, None)
+                .disabled(remote && remote_reason.is_some())
+                .on_click(move |window, cx| {
+                    entity.update(cx, |sidebar, cx| {
+                        sidebar.choose_worktree_close(remote, window, cx)
+                    })
+                })
+        };
         // The heading names the target at the moment of choice (#372), in
-        // the branch's own case — a kebab branch name is unreadable
-        // uppercased, so this is a plain muted line rather than a tracked
-        // capitals heading.
-        let card = menu_card("worktree-close-menu", cx)
+        // the branch's own case. The disabled choice does not carry its
+        // reason beside the label: it did not fit the card. The command
+        // palette still shows it.
+        let rows = Menu::new().group(
+            format!("Remove worktree {}", menu.branch),
+            [
+                choice("Remove from disk", "worktree-close-item-remove-disk", false),
+                choice(
+                    "Remove from disk and remote branch",
+                    "worktree-close-item-remove-remote-and-disk",
+                    true,
+                ),
+            ],
+        );
+        let card = div()
+            .id("worktree-close-menu")
             .debug_selector(|| "worktree-close-menu".to_owned())
-            .text_size(theme.typography.ui_size)
-            .w(px(280.0))
-            .child(
-                div()
-                    .px(px(8.0))
-                    .pt(px(6.0))
-                    .pb(px(4.0))
-                    .text_size(theme.typography.scaled(11.0))
-                    .text_color(theme.ely.fg_muted)
-                    .child(format!("Remove worktree {}", menu.branch)),
-            )
-            .child(disk_row)
-            .child(remote_row)
             .on_mouse_down_out(move |_, _, cx| {
                 entity.update(cx, |sidebar, cx| sidebar.close_worktree_close_menu(cx));
-            });
+            })
+            .child(MenuPanel::new("worktree-close-rows", rows).width(px(280.0)));
         layer(
             "worktree-close-menu-layer",
             Hang::At(menu.position),
-            leaving("worktree-close-menu-layer", closing, card),
+            card,
             cx,
         )
     }
@@ -5071,23 +4974,13 @@ impl Render for Sidebar {
             .into_any_element()
         });
         let worktree_close_menu = self.worktree_close_menu.get().map(|_| {
-            Self::render_worktree_close_menu(
-                &self.worktree_close_menu,
-                entity.clone(),
-                theme,
-                cx,
-            )
-            .into_any_element()
+            Self::render_worktree_close_menu(&self.worktree_close_menu, entity.clone(), cx)
+                .into_any_element()
         });
-        let add_project_menu = self.add_project_menu.get().map(|_| {
-            Self::render_add_project_menu(
-                &self.add_project_menu,
-                entity.clone(),
-                theme,
-                cx,
-            )
-            .into_any_element()
-        });
+        let add_project_menu = self
+            .add_project_menu
+            .get()
+            .map(|_| Self::render_add_project_menu(entity.clone(), cx).into_any_element());
         let project_form = self.project_form.clone();
         let reorder_drop_entity = entity.clone();
         let panel_width = self.panel_width;
@@ -5545,8 +5438,10 @@ impl Render for Sidebar {
                                         .items_center()
                                         .justify_center()
                                         .hover(|style| style.bg(theme.ely.hover).rounded(theme.radii.control))
-                                        .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, _| {
-                                            this.add_project_menu.note_trigger_press();
+                                        .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, _, _| {
+                                            if event.button == MouseButton::Left {
+                                                this.add_project_menu.note_trigger_press();
+                                            }
                                         }))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.start_add_project(cx);
@@ -5568,7 +5463,7 @@ impl Render for Sidebar {
             })
             .when(view == SidebarView::Projects, |this| this.child(
                 list_frame(
-                    crate::scroll::bar_fading("sidebar-list-bar", &self.list_scroll, &self.list_bar, window, cx),
+                    crate::scroll::bar_auto("sidebar-list-bar", &self.list_scroll),
                     div()
                     .id("sidebar-tree")
                     .debug_selector(|| "sidebar-tree".to_owned())
@@ -5651,7 +5546,7 @@ impl Render for Sidebar {
                 let empty = session_list.open.is_empty() && session_list.closed.is_empty();
                 this.child(
                     list_frame(
-                        crate::scroll::bar_fading("sidebar-sessions-bar", &self.sessions_scroll, &self.sessions_bar, window, cx),
+                        crate::scroll::bar_auto("sidebar-sessions-bar", &self.sessions_scroll),
                         div()
                         .id("sidebar-sessions")
                         .debug_selector(|| "sidebar-sessions".to_owned())
@@ -7538,87 +7433,6 @@ mod tests {
         );
     }
 
-    /// The menus' rows follow the interface size, and a label wider than its
-    /// row neither wraps nor shrinks: unless the row clips it, it runs out
-    /// of the card over whatever is behind the menu. At the largest size the
-    /// closure menu's longest label ends inside its card, cut with an
-    /// ellipsis if need be.
-    #[gpui::test]
-    async fn the_closure_menu_keeps_its_longest_label_inside_its_card_at_the_largest_size(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        let project_root = std::env::temp_dir();
-        cx.update(Theme::init);
-        cx.update(crate::ely::init);
-        cx.update(|cx| Theme::set_interface_font_size(18, cx));
-        let window = cx.open_window(size(px(400.0), px(400.0)), |_window, cx| {
-            Sidebar::from_projects(
-                vec![SidebarProject {
-                    id: "closure-menu".into(),
-                    name: "Project".into(),
-                    is_git: true,
-                    root_path: project_root.clone(),
-                    worktrees: vec![
-                        SidebarWorktree {
-                            branch: "main".into(),
-                            path: project_root.clone(),
-                            is_primary: true,
-                            missing: false,
-                            comment: None,
-                        },
-                        SidebarWorktree {
-                            branch: "feat/closing".into(),
-                            path: project_root.join("closing"),
-                            is_primary: false,
-                            missing: false,
-                            comment: None,
-                        },
-                    ],
-                }],
-                cx,
-            )
-        });
-        let mut cx = VisualTestContext::from_window(window.into(), cx);
-        cx.run_until_parked();
-
-        let sidebar_entity =
-            cx.update(|window, _| window.root::<Sidebar>().flatten().expect("sidebar root"));
-        let row_id = sidebar_entity
-            .read_with(&cx, |sidebar, _| {
-                sidebar
-                    .rows
-                    .iter()
-                    .find(|row| row.kind == RowKind::Worktree && !row.is_primary)
-                    .map(|row| row.id)
-            })
-            .expect("the removable worktree row exists");
-        let row_selector: &'static str =
-            Box::leak(format!("sidebar-row-{row_id}").into_boxed_str());
-        let remove_selector: &'static str =
-            Box::leak(format!("remove-worktree-{row_id}").into_boxed_str());
-        let row = cx
-            .debug_bounds(row_selector)
-            .expect("the worktree row is drawn");
-        cx.simulate_mouse_move(row.center(), None, Modifiers::none());
-        cx.run_until_parked();
-        let remove_button = cx
-            .debug_bounds(remove_selector)
-            .expect("the hover-x is drawn once the row is hovered");
-        cx.simulate_click(remove_button.center(), Modifiers::none());
-        cx.run_until_parked();
-
-        let card = cx
-            .debug_bounds("worktree-close-menu")
-            .expect("the hover-x opens the closure menu");
-        let label = cx
-            .debug_bounds("worktree-close-item-remove-remote-and-disk-label")
-            .expect("the longest label is drawn");
-        assert!(
-            label.right() <= card.right(),
-            "the label ends inside the card: label={label:?}, card={card:?}"
-        );
-    }
-
     /// With an upstream, the closure menu's second choice deletes the
     /// branch on the remote and then removes the checkout.
     #[gpui::test]
@@ -9387,6 +9201,64 @@ mod tests {
         assert!(offset < px(0.0), "dragging the idle bar's thumb scrolls the list: {offset:?}");
     }
 
+    /// The list moves, the executor's clock then runs past the bar's whole idle hold (900 ms)
+    /// and fade (320 ms), and the pointer presses where the thumb sits and drags it: the bar still
+    /// takes the grab. Unlike `a_faded_scrollbar_can_still_be_grabbed`, the list has moved first
+    /// (the bar showed) and the clock has run out its hold. It does not read that the bar has
+    /// faded: Ely's bar turns the fade into its track's opacity, which a gpui test cannot read (no
+    /// renderer stands behind `render_to_image`), so the fade itself is the sidebar-shell E2E's to
+    /// prove, by its visible and faded frames. This test goes red when no track is there to grab
+    /// (an unmounted bar), not when the bar has not faded.
+    #[gpui::test]
+    async fn the_sidebar_bar_can_be_grabbed_once_the_idle_clock_has_run_out(
+        cx: &mut TestAppContext,
+    ) {
+        let (window, mut cx) = long_list_fixture(cx);
+        let offset = |cx: &mut VisualTestContext| {
+            window.update(cx, |s, _, _| s.list_scroll.offset().y).unwrap()
+        };
+        // A short turn over the list: the thumb leaves the top of its track, and the list is
+        // nowhere near its end, so a drag down has room to move it.
+        cx.simulate_event(ScrollEvent {
+            position: point(px(160.0), px(150.0)),
+            delta: ScrollDelta::Pixels(point(px(0.0), px(-40.0))),
+            modifiers: Modifiers::none(),
+            touch_phase: TouchPhase::Moved,
+            source: gpui::ScrollSource::Pointer,
+        });
+        cx.run_until_parked();
+        let wheeled = offset(&mut cx);
+        assert!(wheeled < px(0.0), "the wheel moved the list: {wheeled:?}");
+        // The hold (900 ms) and the fade (320 ms) on the executor's clock, and some slack.
+        cx.executor().advance_clock(std::time::Duration::from_millis(900 + 320 + 200));
+        cx.run_until_parked();
+        // Where the thumb sits now, from the handle's own geometry. A thumb's selector is shared
+        // by every Ely bar, so the bar's wrapper and the scroll offsets stand in for it.
+        let (viewport, overflow) = window
+            .update(&mut cx, |s, _, _| (s.list_scroll.bounds().size.height, s.list_scroll.max_offset().y))
+            .unwrap();
+        let along = crate::scroll::thumb(viewport, overflow, wheeled, crate::scroll::MIN_THUMB)
+            .expect("the list overflows, so the thumb has a place");
+        let bar = cx
+            .debug_bounds("sidebar-list-bar")
+            .expect("the bar stays mounted while the list overflows, so it can be grabbed");
+        let grab = point(bar.right() - px(8.0), bar.top() + (along.start + along.end) / 2.0);
+        let at = |dy: f32| grab + point(px(0.0), px(dy));
+        // No move onto the thumb first: a pointer on the track would hold the bar up.
+        cx.simulate_mouse_down(grab, gpui::MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(at(8.0), gpui::MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(at(16.0), gpui::MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(at(80.0), gpui::MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+        let dragged = offset(&mut cx);
+        cx.simulate_mouse_up(at(80.0), gpui::MouseButton::Left, Modifiers::none());
+        assert!(
+            wheeled - dragged >= px(20.0),
+            "dragging the bar's thumb once the idle clock has run out scrolls the list well past \
+             where the wheel left it: {wheeled:?} -> {dragged:?}"
+        );
+    }
+
     #[gpui::test]
     async fn a_thumb_held_past_the_idle_window_keeps_scrolling(cx: &mut TestAppContext) {
         let (window, mut cx) = long_list_fixture(cx);
@@ -9402,8 +9274,9 @@ mod tests {
         cx.simulate_mouse_move(at(12.0), gpui::MouseButton::Left, Modifiers::none());
         cx.simulate_mouse_move(at(20.0), gpui::MouseButton::Left, Modifiers::none());
         cx.run_until_parked();
-        // The fade is wall time, so the hold is real: longer than idle + fade.
-        std::thread::sleep(crate::scroll::BAR_IDLE + crate::scroll::BAR_FADE + std::time::Duration::from_millis(200));
+        // The bar's idle rule reads the executor's clock: run it past the hold (900 ms) and the
+        // fade (320 ms) with the thumb still held.
+        cx.executor().advance_clock(std::time::Duration::from_millis(900 + 320 + 200));
         cx.simulate_mouse_move(at(30.0), gpui::MouseButton::Left, Modifiers::none());
         cx.run_until_parked();
         let before = offset(&mut cx);
@@ -10016,6 +9889,46 @@ mod tests {
         assert!(!window.update(&mut cx, |s, _, _| s.bell_menu.is_open()).unwrap(), "Escape closed it");
     }
 
+    /// Only a left press is the press of a trigger's click. A right press on the
+    /// bell while its menu is open still closes the menu, but pairs with no
+    /// click, so it must leave no note behind: Enter or Space released on the
+    /// focused bell is a click with no press at all, and it has to open the menu.
+    #[gpui::test]
+    async fn a_right_press_on_the_bell_leaves_no_note_for_a_keyboard_activation(
+        cx: &mut TestAppContext,
+    ) {
+        let (window, mut cx) = new_chat_fixture(cx, true);
+        click_control(&mut cx, "sidebar-bell");
+        assert!(
+            window
+                .update(&mut cx, |s, _, _| s.bell_menu.is_open())
+                .unwrap(),
+            "the bell opened"
+        );
+        let bell = cx.debug_bounds("sidebar-bell").expect("the bell is drawn");
+        cx.simulate_mouse_down(bell.center(), MouseButton::Right, Modifiers::none());
+        cx.simulate_mouse_up(bell.center(), MouseButton::Right, Modifiers::none());
+        cx.run_until_parked();
+        assert!(
+            !window
+                .update(&mut cx, |s, _, _| s.bell_menu.is_open())
+                .unwrap(),
+            "a press outside the card closes the menu"
+        );
+        // A keyboard activation reaches the bell's `on_click` handler with no
+        // mouse press before it.
+        window
+            .update(&mut cx, |s, _, cx| s.toggle_bell_menu(cx))
+            .unwrap();
+        cx.run_until_parked();
+        assert!(
+            window
+                .update(&mut cx, |s, _, _| s.bell_menu.is_open())
+                .unwrap(),
+            "a keyboard activation opens the menu"
+        );
+    }
+
     /// A pill the keyboard is on belongs to one visit to the list: closing
     /// Settings, or Escape in the filter, hands focus back to the list, and a
     /// Backspace there must not close a tab nobody is pointing at.
@@ -10362,19 +10275,37 @@ mod tests {
         assert!(cx.debug_bounds("sidebar-new-chat-menu").is_none(), "escape closes it");
     }
 
+    /// The title is the view menu's own trigger: the press that lands on it
+    /// while the card is open is also the card's outside press, which closes
+    /// the menu. The click that follows must find it closed and leave it so,
+    /// not open it again.
     #[gpui::test]
-    async fn the_title_menu_marks_the_current_view(cx: &mut TestAppContext) {
+    async fn a_second_press_on_the_sidebar_title_closes_the_view_menu(cx: &mut TestAppContext) {
         cx.update(Theme::init);
         cx.update(crate::ely::init);
         let window = cx.add_window(|_window, cx| sessions_fixture(cx));
         let mut cx = VisualTestContext::from_window(window.into(), cx);
-        window
-            .update(&mut cx, |sidebar, _window, cx| sidebar.set_view(SidebarView::Sessions, cx))
-            .unwrap();
         cx.run_until_parked();
+
         click_control(&mut cx, "sidebar-title");
-        assert!(cx.debug_bounds("sidebar-view-menu-check-sessions").is_some());
-        assert!(cx.debug_bounds("sidebar-view-menu-check-projects").is_none());
+        assert!(
+            cx.debug_bounds("sidebar-view-menu").is_some(),
+            "the first press opens the menu"
+        );
+        click_control(&mut cx, "sidebar-title");
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+        assert!(
+            !window
+                .update(&mut cx, |s, _, _| s.view_menu.is_open())
+                .unwrap(),
+            "a second press on the title leaves the menu closed"
+        );
+        assert!(
+            cx.debug_bounds("sidebar-view-menu").is_none(),
+            "a second press on the title takes the menu away"
+        );
     }
 
     /// The section header's chevron folds the whole list away and back.

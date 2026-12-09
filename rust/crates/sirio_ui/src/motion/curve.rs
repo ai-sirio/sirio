@@ -82,8 +82,6 @@ impl CubicBezier {
     }
 }
 
-/// CSS `ease` — quick fades, menu pops.
-pub const EASE: CubicBezier = CubicBezier::new(0.25, 0.1, 0.25, 1.0);
 /// Tailwind's default transition curve — CSS `cubic-bezier(0.4, 0, 0.2, 1)`
 /// (`transition-colors` et al. carry it unless overridden).
 pub const EASE_TAILWIND: CubicBezier = CubicBezier::new(0.4, 0.0, 0.2, 1.0);

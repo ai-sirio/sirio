@@ -779,7 +779,7 @@ impl Chat {
             || self.history_delete_confirm.is_some()
             || self.bypass_ask.is_some()
             || self.pending_rewind.is_some()
-            // A popup that is closing is still on screen until its exit has played.
+            // The secondary-click menus close at once, so open is on screen.
             || self.composer_context_menu.get().is_some()
             || self.transcript_context_menu.get().is_some()
             || self.slash_popup_visible()

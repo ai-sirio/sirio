@@ -786,7 +786,14 @@ Scripts/Tests/test-ely-chat-ui-e2e.py --out-dir DIR --state-only   # -> prints "
 # E2E PARTIAL"; with SIRIO_RICHER_E2E_SKIP_WHEEL=1 in the environment (and --only, which it needs: a run without that world is not a
 # full run) scenario `headers` leaves its `headers-wheel` world out and says so in the transcript, which is how a mutation proof
 # reaches the verb-driven jump checks (the wheel world runs first and the scenario stops at its first red check). Needs python3
-# with gi (GTK 3), xdotool, xwininfo, xprop, xdpyinfo, import, identify, Xvfb and lavapipe.
+# with gi (GTK 3), xdotool, xwininfo, xprop, xdpyinfo, import, identify, Xvfb and lavapipe. What runs is always a copy, never a
+# file in a cargo target directory: --bin-dir DIR runs the copies of sirio, sirioctl and sirio-host in DIR with no build (a DIR that
+# is, or reaches into, rust/target, CARGO_TARGET_DIR or any directory holding cargo's CACHEDIR.TAG is refused, exit 2, before anything
+# is written, and so is a binary that is not a regular executable file or resolves into one); without it the script builds the three
+# and copies them to its run directory in one hold of the cargo lock (`CARGO_BUILD_JOBS=4`, `~/.cache/sirio-wt/.cargo.lock`), and runs
+# the copies. The refusal and the build-and-copy are Scripts/Tests/lib/bin-dir.sh, sourced by this script, the message actions E2E,
+# the Primary rail E2E, the sidebar shell E2E and the scroll drag probe (one guard for all five). The script takes the lock itself:
+# do not wrap it in a flock of your own, a nested flock on the same file hangs.
 # The `World` that starts a Sirio and the helpers around it live in Scripts/Tests/chat_e2e_harness.py, which the message
 # actions E2E below imports too.
 Scripts/Tests/test-chat-richer-messages-e2e.sh   # -> prints "CHAT RICHER MESSAGES E2E OK (<n> checks)"
@@ -832,7 +839,9 @@ Scripts/Tests/test-chat-richer-messages-e2e.sh --only limit,thought_end   # -> p
 #                    user row (the block and the typed text), a quote sent with no typed text
 # `--out-dir DIR` (default artifacts/message-actions-e2e) keeps transcript.log, checks.jsonl, scenarios/<name>.json and
 # .stub.log, logs/ and frames/*.png as the richer E2E does; `--display :N` (:140 to :159, default :141) and `--only
-# NAME[,NAME]` (prints "MESSAGE ACTIONS E2E PARTIAL") likewise. Needs the same tools. Run it under `env -u WAYLAND_DISPLAY`.
+# NAME[,NAME]` (prints "MESSAGE ACTIONS E2E PARTIAL") likewise. Needs the same tools, and `--bin-dir DIR` (the copies of sirio,
+# sirioctl and sirio-host; refused inside any cargo target directory, else built and copied under one hold of the cargo lock, by
+# Scripts/Tests/lib/bin-dir.sh) works as there. Run it under `env -u WAYLAND_DISPLAY`.
 Scripts/Tests/test-chat-message-actions-e2e.sh   # -> prints "MESSAGE ACTIONS E2E OK (<n> checks)"
 Scripts/Tests/test-chat-message-actions-e2e.sh --only quote   # -> prints "MESSAGE ACTIONS E2E PARTIAL (1 of 11 scenarios: quote; <n> checks)"
 
@@ -963,7 +972,11 @@ Scripts/Tests/test-open-list-e2e.sh   # -> prints "OPEN LIST E2E OK"
 # SKIP for steps 2-15 and ends with "PRIMARY RAIL E2E OK (state only)";
 # --out-dir DIR keeps the transcript, the app log, notify.log, stub.log, the
 # step 10 attention reads (step10-*.json) and PID-matched captures;
-# --appearance light|dark.
+# --appearance light|dark; --bin-dir DIR runs sirio and sirioctl from DIR (copies of the build, no sirio-host needed: the
+# app is always started from a copy of its own with none beside it; a DIR inside any cargo target directory or a link into one is
+# refused, exit 2). Without it the script builds and copies in one hold of the cargo lock (Scripts/Tests/lib/bin-dir.sh, which it
+# sources; do not wrap the script in a flock of your own: a nested flock on the same file hangs) and runs the copies. It prints the
+# path and sha256 of sirio and of sirioctl.
 Scripts/Tests/test-primary-rail-e2e.sh   # -> prints "PRIMARY RAIL E2E OK"
 
 # The Zed layout parity (spec 2026-11-08-zed-layout-parity-design.md §6.1) in a
@@ -1007,13 +1020,20 @@ Scripts/Tests/test-zed-layout-e2e.sh   # -> prints "ZED LAYOUT E2E OK"
 # collapse all, the card's cross), cropped at its own rect from the layout
 # read, holds more than one colour under the pointer and exactly one at rest (the
 # frames/ keep the by-eye record); the title menu
-# switches to Sessions and back; the hover card opens beside the sidebar (4 px
+# switches to Sessions and back, and is photographed in both views (title-menu,
+# title-menu-sessions): the check in a row's leading slot is on the current view's row
+# alone (more than one colour in that row's slot crop, one in the other row's) and the
+# slots of the two frames differ; the hover card opens beside the sidebar (4 px
 # past its visible right edge) and closes when the pointer leaves; the main
 # worktree is the Primary, a click on its star unsets it (served flag true then
 # false, the star crop changes) and a second click restores it, the Primary's
 # star being drawn at rest and under the pointer; a session left unread (a
 # codex stub reports running then done in the other worktree) lights the bell,
-# whose menu selects that session's tab; Search shows the filter and
+# whose menu selects that session's tab, and the sidebar widened to 420 px by its grab
+# strip (the 300 px sidebar hides the placement: the window's margin pins the card at
+# x = 8 there) opens the bell's menu again with its card 6 px under the bell and ending
+# at the bell's right edge (each within 0.5 px), after which the sidebar must be 300 px
+# wide again (`abs(w - 300) <= 0.5`, not merely at most 301); Search shows the filter and
 # Esc hides it; a click on the centre pane, then a card, then the centre pane
 # moves listFocused false, true, false, and the list's left edge is the same
 # focused and unfocused (no focus ring is drawn); a plain folder project's card
@@ -1036,7 +1056,9 @@ Scripts/Tests/test-zed-layout-e2e.sh   # -> prints "ZED LAYOUT E2E OK"
 # --state-only runs with no display and checks only that the sidebar read is
 # reported; --out-dir DIR (must be empty) keeps transcript.log, app.log,
 # measurements.tsv (case, key, expected, drawn, ok), reads/, attention-*.json and
-# PID-matched captures in frames/<what>-<appearance>.png.
+# PID-matched captures in frames/<what>-<appearance>.png. --bin-dir DIR runs sirio and sirioctl from DIR (as the Primary rail
+# E2E above, with the same Scripts/Tests/lib/bin-dir.sh: copies, refused inside any cargo target directory, no build and no
+# lock; without it the script builds and copies in one hold of the cargo lock and runs the copies).
 Scripts/Tests/test-sidebar-shell-e2e.sh   # -> prints "SIDEBAR SHELL E2E OK (dark|light|default|state only)"; (default) is the line without --appearance
 
 # The font setting (Settings, Appearance, Interface, Font) in a real, isolated Sirio under a
@@ -1110,12 +1132,16 @@ Scripts/Tests/test-markdown-selection-probe.sh --xvfb   # -> prints "MARKDOWN SE
 Scripts/Tests/test-surfaces-probe.sh --xvfb   # -> prints "SURFACES PROBE OK (<n> frames, <g> gaps)"
 
 # Dragging a scrollbar thumb, for the three bars the app draws (scroll::bar, the
-# transcript's list_scrollbar, horizontal_scroll::bar), side by side in the `scroll_drag_probe`
+# transcript's list_scrollbar, scroll::horizontal_bar), side by side in the `scroll_drag_probe`
 # example on a private Xvfb with lavapipe: a real xdotool press at each thumb's centre, 3 px, 1
 # px, then 120 px of travel; the thumb must have moved as far as the pointer did (4 px tolerance)
 # and a second drag of +2000 px must leave it flush with the track's end. This is the "before"
 # behaviour of every PR that changes what draws a bar (docs/testing/bezel-off.md).
-# --xvfb | --display :N, --out-dir DIR, --no-build, --no-software-vulkan;
+# --xvfb (a free display from :90 to :99, never :97) | --display :N, --out-dir DIR, --no-build, --no-software-vulkan; --bin-dir DIR
+# runs DIR/scroll_drag_probe, a copy of the example (a DIR inside any cargo target directory or a link into one is refused, exit 2;
+# no build, no lock); without it the script builds the probe and copies it under $TMPDIR in one hold of the cargo lock
+# (Scripts/Tests/lib/bin-dir.sh; do not wrap the script in a flock of your own: a nested flock on the same file hangs) and runs the
+# copy (--no-build copies the build already there).
 # SCROLL_DRAG_PROBE_SKEW=40 expects 40 px too much travel, and the run must fail.
 Scripts/Tests/test-scroll-drag-probe.sh --xvfb   # -> prints "SCROLL DRAG PROBE OK (3 bars)"
 
@@ -1354,20 +1380,29 @@ Scripts/Tests/test-capture-diff.sh   # -> prints "CAPTURE DIFF CONTRACT OK"
 # and prints CAPTURE DIFF IDENTICAL, CAPTURE DIFF OK (...) or CAPTURE DIFF FAILED (...).
 Scripts/bezel-off-captures.sh --out-dir DIR --xvfb   # -> prints "CAPTURES OK: DIR (<n> frames)"
 
-# The pixel proof of the one colour source (docs/testing/theme-single-source/README.md): every
+# The pixel proof of the one colour source (docs/testing/theme-single-source/README.md), and of the move to
+# Ely components (spec 2026-12-07-ely-components-design.md, section Proof), the script's second user: every
 # surface the colours of bezel-theme reach, in real isolated debug Sirios (the chat E2E harness's
 # World: its own HOME, XDG tree, database, control socket and host root, the stub claude) on a private
-# Xvfb (:91, never $DISPLAY) with Mesa's lavapipe and SIRIO_REDUCED_MOTION=1, where a frame repeats
+# Xvfb (:91 by default, --display :N; it refuses :97 and your own $DISPLAY) with Mesa's lavapipe and SIRIO_REDUCED_MOTION=1, where a frame repeats
 # byte for byte. Four combinations, Argilla (its own text ladder) and Notte, each dark and light,
 # written into the world's database before launch the way visual-sweep.sh --setting writes them;
-# 27 frames each, in ten worlds: the composer's chips (Fast on, a chip hovered) and the titlebar button,
+# 38 frames each (152 a run), in twelve worlds: the composer's chips (Fast on, a chip hovered) and the titlebar button,
 # a Markdown reply with code and its sideways bar at rest, hovered and dragged, the transcript with its
 # turn rail and its scrollbar hovered and dragged, a tool-call card and an open thought (the pane launcher
 # is in all of them), the file view with highlighted Rust, a terminal (its scrollbar at rest, hovered and
 # dragged, and Sirio's own close confirmation, opened with ctrl+alt+w: a tab's close from the tab bar goes to the
 # platform's prompt, gpui's fallback card on X11), the Agents, Language Servers and Git Hosting pages, the
-# History view while its git log is held (the loading state), the worktree combobox shut and open, and
-# the Changes view's diff with its sideways bar. Each step proves it did something (the frame differs
+# History view while its git log is held (the loading state), the worktree picker (Ely's SearchableMenu) shut and open, and
+# the Changes view's diff with its sideways bar, and what the Ely components add: the menus world (the
+# sidebar's six menus and the tab strip's two, each photographed open and still; the frames
+# sidebar-add-project-menu and sidebar-worktree-close-menu are the two it adds. Its repository has a
+# linked worktree, `other`, which only the worktree-close frame needs: a card has the cross that opens that
+# menu only then), the sidebar world (more
+# projects than its list is tall) and frames in settings (the Agents page's empty state) and files (the
+# Preview's page bar, in a pane narrower than its page). For the Ely components a swapped surface must
+# differ and every other frame must match; a held bar drag is framed only if something that only a
+# thumb drag moves did move. Each step proves it did something (the frame differs
 # from the one before inside the region it touched); a surface that cannot be reached is printed as
 # NOT REACHED: <surface> (<why>), a frame is taken once three captures in a row are equal, and one that
 # never settles is printed UNSTABLE and fails the run. A chat message's header reads "just now" for 45
@@ -1375,7 +1410,7 @@ Scripts/bezel-off-captures.sh --out-dir DIR --xvfb   # -> prints "CAPTURES OK: D
 # and a frame refused for being later fails the run. It needs a debug build (the transcript verbs are
 # debug-only), Mesa's lavapipe, Xvfb, xdotool, ImageMagick and git. --capture DIR --bin PATH
 # [--display :N] [--only argilla-dark,...] [--worlds chat,markdown,transcript,toolcall,files,terminal,
-# settings,history,picker,changes] writes DIR/<base>-<appearance>/<state>.png and DIR/transcript.log; --bin
+# settings,history,picker,changes,menus,sidebar] writes DIR/<base>-<appearance>/<state>.png, DIR/logs/ and DIR/transcript.log; --bin
 # is required (a path inside rust/target is refused): sirioctl and sirio-host are taken from beside it, so a
 # directory holding a copy of the three is a build of its own and the before frames never depend on a later
 # build. A run removes only what it writes: a partial one (--only, --worlds) only the frames of its worlds in
@@ -1383,7 +1418,7 @@ Scripts/bezel-off-captures.sh --out-dir DIR --xvfb   # -> prints "CAPTURES OK: D
 # --no-masks] compares two sets exactly (8-bit RGBA, no tolerance) outside the named MASKS at the top of the
 # script (the time between chat turns, the Agents header's Refreshed clock), writes AFTER/../comparison.txt
 # and AFTER/../diff/ (a directory it made, marked by a file: it refuses to replace one it did not make), and
-# prints one line per difference with its bounding box. Every frame of the script's own list (27 x 4) must
+# prints one line per difference with its bounding box. Every frame of the script's own list (38 x 4 = 152) must
 # exist on both sides, so two partial sets cannot match; a frame off the list or of another size differs. With
 # --mask-evidence, comparison.txt says for every mask in how many frames its region differs between BEFORE
 # and BEFORE2 (a second capture of the same binary), and a mask where it differs in none is a difference.

@@ -1138,7 +1138,6 @@ impl Chat {
                             .debug_selector(|| "slash-popup".into())
                             .w(px(280.0))
                             .child(div().flex().flex_col().children(rows)),
-                        None,
                         cx,
                     ))
                     .into_any_element()
@@ -1212,7 +1211,6 @@ impl Chat {
                             .debug_selector(|| "mention-popup-card".into())
                             .w(px(360.0))
                             .child(div().flex().flex_col().children(rows)),
-                        None,
                         cx,
                     ))
                     .into_any_element()

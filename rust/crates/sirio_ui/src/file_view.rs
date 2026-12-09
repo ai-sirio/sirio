@@ -52,7 +52,6 @@ use crate::editor::{
     Conflict, Editor, Language, LoadStatus, Selection,
 };
 use crate::file_context_menu::{self, FileContextAction, FileContextFacts, ItemState};
-use crate::horizontal_scroll::HorizontalBarState;
 use crate::loading;
 use crate::markdown::{
     BodyActions, Heading, LinkHandler, MarkdownBlocks, MarkdownMenuItem, MenuPress, SelectionHost,
@@ -391,15 +390,13 @@ pub struct FileView {
     prompt: Option<prompt::PromptMode>,
 }
 
-/// The scroll handle of the Markdown preview, plus the state its horizontal
-/// bar carries its drag in (the vertical bar is Ely's and keeps its own).
+/// The scroll handle of the Markdown preview, which both of its Ely bars read.
 /// Tracked because an untracked surface scrolls just as well but reports no
 /// viewport and no overflow — a bar with nothing to draw from. Held by the
 /// view, never rebuilt per frame: the handle *is* the scroll position across
 /// frames. The code editor scrolls itself.
 struct SurfaceScroll {
     preview: ScrollHandle,
-    preview_horizontal_bar: HorizontalBarState,
     /// What the Preview's body drew last frame (its texts and links), kept for the tests
     /// that need to find a link on screen.
     layouts: Rc<RefCell<Option<crate::markdown::BodyLayouts>>>,
@@ -411,7 +408,6 @@ impl SurfaceScroll {
     fn new() -> Self {
         Self {
             preview: ScrollHandle::new(),
-            preview_horizontal_bar: HorizontalBarState::default(),
             layouts: Rc::default(),
             outline: Rc::default(),
         }
@@ -3137,9 +3133,6 @@ fn render_content(
                     .child(crate::scroll::horizontal_bar(
                         "file-markdown-horizontal-bar",
                         &scroll.preview,
-                        &scroll.preview_horizontal_bar,
-                        &theme,
-                        entity,
                     ))
                     .child(reading_progress_bar(&scroll.preview)),
             )
@@ -6001,27 +5994,13 @@ mod tests {
         let track = cx
             .debug_bounds("file-markdown-horizontal-bar-track")
             .expect("a column wider than the pane shows a horizontal bar");
-        let thumb = cx
-            .debug_bounds("file-markdown-horizontal-bar-thumb")
-            .expect("the horizontal bar has a thumb");
         let pane_bottom = cx.update(|window, _| window.viewport_size().height);
         assert!(
             viewport.bottom() <= pane_bottom && track.bottom() <= pane_bottom,
             "the Markdown bar above leaves the surface less than the pane's \
              height; neither the document nor its bar may hang below it"
         );
-        let end = gpui::point(track.right() + px(50.), thumb.center().y);
-        cx.simulate_mouse_move(thumb.center(), None, Modifiers::none());
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.simulate_mouse_down(thumb.center(), MouseButton::Left, Modifiers::none());
-        cx.simulate_mouse_move(
-            gpui::point(thumb.center().x + px(8.), thumb.center().y),
-            MouseButton::Left,
-            Modifiers::none(),
-        );
-        cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::none());
-        cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
-        cx.run_until_parked();
+        crate::text_selection::testing::drag_bar_to_end(&mut cx, track);
         view.read_with(&cx.cx, |v, _| {
             let handle = &v.scroll.preview;
             assert_eq!(
@@ -6052,6 +6031,56 @@ mod tests {
             (viewport.size.width - px(MARKDOWN_COLUMN_WIDTH)) / 2.0,
             "a wide pane centres the column, with no leftover sideways offset"
         );
+    }
+
+    /// A press that starts on the Preview's sideways bar, and the drag after it, scroll the page
+    /// and start no text selection: the bar is the track's, never the Markdown body's text. The
+    /// document is one long paragraph, so there is text under the thumb wherever the bar lies, and
+    /// the press is asserted to be over it; the pointer wanders up over the text during the drag,
+    /// as a hand does.
+    #[gpui::test]
+    async fn a_drag_on_the_preview_sideways_bar_scrolls_and_selects_nothing(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use crate::text_selection::testing;
+
+        let source = format!("{}\n", "word ".repeat(6000));
+        let dir = std::env::temp_dir().join(format!(
+            "sirio-preview-bar-drag-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("create worktree dir");
+        let note = dir.join("note.md");
+        std::fs::write(&note, source).expect("write file");
+        let (view, cx) = hosted_file_view(cx, note);
+        cx.simulate_resize(gpui::size(px(400.), px(600.)));
+        preview_frames(cx, 3);
+
+        let viewport = cx
+            .debug_bounds("file-markdown-scroll")
+            .expect("the Preview");
+        let track = cx
+            .debug_bounds("file-markdown-horizontal-bar-track")
+            .expect("a column wider than the pane shows a horizontal bar");
+        let text = view
+            .read_with(&cx.cx, |v, _| {
+                (v.scroll.layouts.borrow().as_ref()).and_then(|layouts| layouts.text_bounds(0))
+            })
+            .expect("the paragraph's text is drawn");
+
+        testing::assert_bar_drag_scrolls_and_selects_nothing(
+            cx,
+            track,
+            px(40.0),
+            text,
+            viewport.top() + px(60.0),
+            |cx| view.read_with(&cx.cx, |v, _| v.scroll.preview.offset().x),
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     use crate::markdown::MarkdownBlocks;

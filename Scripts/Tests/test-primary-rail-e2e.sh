@@ -97,12 +97,22 @@ set -eEuo pipefail
 # --appearance light and once with --appearance dark for both sets.
 #
 # Usage: Scripts/Tests/test-primary-rail-e2e.sh [--state-only] [--out-dir DIR]
-#          [--display :N] [--appearance light|dark]
-#   Xvfb :97 -screen 0 1920x1200x24 &   # a private display for a framed run
+#          [--display :N] [--appearance light|dark] [--bin-dir DIR]
+#   --bin-dir DIR     run sirio and sirioctl from DIR, copies made out of the build beforehand (no sirio-host
+#                     is needed or used: the app always starts from a copy with none beside it): no cargo runs
+#                     and no lock is taken. A DIR that is, or reaches into, a cargo target directory (rust/target,
+#                     CARGO_TARGET_DIR, any directory with cargo's CACHEDIR.TAG) is refused (exit 2) before anything
+#                     is written. Without it the script builds and copies in one hold of the cargo lock (build_and_copy
+#                     in the sourced Scripts/Tests/lib/bin-dir.sh, which takes `~/.cache/sirio-wt/.cargo.lock` itself:
+#                     never wrap the script in a flock of your own, a nested flock on the same file hangs) and runs the copies
+#   Xvfb :94 -screen 0 1920x1200x24 &   # a private display for a framed run (never :97)
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-BIN="${CARGO_TARGET_DIR:-$ROOT/rust/target}/debug/sirio"
-CTL="${CARGO_TARGET_DIR:-$ROOT/rust/target}/debug/sirioctl"
+. "$ROOT/Scripts/Tests/lib/bin-dir.sh"  # sets TARGET_DIR; in_cargo_target, check_bin_dir, build_and_copy
+# BIN is the app and CTL sirioctl: from --bin-dir, else copies of the build (set below).
+BIN=""
+CTL=""
+BIN_DIR=""
 WINDOW_W=1600
 WINDOW_H=1000
 STATE_ONLY=0
@@ -115,14 +125,19 @@ while [ $# -gt 0 ]; do
     --out-dir) OUT_DIR="$2"; shift 2 ;;
     --display) DISPLAY_TARGET="$2"; shift 2 ;;
     --appearance) APPEARANCE="$2"; shift 2 ;;
+    --bin-dir) BIN_DIR="${2:?--bin-dir needs a directory}"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
 
 refuse() { echo "refused: $*" >&2; exit 2; }
 case "$APPEARANCE" in ""|light|dark) ;; *) refuse "--appearance is light or dark, not $APPEARANCE" ;; esac
+# --bin-dir names copies of sirio and sirioctl: check_bin_dir (lib/bin-dir.sh) refuses, exit 2, a directory in a cargo
+# target directory and a binary that resolves into one. It comes before anything is created, so a refused run leaves an
+# earlier artifact as it was.
+[ -z "$BIN_DIR" ] || check_bin_dir "$BIN_DIR" sirio sirioctl
 [ "$STATE_ONLY" -eq 0 ] || [ -z "$DISPLAY_TARGET" ] || refuse "--state-only runs with no display; drop --display"
-# The display number of a local X display: ":97", ":0097" and ":97.0" are all 97.
+# The display number of a local X display: ":94", ":0094" and ":94.0" are all 94.
 display_number() { # DISPLAY-string
   [[ "$1" =~ ^([A-Za-z0-9._-]*):([0-9]+)(\.[0-9]+)?$ ]] || return 0
   [ -z "${BASH_REMATCH[1]}" ] || [ "${BASH_REMATCH[1]}" = localhost ] || return 0
@@ -137,7 +152,7 @@ if [ "$STATE_ONLY" -eq 0 ]; then
   [ -n "$IM" ] || refuse "ImageMagick's magick or convert is required to read step 11's captures"
   [ -n "$DISPLAY_TARGET" ] || refuse "no --display: the clicks need a display of their own; pass --display :N (a private Xvfb), or --state-only"
   target_number=$(display_number "$DISPLAY_TARGET")
-  [ -n "$target_number" ] || refuse "--display takes a local X display such as :97, not '$DISPLAY_TARGET'"
+  [ -n "$target_number" ] || refuse "--display takes a local X display such as :94, not '$DISPLAY_TARGET'"
   [ "$target_number" != "$(display_number "${DISPLAY:-}")" ] \
     || refuse "--display $DISPLAY_TARGET is this session's own \$DISPLAY: start a private display (Xvfb :$target_number -screen 0 1920x1200x24) and pass it"
   ps -u "$(id -u)" -o args= | python3 -c 'import re, sys; n = sys.argv[1]; sys.exit(0 if any(re.search(r"(^|/)Xvfb :" + n + r"( |$)", line) for line in sys.stdin) else 1)' "$target_number" \
@@ -211,14 +226,27 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "building sirio and sirioctl"
-(cd "$ROOT/rust" && cargo build --quiet -p sirio --bin sirio && cargo build --quiet -p sirio_control --bin sirioctl) \
-  2>>"$RUN_DIR/build.log" || { tail -n 40 "$RUN_DIR/build.log" >&2; fail "the build failed"; }
+if [ -n "$BIN_DIR" ]; then
+  BIN="$BIN_DIR/sirio"
+  CTL="$BIN_DIR/sirioctl"
+  echo "binaries: sirio and sirioctl from $BIN_DIR (--bin-dir, no build)"
+else
+  # What runs is a copy, made in one hold of the cargo lock: the app in alone/ (below), with no sirio-host beside it,
+  # and sirioctl, which this script and the codex stub run.
+  BIN="$RUN_DIR/alone/sirio"
+  CTL="$RUN_DIR/ctl/sirioctl"
+  build_and_copy sirio="$BIN" sirioctl="$CTL" 2>>"$RUN_DIR/build.log" \
+    || { tail -n 40 "$RUN_DIR/build.log" >&2; fail "the build failed"; }
+fi
+[ -x "$BIN" ] || fail "no $BIN"
+[ -x "$CTL" ] || fail "no $CTL"
+echo "binary: $BIN sha256 $(sha256sum "$BIN" | cut -d' ' -f1)"
+echo "sirioctl: $CTL sha256 $(sha256sum "$CTL" | cut -d' ' -f1)"
 
 # A copy of the app with no sibling sirio-host: the host lookup would otherwise
 # find target/debug/sirio-host and the terminals would start a host.
 mkdir -p "$RUN_DIR/alone"
-cp "$BIN" "$RUN_DIR/alone/sirio"
+[ "$BIN" = "$RUN_DIR/alone/sirio" ] || cp "$BIN" "$RUN_DIR/alone/sirio"  # the default build copied it there already
 APP_BIN="$RUN_DIR/alone/sirio"
 
 # ---- the repository: a main worktree and a second one for step 13 ---------

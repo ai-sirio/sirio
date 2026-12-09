@@ -54,17 +54,6 @@ pub const PROGRESS_MAX_WIDTH: f32 = 280.0;
 /// padding.
 pub const SKELETON_ROWS: usize = 3;
 
-/// The label for a settled reasoning header.
-///
-/// `None` means Sirio has no truthful duration for the run, and the label says
-/// so by omission rather than inventing an elapsed time.
-pub fn thought_label(elapsed: Option<Duration>) -> String {
-    match elapsed {
-        Some(elapsed) => format!("Thought for {:.0}s", elapsed.as_secs_f32()),
-        None => "Thought".to_string(),
-    }
-}
-
 /// Clamp a caller's fraction into the unit range. A determinate bar shows a
 /// truthful fraction of a known total; a caller that overshoots is pinned, not
 /// panicked. `NaN` means the fraction is unknown, so it renders as empty.

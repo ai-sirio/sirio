@@ -102,8 +102,12 @@ set -eEuo pipefail
 # (scenarios/<name>.<world>.stub.log, `kind<TAB>pid<TAB>text`), logs/ (the app logs) and frames/*.png (PID-matched
 # window captures). Rerunning the script reproduces it.
 #
-# Usage: Scripts/Tests/test-chat-richer-messages-e2e.sh [--out-dir DIR] [--display :N] [--only NAME[,NAME...]]
+# Usage: Scripts/Tests/test-chat-richer-messages-e2e.sh [--out-dir DIR] [--display :N] [--only NAME[,NAME...]] [--bin-dir DIR]
 #   --display :N   the Xvfb this script starts and stops, on :140 to :159 (default :140), never $DISPLAY
+#   --bin-dir DIR  run the copies of sirio, sirioctl and sirio-host in DIR, built out of the checkout beforehand: no cargo runs
+#                  and no lock is taken. A DIR that is, or reaches into, a cargo target directory (rust/target, CARGO_TARGET_DIR,
+#                  any directory with cargo's CACHEDIR.TAG) is refused (exit 2) before anything is written; without it the script
+#                  builds and runs copies from its own run directory
 #   --only         runs some scenarios and prints CHAT RICHER MESSAGES E2E PARTIAL instead
 #   SIRIO_RICHER_E2E_SKIP_WHEEL=1   (an environment variable, with --only) leaves the `headers-wheel` world out of scenario
 #                  `headers`, for mutation proofs: that world runs first and a scenario stops at its first red check, so a
@@ -111,25 +115,33 @@ set -eEuo pipefail
 #                  the world was skipped. Refused without --only: a run without the world is not a full run
 #
 # Needs: python3 with gi (GTK 3) for the clipboard, xdotool, xwininfo, xprop, xdpyinfo, import, identify, Xvfb,
-# Mesa's lavapipe, and the checkout's own build (this script runs `cargo build -p sirio --bin sirio` and
-# `cargo build -p sirio_control --bin sirioctl`). Linux and X11 only: its input and its captures are X's.
+# Mesa's lavapipe, and either --bin-dir or the checkout's own build (without --bin-dir this script builds sirio, sirioctl
+# and sirio-host and copies them to its run directory in one hold of the cargo lock `~/.cache/sirio-wt/.cargo.lock`, which
+# build_and_copy in the sourced Scripts/Tests/lib/bin-dir.sh takes itself: never wrap the script in a flock of your own, a
+# nested flock on the same file hangs; it runs the copies). Linux and
+# X11 only: its input and its captures are X's.
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/rust/target}"
-case "$TARGET_DIR" in /*) ;; *) TARGET_DIR="$ROOT/$TARGET_DIR" ;; esac
+. "$ROOT/Scripts/Tests/lib/bin-dir.sh"  # sets TARGET_DIR; in_cargo_target, check_bin_dir, build_and_copy
 OUT_DIR="$ROOT/artifacts/chat-richer/e2e"
 DISPLAY_TARGET=":140"
 ONLY=""
 WINDOW_SIZE="2200x1000"
+BIN_DIR=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --out-dir) OUT_DIR="${2:?--out-dir needs a directory}"; shift 2 ;;
     --display) DISPLAY_TARGET="${2:?--display needs :N}"; shift 2 ;;
     --only) ONLY="${2:?--only needs scenario names}"; shift 2 ;;
-    -h|--help) sed -n '3,115p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    --bin-dir) BIN_DIR="${2:?--bin-dir needs a directory}"; shift 2 ;;
+    -h|--help) sed -n '3,122p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
+# --bin-dir names copies of sirio, sirioctl and sirio-host: check_bin_dir (lib/bin-dir.sh) refuses, exit 2, a directory in
+# a cargo target directory and a binary that resolves into one. It comes before anything below removes or creates a
+# file, so a refused run leaves an earlier artifact as it was.
+[ -z "$BIN_DIR" ] || check_bin_dir "$BIN_DIR" sirio sirioctl sirio-host
 case "$OUT_DIR" in /*) ;; *) OUT_DIR="$PWD/$OUT_DIR" ;; esac
 mkdir -p "$OUT_DIR"
 OUT_DIR="$(cd "$OUT_DIR" && pwd)"
@@ -187,13 +199,20 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "building sirio and sirioctl"
-(cd "$ROOT/rust" && cargo build --quiet -p sirio --bin sirio && cargo build --quiet -p sirio_control --bin sirioctl) 2>"$RUN_DIR/build.log" \
-  || { tail -n 40 "$RUN_DIR/build.log" >&2; fail "the build failed"; }
-BIN="$TARGET_DIR/debug/sirio"
-CTL="$TARGET_DIR/debug/sirioctl"
-[ -x "$BIN" ] || fail "no $BIN"
-[ -x "$CTL" ] || fail "no $CTL"
+# What runs is always a copy (a build in progress would change a file in a cargo target directory under
+# the run): --bin-dir names the copies, else the script builds and copies them into the run's own directory.
+# sirio-host sits beside sirio either way, where the app looks for it.
+if [ -n "$BIN_DIR" ]; then
+  echo "binaries: $BIN_DIR (--bin-dir, no build)"
+else
+  BIN_DIR="$RUN_DIR/bin"
+  build_and_copy sirio="$BIN_DIR/sirio" sirioctl="$BIN_DIR/sirioctl" sirio-host="$BIN_DIR/sirio-host" 2>"$RUN_DIR/build.log" \
+    || { tail -n 40 "$RUN_DIR/build.log" >&2; fail "the build failed"; }
+  echo "binaries: $BIN_DIR, built and copied from $TARGET_DIR/debug"
+fi
+BIN="$BIN_DIR/sirio"
+CTL="$BIN_DIR/sirioctl"
+echo "sha256: sirio $(sha256sum "$BIN" | cut -d' ' -f1), sirioctl $(sha256sum "$CTL" | cut -d' ' -f1), sirio-host $(sha256sum "$BIN_DIR/sirio-host" | cut -d' ' -f1)"
 
 number="${DISPLAY_TARGET#:}"
 { [ -e "/tmp/.X11-unix/X$number" ] || [ -e "/tmp/.X$number-lock" ]; } && fail "display $DISPLAY_TARGET is taken"

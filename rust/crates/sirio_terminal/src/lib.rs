@@ -2292,6 +2292,12 @@ pub struct TerminalView {
     /// The scrollbar's thumb drag, shared with the bar element and read by the
     /// mouse handlers that must leave that gesture alone.
     scrollbar: scrollbar::ScrollbarGesture,
+    /// Whether a left press reached this pane and its release has not been seen
+    /// yet. A release the pane saw no press of is not the guest's: a menu row
+    /// above the pane took the press (Ely's rows run on mouse-down and the menu
+    /// closes at once), or a drag began elsewhere. Set by the press, consumed by
+    /// the release, cleared by a release outside the pane.
+    left_press_seen: bool,
     /// Live link-hover tooltip (#41): the pointer position plus the resolved
     /// target URI of the cell under the pointer. Set only while the platform
     /// modifier is held over a linked cell; cleared on modifier release or
@@ -2487,6 +2493,7 @@ impl TerminalView {
             context_menu: None,
             autoscroll: None,
             scrollbar: scrollbar::ScrollbarGesture::default(),
+            left_press_seen: false,
             link_hover: None,
             last_dropped_diff: None,
             last_dropped_files: None,
@@ -2534,6 +2541,7 @@ impl TerminalView {
             context_menu: None,
             autoscroll: None,
             scrollbar: scrollbar::ScrollbarGesture::default(),
+            left_press_seen: false,
             link_hover: None,
             last_dropped_diff: None,
             last_dropped_files: None,
@@ -2603,6 +2611,7 @@ impl TerminalView {
             context_menu: None,
             autoscroll: None,
             scrollbar: scrollbar::ScrollbarGesture::default(),
+            left_press_seen: false,
             link_hover: None,
             last_dropped_diff: None,
             last_dropped_files: None,
@@ -3662,6 +3671,7 @@ impl TerminalView {
         // stops its own), so any earlier bar gesture is over -- even one whose
         // release was never delivered because it ended outside the window.
         self.scrollbar.forget_press();
+        self.left_press_seen = true;
         // #43: Sirio's gestures are decided BEFORE any encoding — left-down
         // still focuses (above) and platform+left-click still opens links
         // below. Whatever remains may belong to the guest: encode the press
@@ -3778,10 +3788,16 @@ impl TerminalView {
         _: &mut Window,
         cx: &mut gpui::Context<Self>,
     ) {
+        // A held left button whose press this pane never saw (a menu row or the
+        // worktree picker took it, then the pointer came over the pane): the
+        // guest was told of no press and gets no drag of it, and the highlight
+        // has no anchor of its own to extend.
+        let lone_left_drag =
+            event.pressed_button == Some(MouseButton::Left) && !self.left_press_seen;
         // #43: encode guest-bound motion first; the hover logic below is a
         // Sirio-only concern gated on the platform modifier and must not
         // consume the move event.
-        if let Some(terminal) = self.running_terminal() {
+        if !lone_left_drag && let Some(terminal) = self.running_terminal() {
             let button = event.pressed_button.and_then(gpui_to_ghostty_button);
             Self::encode_mouse(
                 terminal,
@@ -3796,6 +3812,7 @@ impl TerminalView {
         // anchored press. Runs before the hover branch below, which returns
         // early for anything without the platform modifier.
         if event.pressed_button == Some(MouseButton::Left)
+            && !lone_left_drag
             && let Some(terminal) = self.running_terminal().cloned()
             && let Some(anchor) = *terminal.selection_anchor.lock()
         {
@@ -3939,6 +3956,7 @@ impl TerminalView {
         _: &mut Window,
         _: &mut gpui::Context<Self>,
     ) {
+        let press_seen = std::mem::take(&mut self.left_press_seen);
         // The release that ends a scrollbar drag belongs to the bar: the guest
         // was never told about the press, so it must not be told about this.
         if self.scrollbar.take_pressed() {
@@ -3950,7 +3968,9 @@ impl TerminalView {
         if let Some(terminal) = self.running_terminal() {
             *terminal.selection_anchor.lock() = None;
         }
-        if let Some(terminal) = self.running_terminal() {
+        // Only the release of a press this pane saw: the guest was never told
+        // of another one.
+        if press_seen && let Some(terminal) = self.running_terminal() {
             Self::encode_mouse(
                 terminal,
                 mouse::Action::Release,
@@ -3959,6 +3979,24 @@ impl TerminalView {
                 event.position,
                 event.modifiers,
             );
+        }
+    }
+
+    /// A left release outside the pane ends a press this pane saw: it must not
+    /// stay on record and pass a later release that has no press of its own,
+    /// and its selection drag ends with it: the anchor goes, and so does the
+    /// autoscroll task, which would otherwise stay on record and keep a later
+    /// drag at the pane's edge from arming its own.
+    fn on_left_mouse_up_out(
+        &mut self,
+        _: &MouseUpEvent,
+        _: &mut Window,
+        _: &mut gpui::Context<Self>,
+    ) {
+        self.left_press_seen = false;
+        self.autoscroll = None;
+        if let Some(terminal) = self.running_terminal() {
+            *terminal.selection_anchor.lock() = None;
         }
     }
 
@@ -4936,6 +4974,7 @@ impl gpui::Render for TerminalView {
                 .on_mouse_down(MouseButton::Right, cx.listener(Self::open_context_menu))
                 .on_mouse_down(MouseButton::Middle, cx.listener(Self::on_middle_mouse_down))
                 .on_mouse_up(MouseButton::Left, cx.listener(Self::on_left_mouse_up))
+                .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_left_mouse_up_out))
                 .on_mouse_up(MouseButton::Middle, cx.listener(Self::on_middle_mouse_up))
                 .on_scroll(cx.listener(Self::on_scroll_wheel))
                 .on_mouse_move(cx.listener(Self::on_link_hover_move))
@@ -11289,6 +11328,222 @@ mod view_tests {
             "only the control click may have reached the guest as a left press and release; \
              the scrollbar drag leaked one"
         );
+
+        terminal.update(&mut cx.cx, |terminal, _| terminal.shutdown());
+        cx.run_until_parked();
+        let _ = std::fs::remove_dir_all(working_directory);
+    }
+
+    // ---- left reports to the guest ---------------------------------------
+    //
+    // A guest that asked for mouse reports is told of a release only after it
+    // was told of the press. A menu row takes the press (Ely's rows run on
+    // mouse-down, and the menu closes at once), so the release can land on the
+    // pane with no press before it.
+
+    /// How many reports of `button` the tty has echoed onto the grid: the guest
+    /// asked for reports and does nothing, so the line discipline echoes each
+    /// one the pane writes, as `^[[<0;x;yM` (press) or `^[[<0;x;ym` (release).
+    #[cfg(unix)]
+    fn mouse_reports(handle: &TerminalHandle, button: &str) -> usize {
+        String::from_utf8_lossy(&handle.capture_scrollback())
+            .matches(&format!("[<{button};"))
+            .count()
+    }
+
+    /// A drawn pane whose guest asked for mouse reports, after one left click
+    /// on its body. That click is the positive control: its press and release
+    /// both reach the guest, so a guard that drops every release fails here
+    /// and not in the test that follows.
+    #[cfg(unix)]
+    fn open_reporting_pane(
+        cx: &mut gpui::TestAppContext,
+        name: &str,
+    ) -> (
+        VisualTestContext,
+        gpui::Entity<TerminalView>,
+        TerminalHandle,
+        PathBuf,
+    ) {
+        open_reporting_pane_in_mode(cx, name, "1000")
+    }
+
+    /// `open_reporting_pane` for a guest that asked for tracking mode `mode`
+    /// (`1000` press and release, `1002` adds drag motion).
+    #[cfg(unix)]
+    fn open_reporting_pane_in_mode(
+        cx: &mut gpui::TestAppContext,
+        name: &str,
+        mode: &str,
+    ) -> (
+        VisualTestContext,
+        gpui::Entity<TerminalView>,
+        TerminalHandle,
+        PathBuf,
+    ) {
+        let script = format!(
+            "printf '\\033[?{mode}h\\033[?1006h'; {TWO_HUNDRED_LINES}; exec sleep 60"
+        );
+        let (mut cx, terminal, handle, working_directory) = open_scrollbar_pane(cx, name, &script);
+        assert!(
+            pump_until(&terminal, &mut cx, &handle, |handle| {
+                handle.mouse_tracking.load(Ordering::Relaxed)
+            }),
+            "the guest's mouse-tracking request never registered"
+        );
+        let body = cx
+            .debug_bounds("terminal-drop-target")
+            .expect("terminal is drawn");
+        cx.simulate_mouse_down(body.center(), MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(body.center(), MouseButton::Left, Modifiers::none());
+        assert!(
+            pump_until(&terminal, &mut cx, &handle, |h| mouse_reports(h, "0") == 2),
+            "control: a left click on the body must be reported to the guest \
+             (press and release): {}",
+            mouse_reports(&handle, "0")
+        );
+        (cx, terminal, handle, working_directory)
+    }
+
+    /// A middle click, once its two reports are echoed: reports travel one
+    /// ordered channel, so anything the pane wrote before it is on screen too.
+    #[cfg(unix)]
+    fn fence_mouse_reports(
+        cx: &mut VisualTestContext,
+        terminal: &gpui::Entity<TerminalView>,
+        handle: &TerminalHandle,
+    ) {
+        let body = cx
+            .debug_bounds("terminal-drop-target")
+            .expect("terminal is drawn");
+        cx.simulate_mouse_down(body.center(), MouseButton::Middle, Modifiers::none());
+        cx.simulate_mouse_up(body.center(), MouseButton::Middle, Modifiers::none());
+        assert!(
+            pump_until(terminal, cx, handle, |h| mouse_reports(h, "1") == 2),
+            "fence: the middle click never reached the guest"
+        );
+    }
+
+    /// The press went to a menu row, not to the pane, so the guest never heard
+    /// of it: the release that lands on the pane afterwards must not reach the
+    /// guest either. The click before it is consumed, so it cannot stand in for
+    /// the missing press.
+    #[cfg(unix)]
+    #[gpui::test]
+    async fn a_left_release_with_no_press_before_it_is_not_reported_to_the_guest(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let (mut cx, terminal, handle, working_directory) =
+            open_reporting_pane(cx, "lone-left-release");
+        let body = cx
+            .debug_bounds("terminal-drop-target")
+            .expect("terminal is drawn");
+
+        cx.simulate_mouse_up(body.center(), MouseButton::Left, Modifiers::none());
+        fence_mouse_reports(&mut cx, &terminal, &handle);
+        assert_eq!(
+            mouse_reports(&handle, "0"),
+            2,
+            "only the control click may have reached the guest; a left release \
+             with no press before it leaked"
+        );
+
+        terminal.update(&mut cx.cx, |terminal, _| terminal.shutdown());
+        cx.run_until_parked();
+        let _ = std::fs::remove_dir_all(working_directory);
+    }
+
+    /// A press whose release lands outside the pane ends there: it must not
+    /// stay on record and let a later lone release through as its partner.
+    #[cfg(unix)]
+    #[gpui::test]
+    async fn a_press_released_outside_the_pane_does_not_pass_a_later_lone_release(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let (mut cx, terminal, handle, working_directory) =
+            open_reporting_pane(cx, "outside-left-release");
+        let body = cx
+            .debug_bounds("terminal-drop-target")
+            .expect("terminal is drawn");
+
+        cx.simulate_mouse_down(body.center(), MouseButton::Left, Modifiers::none());
+        assert!(
+            pump_until(&terminal, &mut cx, &handle, |h| mouse_reports(h, "0") == 3),
+            "the press on the body never reached the guest: {}",
+            mouse_reports(&handle, "0")
+        );
+        cx.simulate_mouse_up(
+            point(px(-40.0), px(-40.0)),
+            MouseButton::Left,
+            Modifiers::none(),
+        );
+        cx.simulate_mouse_up(body.center(), MouseButton::Left, Modifiers::none());
+        fence_mouse_reports(&mut cx, &terminal, &handle);
+        assert_eq!(
+            mouse_reports(&handle, "0"),
+            3,
+            "the control click and the press are all the guest may have heard; \
+             the lone release after an outside release leaked"
+        );
+
+        terminal.update(&mut cx.cx, |terminal, _| terminal.shutdown());
+        cx.run_until_parked();
+        let _ = std::fs::remove_dir_all(working_directory);
+    }
+
+    /// A drag whose press went to a menu row (Ely's rows run on mouse-down and
+    /// the menu closes at once) and then moves over the pane with the button
+    /// still held: the guest never heard of the press, so it must not be told
+    /// of the drag either, and a guest that did hear of one still gets its
+    /// motion.
+    ///
+    /// The ways this goes wrong, each fenced below: (1) the lone drag leaks
+    /// motion to a 1002 guest (the report with the left button held, code 32);
+    /// (2) the guard drops every motion, so a real press-then-drag is silent
+    /// too -- the second half is that positive control; (3) a press the pane
+    /// saw, released outside it, stays on record, so the drag after that
+    /// release is taken for the press's own -- the lone drag follows such a
+    /// release for that reason.
+    #[cfg(unix)]
+    #[gpui::test]
+    async fn a_drag_whose_press_the_pane_never_saw_sends_no_motion_to_the_guest(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let (mut cx, terminal, handle, working_directory) =
+            open_reporting_pane_in_mode(cx, "lone-left-drag", "1002");
+        let body = cx
+            .debug_bounds("terminal-drop-target")
+            .expect("terminal is drawn");
+        let from = body.center();
+        let to = point(from.x + px(24.0), from.y + px(4.0));
+
+        // A press this pane saw, released outside it, then a drag whose press
+        // it never saw.
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(
+            point(px(-40.0), px(-40.0)),
+            MouseButton::Left,
+            Modifiers::none(),
+        );
+        cx.simulate_mouse_move(from, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+        fence_mouse_reports(&mut cx, &terminal, &handle);
+        assert_eq!(
+            mouse_reports(&handle, "32"),
+            0,
+            "a left-button drag whose press the pane never saw reached the guest"
+        );
+
+        // Control: a press the pane did see, dragged, reports its motion.
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(from, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+        assert!(
+            pump_until(&terminal, &mut cx, &handle, |h| mouse_reports(h, "32") > 0),
+            "control: a drag after a press the pane saw must still report its motion: {}",
+            mouse_reports(&handle, "32")
+        );
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
 
         terminal.update(&mut cx.cx, |terminal, _| terminal.shutdown());
         cx.run_until_parked();

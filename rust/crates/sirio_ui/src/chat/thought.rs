@@ -6,30 +6,12 @@
 //! (`Activity`). Whether the body is open is [`Takeover`]: it follows
 //! the run until the reader presses the header, then obeys the reader.
 
-#[cfg(test)]
-use std::time::Duration;
-
 use gpui::{AnyElement, ScrollHandle, div, linear_color_stop, linear_gradient, prelude::*, px};
 use sirio_theme::Theme;
 
 use crate::scroll::FollowState;
 
-#[cfg(test)]
-use crate::loading;
-
 use super::{Chat, Entry, TranscriptInteraction, tool_calls::tool_output_consumes_scroll};
-
-/// The header's word: `Thinking` while the thought streams, then
-/// `Thought for Ns` when this process measured it, or a bare `Thought` for a
-/// thought restored from a database that never knew.
-#[cfg(test)]
-pub(crate) fn thought_header_label(streaming: bool, duration_ms: Option<u64>) -> String {
-    if streaming {
-        "Thinking".to_string()
-    } else {
-        loading::thought_label(duration_ms.map(Duration::from_millis))
-    }
-}
 
 /// A flag that follows something else until the user takes it over.
 ///
@@ -253,19 +235,5 @@ impl Chat {
             self.remeasure_entry(index);
         }
         cx.notify();
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_label_follows_the_state() {
-        assert_eq!(thought_header_label(true, None), "Thinking");
-        assert_eq!(thought_header_label(true, Some(4_000)), "Thinking");
-        assert_eq!(thought_header_label(false, Some(4_000)), "Thought for 4s");
-        assert_eq!(thought_header_label(false, Some(450)), "Thought for 0s");
-        assert_eq!(thought_header_label(false, None), "Thought");
     }
 }

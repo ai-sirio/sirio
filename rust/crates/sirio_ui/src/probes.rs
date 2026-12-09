@@ -6,13 +6,12 @@
 //! app uses in one window, before and after a PR changes what draws them.
 
 use gpui::{
-    AnyElement, AnyView, App, Context, ListAlignment, ListState, Render, ScrollHandle, Window,
-    canvas, div, list, point, prelude::*, px,
+    AnyElement, AnyView, App, Context, ListAlignment, ListState, Render, ScrollHandle, Window, div,
+    list, prelude::*, px,
 };
 use sirio_theme::Theme;
 
 use crate::chat::list_scroll::{ListScrollbarState, list_scrollbar};
-use crate::horizontal_scroll::{self, HorizontalBarState};
 use crate::motion::Painter;
 use crate::scroll;
 
@@ -36,7 +35,8 @@ const BAR_CLEARANCE: f32 = 16.0;
 ///
 /// 1. a `ScrollHandle` body with [`scroll::bar`], the file view's and the CI log's bar;
 /// 2. a `ListState` body with [`list_scrollbar`], the chat transcript's bar;
-/// 3. a wide body with [`horizontal_scroll::bar`], the diff and Preview's bar along the bottom.
+/// 3. a wide body with [`scroll::horizontal_bar`], the file view's, CI log's and diff's bar along
+///    the bottom.
 ///
 /// Each bar sits under the debug selector `probe-bar-<n>`. Later tasks change what draws the
 /// bars, never this signature.
@@ -49,7 +49,6 @@ struct ScrollDragProbe {
     list: ListState,
     list_bar: ListScrollbarState,
     wide_handle: ScrollHandle,
-    wide_bar: HorizontalBarState,
 }
 
 impl ScrollDragProbe {
@@ -59,7 +58,6 @@ impl ScrollDragProbe {
             list: ListState::new(ROWS, ListAlignment::Top, px(2048.0)),
             list_bar: ListScrollbarState::new(Painter::of(cx)),
             wide_handle: ScrollHandle::new(),
-            wide_bar: HorizontalBarState::default(),
         }
     }
 }
@@ -142,7 +140,10 @@ impl Render for ScrollDragProbe {
                             })),
                     ),
             )
-            .child(bar_overlay(3, self.wide_bar_element(cx)));
+            .child(bar_overlay(
+                3,
+                scroll::horizontal_bar("probe-bar-3", &self.wide_handle).into_any_element(),
+            ));
 
         div()
             .size_full()
@@ -154,46 +155,5 @@ impl Render for ScrollDragProbe {
             .child(plain)
             .child(listed)
             .child(wide)
-    }
-}
-
-impl ScrollDragProbe {
-    /// `horizontal_scroll::bar` over the wide pane's handle. The handle reports no viewport on
-    /// the first frame, so while the bar has nothing to draw a canvas asks for the frame that
-    /// does, as `scroll::horizontal_bar` does for the surfaces that use it.
-    fn wide_bar_element(&self, cx: &mut Context<Self>) -> AnyElement {
-        let handle = &self.wide_handle;
-        let overflowing = |handle: &ScrollHandle| {
-            handle.bounds().size.width > px(0.0) && handle.max_offset().x > px(0.0)
-        };
-        if !overflowing(handle) {
-            let watched = handle.clone();
-            return canvas(
-                move |_, window, _| {
-                    if overflowing(&watched) {
-                        window.request_animation_frame();
-                    }
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .size_full()
-            .into_any_element();
-        }
-        let theme = *Theme::get(cx);
-        let entity = cx.entity();
-        let drag_handle = handle.clone();
-        horizontal_scroll::bar(
-            "probe-bar-3",
-            handle.bounds().size.width,
-            handle.max_offset().x,
-            handle.offset().x,
-            &self.wide_bar,
-            &theme,
-            move |x, cx| {
-                drag_handle.set_offset(point(x, drag_handle.offset().y));
-                entity.update(cx, |_, cx| cx.notify());
-            },
-        )
     }
 }

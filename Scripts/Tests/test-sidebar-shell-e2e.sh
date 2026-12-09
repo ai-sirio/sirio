@@ -33,7 +33,9 @@ set -eEuo pipefail
 #       colour under the pointer, exactly one (uniform) at rest. frames/ keep
 #       the by-eye record
 #    4  the title menu switches to Sessions (the Projects rows are not drawn) and
-#       back, by real clicks on the menu's rows
+#       back, by real clicks on the menu's rows. The menu is captured in both views
+#       (title-menu, title-menu-sessions): the check in a row's leading slot is on the
+#       current view's row alone, so the slots of the two frames differ
 #    5  the pointer on a card: after 500 ms the hover card is open beside the
 #       sidebar (its left edge at least left.x + left.w + 4: 4 px past the sidebar's
 #       visible right edge, border included), the hover card and the open state
@@ -48,7 +50,11 @@ set -eEuo pipefail
 #    6  one session made unread (a codex stub reports running then done while the
 #       other worktree is selected): the bell reads "unread"; a click on the bell
 #       opens its menu; a click on the entry selects the session's tab and the bell
-#       reads nothing
+#       reads nothing. Then the sidebar is widened to 420 px by its grab strip and the
+#       bell's menu (empty now) is opened again: its card hangs 6 px under the bell and
+#       ends at the bell's right edge, a placement Sirio computes and the 300 px sidebar
+#       hides (the window's margin pins the card at x = 8 there); the sidebar goes back
+#       to 300 px
 #    7  a click on Search shows the filter field (filterShown), Esc hides it
 #    8  a click on the centre pane (listFocused false), then on a card
 #       (listFocused true), then on the centre pane again (false); the list draws
@@ -115,12 +121,22 @@ set -eEuo pipefail
 # --appearance light and once with --appearance dark.
 #
 # Usage: Scripts/Tests/test-sidebar-shell-e2e.sh --display :N [--state-only]
-#          [--appearance light|dark] [--out-dir DIR]
+#          [--appearance light|dark] [--out-dir DIR] [--bin-dir DIR]
+#   --bin-dir DIR     run sirio and sirioctl from DIR, copies made out of the build beforehand (no sirio-host
+#                     is needed or used: the app always starts from a copy with none beside it): no cargo runs
+#                     and no lock is taken. A DIR that is, or reaches into, a cargo target directory (rust/target,
+#                     CARGO_TARGET_DIR, any directory with cargo's CACHEDIR.TAG) is refused (exit 2) before anything
+#                     is written. Without it the script builds and copies in one hold of the cargo lock (build_and_copy
+#                     in the sourced Scripts/Tests/lib/bin-dir.sh, which takes `~/.cache/sirio-wt/.cargo.lock` itself:
+#                     never wrap the script in a flock of your own, a nested flock on the same file hangs) and runs the copies
 #   Xvfb :93 -screen 0 1720x1000x24 &   # a private display for a framed run
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-BIN="${CARGO_TARGET_DIR:-$ROOT/rust/target}/debug/sirio"
-CTL="${CARGO_TARGET_DIR:-$ROOT/rust/target}/debug/sirioctl"
+. "$ROOT/Scripts/Tests/lib/bin-dir.sh"  # sets TARGET_DIR; in_cargo_target, check_bin_dir, build_and_copy
+# BIN is the app and CTL sirioctl: from --bin-dir, else copies of the build (set below).
+BIN=""
+CTL=""
+BIN_DIR=""
 WINDOW_W=1600
 WINDOW_H=1000
 STATE_ONLY=0
@@ -133,12 +149,17 @@ while [ $# -gt 0 ]; do
     --out-dir) OUT_DIR="$2"; shift 2 ;;
     --display) DISPLAY_TARGET="$2"; shift 2 ;;
     --appearance) APPEARANCE="$2"; shift 2 ;;
+    --bin-dir) BIN_DIR="${2:?--bin-dir needs a directory}"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
 
 refuse() { echo "refused: $*" >&2; exit 2; }
 case "$APPEARANCE" in ""|light|dark) ;; *) refuse "--appearance is light or dark, not $APPEARANCE" ;; esac
+# --bin-dir names copies of sirio and sirioctl: check_bin_dir (lib/bin-dir.sh) refuses, exit 2, a directory in a cargo
+# target directory and a binary that resolves into one. It comes before anything is created, so a refused run leaves an
+# earlier artifact as it was.
+[ -z "$BIN_DIR" ] || check_bin_dir "$BIN_DIR" sirio sirioctl
 [ "$STATE_ONLY" -eq 0 ] || [ -z "$DISPLAY_TARGET" ] || refuse "--state-only runs with no display; drop --display"
 display_number() { # DISPLAY-string
   [[ "$1" =~ ^([A-Za-z0-9._-]*):([0-9]+)(\.[0-9]+)?$ ]] || return 0
@@ -227,9 +248,21 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "building sirio and sirioctl"
-(cd "$ROOT/rust" && cargo build --quiet -p sirio --bin sirio && cargo build --quiet -p sirio_control --bin sirioctl) \
-  2>>"$RUN_DIR/build.log" || { tail -n 40 "$RUN_DIR/build.log" >&2; fail "the build failed"; }
+if [ -n "$BIN_DIR" ]; then
+  BIN="$BIN_DIR/sirio"
+  CTL="$BIN_DIR/sirioctl"
+  echo "binaries: sirio and sirioctl from $BIN_DIR (--bin-dir, no build)"
+else
+  # What runs is a copy, made in one hold of the cargo lock: the app in alone/ (below), with no sirio-host beside it,
+  # and sirioctl, which this script and the codex stub run.
+  BIN="$RUN_DIR/alone/sirio"
+  CTL="$RUN_DIR/ctl/sirioctl"
+  build_and_copy sirio="$BIN" sirioctl="$CTL" 2>>"$RUN_DIR/build.log" \
+    || { tail -n 40 "$RUN_DIR/build.log" >&2; fail "the build failed"; }
+fi
+[ -x "$BIN" ] || fail "no $BIN"
+[ -x "$CTL" ] || fail "no $CTL"
+echo "sirioctl: $CTL sha256 $(sha256sum "$CTL" | cut -d' ' -f1)"
 dirty=''
 git -C "$ROOT" diff --quiet HEAD -- || dirty=' (with uncommitted changes)'
 echo "commit: $(git -C "$ROOT" rev-parse HEAD)$dirty"
@@ -237,7 +270,7 @@ echo "binary: $BIN sha256 $(sha256sum "$BIN" | cut -d' ' -f1)"
 
 # A copy of the app with no sibling sirio-host.
 mkdir -p "$RUN_DIR/alone"
-cp "$BIN" "$RUN_DIR/alone/sirio"
+[ "$BIN" = "$RUN_DIR/alone/sirio" ] || cp "$BIN" "$RUN_DIR/alone/sirio"  # the default build copied it there already
 APP_BIN="$RUN_DIR/alone/sirio"
 
 # ---- the repository: a main worktree and a second one ---------------------
@@ -757,6 +790,18 @@ move_window() { # "x y"
   DISPLAY="$DISPLAY_TARGET" timeout 5 xdotool mousemove "$((x - 2))" "$((y - 2))" sleep 0.15 mousemove "$x" "$y" \
     || fail "xdotool could not move to $s"
 }
+# A drag from window pixel "x y" by DX pixels along x: a press, two moves, a release (a drag needs motion after the press).
+drag_window() { # "x y" dx
+  local s x y
+  s=$(screen_xy "$1")
+  x=${s% *}
+  y=${s#* }
+  echo "  drag: window pixel $1 by $2 px (screen $s)"
+  DISPLAY="$DISPLAY_TARGET" timeout 10 xdotool mousemove "$x" "$y" mousedown 1 sleep 0.3 \
+    mousemove "$((x + $2 / 2))" "$y" sleep 0.3 mousemove "$((x + $2))" "$y" sleep 0.3 mouseup 1 \
+    || fail "xdotool could not drag from $s by $2 px"
+  sleep 1
+}
 click_rect() { # key [dx dy]: the centre of the rect, moved by dx dy
   local xy
   xy=$(SB center "$1") || fail "the app drew no $1 rect to click"
@@ -1055,6 +1100,30 @@ park_pointer
 capture sessions-view
 click_rect sidebarTitle
 sleep 0.6
+capture title-menu-sessions
+# The check in a row's leading slot names the current view. The slot is Ely's: 14 px square, 13 px in from the
+# menu's left edge (1 border, 4 padding, 8 row padding), which is the header's, 12 px left of the title; a row is
+# 28 px high under the border and the padding, and the menu hangs 6 px under the 40 px header, 34 px under the
+# title's top. VIEW_SLOT_CROP is the 10 px core of the slot of row ROW (0 Projects, 1 Sessions), ROWS rows tall.
+view_slot_crop() { # row [rows]
+  python3 -c 'import sys
+x, y, w, h, row, rows = (float(v) for v in sys.argv[1:7])
+print("10x%d+%d+%d" % (10 + 28 * (rows - 1), round(x) + 3, round(y) + 54 + 28 * row))' $TITLE "$1" "${2:-1}"
+}
+expect_view_checked() { # case frame row: the slot of that row holds the check (more than one colour), the other row's none
+  local on off
+  on=$(crop_colour "$2" "$(view_slot_crop "$3")")
+  off=$(crop_colour "$2" "$(view_slot_crop "$((1 - $3))")")
+  if [ "${on%% *}" -gt 1 ] && [ "${off%% *}" -eq 1 ]; then
+    tsv_row "$1" "the title menu checks row $3 in $2" "> 1 colour in its slot, 1 in the other row's" "${on%% *} and ${off%% *}" ok
+  else
+    tsv_row "$1" "the title menu checks row $3 in $2" "> 1 colour in its slot, 1 in the other row's" "${on%% *} and ${off%% *}" FAIL
+    fail "the title menu in $2 does not check row $3 alone: its slot holds ${on%% *} colours, the other row's ${off%% *}"
+  fi
+}
+expect_frames_differ 4 "the title menu's leading slots follow the view" title-menu title-menu-sessions "$(view_slot_crop 0 2)"
+expect_view_checked 4 title-menu 0
+expect_view_checked 4 title-menu-sessions 1
 click_window "$TITLE_X $((TITLE_BOTTOM + 6 + 4 + TITLE_ROW_H / 2))"
 wait_for 4 "choosing Projects draws the project row and the card again" "R['sidebarSection'] is not None and R['sidebarCard'] is not None"
 park_pointer
@@ -1137,6 +1206,25 @@ done
 echo "OK: the session's tab is the active tab ($tabs_now)"
 park_pointer
 capture bell-chosen
+# The bell's card is 280 px wide and hangs from the bell's right edge, 6 px under its bottom. In the 300 px
+# sidebar that edge is at 267, so the 8 px margin the window keeps would pin the card at x = 8 whatever Sirio
+# asks for. Widen the sidebar by its grab strip (6 px inside its right edge) for these reads, then bring it back,
+# so that the frames of the steps after carry the width they always had. The probe is the card inside its 1 px border.
+EDGE="$(( $(get "R['left'].x + R['left'].w") - 3 )) $(get "R['left'].y + R['left'].h / 2")"
+drag_window "$EDGE" 120
+wait_for 6 "the sidebar is 420 px wide" "R['left'].w >= 419"
+click_rect sidebarBell
+wait_for 6 "the bell's menu is open in the wide sidebar" "R['sidebarBellMenu'] is not None"
+capture bell-menu-wide
+measure 6 \
+  "the bell's card hangs 6 px under the bell|abs(R['sidebarBellMenu'].y - 1 - (R['sidebarBell'].y + R['sidebarBell'].h) - 6)|<=|0.5" \
+  "the bell's card ends at the bell's right edge (the window's margin is not in play)|abs(R['sidebarBellMenu'].x + R['sidebarBellMenu'].w + 1 - (R['sidebarBell'].x + R['sidebarBell'].w))|<=|0.5"
+press_key Escape
+wait_for 6 "Esc closed the bell's menu" "R['sidebarBellMenu'] is None"
+EDGE="$(( $(get "R['left'].x + R['left'].w") - 3 )) $(get "R['left'].y + R['left'].h / 2")"
+drag_window "$EDGE" -120
+wait_for 6 "the sidebar is 300 px wide again" "abs(R['left'].w - 300) <= 0.5"
+park_pointer
 
 # ---- step 7 ----------------------------------------------------------------
 step 7 "Search shows the filter field; Esc hides it"
@@ -1216,11 +1304,11 @@ ctl project add "$BIG" >/dev/null
 wait_for 11 "the third project is listed (after the repo and the plain folder)" "len(P) == 3" 30
 # 44 cards of 31 px do not fit in a 1000 px window. The scrollbar is judged on idle frames only,
 # with the pointer off the list (no hover wash in the crops): one taken right after the wheel
-# stopped, one 2.2 s later (the bar holds 900 ms, then fades over 300 ms). The list body must be
-# the same in both (it had stopped moving), and it must differ from a frame taken before the wheel
-# (the list overflowed and moved). The bar itself is judged by direction, not by a difference
-# (which a bar drawn only in the faded frame, or a status bloom turning in the strip, would also
-# make): in the visible frame the strip holds a vertical run of at least 30 px of one colour that
+# stopped, one 2.2 s later (the bar holds 900 ms, then fades over 320 ms: Ely's Scrollbar::auto).
+# The list body must be the same in both (it had stopped moving), and it must differ from a frame
+# taken before the wheel (the list overflowed and moved). The bar itself is judged by direction,
+# not by a difference (which a bar drawn only in the faded frame, or a status bloom turning in the
+# strip, would also make): in the visible frame the strip holds a vertical run of at least 30 px of one colour that
 # is not the strip's ground (the faded frame's most common colour): the thumb, where a bloom is
 # short; and in the faded frame the same column holds no run of 30 px of that colour. The run is
 # found in the visible frame and then asked of the faded one, never the other way round.
@@ -1248,9 +1336,9 @@ for attempt in 1 2 3; do
   # A burst of bare captures right after the wheel, with no work between them: under load the
   # first can still be mid-move, and judging (or counting colours) between captures pushed the
   # settled frame past the bar's hold. The visible frame is the first one the next one matches
-  # in the list body: the list had stopped, inside the bar's 900 ms hold (scroll::BAR_IDLE,
-  # counted from the last frame that moved). Three notches a turn: less for a loaded debug build
-  # to catch up on, and three turns never reach the list's end.
+  # in the list body: the list had stopped, inside the bar's 900 ms hold (Ely's idle rule in
+  # Scrollbar::auto, counted from the last frame that moved). Three notches a turn: less for a
+  # loaded debug build to catch up on, and three turns never reach the list's end.
   window=$(app_window)
   for i in 1 2 3 4; do
     timeout -k 5 20 import -display "$DISPLAY_TARGET" -window "$window" "$OUT_DIR/frames/scrollbar-burst-$i-$TAG.png" \

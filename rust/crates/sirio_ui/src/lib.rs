@@ -17,7 +17,6 @@ extern crate self as sirio_ui;
 pub mod caret;
 pub mod change_request_tab;
 pub mod ci_log_tab;
-pub mod combobox;
 mod change_request_style;
 pub(crate) mod ely_ui;
 pub mod changes;
@@ -35,7 +34,6 @@ pub mod branch_card;
 pub mod forge_pause;
 pub mod forge_source;
 pub mod handoff;
-mod horizontal_scroll;
 // F-CHG-06: the single git-status -> colour resolver. Deliberately its own
 // module rather than a helper inside right_panel or changes, because those two
 // each having their own copy is the defect it exists to make impossible.

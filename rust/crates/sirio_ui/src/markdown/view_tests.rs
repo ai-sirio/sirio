@@ -599,6 +599,70 @@ async fn a_wide_table_and_fence_scroll_sideways(cx: &mut TestAppContext) {
     assert_eq!(probes.host_presses.get(), before + 1);
 }
 
+/// A press that starts on a sideways bar's thumb, and the drag after it, scroll the fence under
+/// it and start no text selection there: the thumb takes the press, never the host's text. The
+/// pointer wanders up over the fence's text during the drag, as a hand does; a press the host
+/// heard would select from where it landed to there.
+#[gpui::test]
+async fn a_drag_on_the_sideways_bar_scrolls_and_selects_nothing(cx: &mut TestAppContext) {
+    let wide = "x".repeat(120);
+    let source = format!("```json\n{{\"key\": \"{wide}\"}}\n```\n");
+    let (probes, cx) = open(cx, &source, Some(300.0));
+    // The bar is drawn from the geometry the frame before left: a second frame.
+    cx.simulate_resize(size(px(801.0), px(600.0)));
+    cx.run_until_parked();
+
+    // Where the fence's first line sits: it moves left as the fence scrolls.
+    let first_line_left = |probes: &Probes| {
+        let layouts = probes.layouts.borrow();
+        let layouts = layouts.as_ref().expect("the page drew");
+        layouts.text_bounds(0).expect("the fence's text is drawn").origin.x
+    };
+    let frame = cx.debug_bounds("markdown-frame-0").expect("the fence is framed");
+    let bar = cx.debug_bounds("markdown-bar-0").expect("the fence scrolls with a bar");
+    let before = first_line_left(&probes);
+
+    // At rest the thumb sits at the start of its track: the press is 8 px into the thumb and 3 px
+    // below its top.
+    let from = point(bar.left() + px(8.0), bar.top() + px(3.0));
+    let line = frame.top() + px(14.0);
+    testing::reset_clipboard(cx);
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+    // The first move starts the drag; the later ones are what it follows.
+    for (step, y) in [(1.0, from.y), (2.0, line), (3.0, line)] {
+        let to = point(from.x + px(20.0 * step), y);
+        cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+    }
+    cx.simulate_mouse_up(point(from.x + px(60.0), line), MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+
+    let after = first_line_left(&probes);
+    // The pointer travelled 60 px along the thumb, which moves the fence further than that; 20 px
+    // is far from the one pixel of a stray scroll.
+    assert!(
+        before - after >= px(20.0),
+        "the drag moved the fence too little: its first line is at {after:?}, was {before:?}"
+    );
+
+    cx.simulate_keystrokes("ctrl-c");
+    assert_eq!(
+        testing::clipboard(cx).as_deref(),
+        Some(SENTINEL),
+        "a drag on the bar selected text"
+    );
+
+    // The canary: a drag that starts in the text does select it, or the silence above proves
+    // nothing.
+    testing::reset_clipboard(cx);
+    testing::drag(
+        cx,
+        point(frame.left() + px(14.0), line),
+        point(frame.left() + px(80.0), line),
+    );
+    cx.simulate_keystrokes("ctrl-c");
+    assert_ne!(testing::clipboard(cx).as_deref(), Some(SENTINEL), "a drag in the text selects it");
+}
+
 // ---- the deepest nesting, drawn where the stack is smallest --------------------------------
 
 /// `source` built and laid out through the Preview's path on a `stack`-byte thread; an

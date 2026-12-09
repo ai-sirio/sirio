@@ -37,7 +37,7 @@ use crate::markdown::{
     self, FileLinkInputs, MarkdownBlocks, Policy, SelectionHost, StreamingDoc, Surface, ViewFlags,
     markdown_view,
 };
-use crate::popup::{Filter, Popup, reap_popup};
+use crate::popup::{Filter, Popup};
 use crate::sidebar::icons::{Icon, IconElement, IconSize};
 
 #[cfg(test)]
@@ -6655,8 +6655,8 @@ impl Chat {
     }
 
     fn close_composer_context_menu(&mut self, cx: &mut Context<Self>) {
-        if self.composer_context_menu.begin_close() {
-            reap_popup(cx, |chat| &mut chat.composer_context_menu);
+        if self.composer_context_menu.is_open() {
+            self.composer_context_menu.close();
             cx.notify();
         }
     }
@@ -6710,8 +6710,8 @@ impl Chat {
     }
 
     fn close_transcript_context_menu(&mut self, cx: &mut Context<Self>) {
-        if self.transcript_context_menu.begin_close() {
-            reap_popup(cx, |chat| &mut chat.transcript_context_menu);
+        if self.transcript_context_menu.is_open() {
+            self.transcript_context_menu.close();
             cx.notify();
         }
     }
@@ -12297,6 +12297,265 @@ two"
         assert!(
             at_top < at_tail,
             "the thumb travels with the list: tail {at_tail:?}, top {at_top:?}"
+        );
+    }
+
+    /// The transcript's bar, dragged to the end on a long restored transcript: a thumb dragged
+    /// to past the track's end lands on the newest row (`Chat::at_newest_row`: the list
+    /// follows its tail again, or its offset is at the scroll maximum, which gpui engages the
+    /// tail from at its next layout) and the jump disc has no count to show. The press and the
+    /// drag start no text selection in the transcript: the pointer wanders over the replies'
+    /// text on its way down, as a hand does, and a press that a reply had heard would select
+    /// from where it landed to there. Written as the gate of a swap to Ely's bar, which this
+    /// bar kept.
+    #[gpui::test]
+    async fn dragging_the_transcript_thumb_to_the_end_lands_on_the_newest_row(
+        cx: &mut TestAppContext,
+    ) {
+        let (chat, cx) = chat_view(cx, &[]);
+        cx.simulate_resize(size(px(600.0), px(700.0)));
+        chat.update(cx, |chat, cx| {
+            for turn in 0..80 {
+                chat.push_entry(Entry::User {
+                    text: format!("question {turn}"),
+                    at: None,
+                });
+                // Replies of different heights, so the rows are not all one size.
+                let body = (0..1 + turn % 5)
+                    .map(|paragraph| format!("reply {turn}, paragraph {paragraph}"))
+                    .collect::<Vec<_>>()
+                    .join("\n\n");
+                chat.push_entry(Entry::Assistant {
+                    document: parse_chat_markdown(&body),
+                    text: body,
+                    stream: None,
+                    meta: ReplyMeta::default(),
+                });
+            }
+            cx.notify();
+        });
+        refresh_frame(cx);
+        refresh_frame(cx);
+        chat.update(cx, |chat, cx| {
+            chat.list_state.scroll_to(gpui::ListOffset {
+                item_ix: 0,
+                offset_in_item: px(0.0),
+            });
+            cx.notify();
+        });
+        refresh_frame(cx);
+        refresh_frame(cx);
+        chat.read_with(cx, |chat, _| {
+            assert!(
+                !chat.at_newest_row(),
+                "the reader starts away from the newest row"
+            );
+        });
+
+        // The thumb at rest sits at the start of its track.
+        let track = cx
+            .debug_bounds("chat-transcript-track")
+            .expect("the transcript overflows: its track is drawn");
+        let viewport = chat.read_with(cx, |chat, _| chat.list_state.viewport_bounds());
+        let from = gpui::point(track.left() + px(3.0), track.top() + px(3.0));
+        let past_the_end = viewport.bottom() + px(30.0);
+        let over_text = viewport.left() + px(120.0);
+        cx.simulate_mouse_down(from, gpui::MouseButton::Left, Modifiers::none());
+        // 3 px start the drag; the 1 px after it is the move whose drag event a bar takes its
+        // grab from, so the pointer's travel is counted from there.
+        let grab = gpui::point(from.x, from.y + px(4.0));
+        for to in [gpui::point(from.x, from.y + px(3.0)), grab] {
+            cx.simulate_mouse_move(to, gpui::MouseButton::Left, Modifiers::none());
+        }
+        // Six moves from there down to past the track's end; the middle ones are over the text.
+        let mut last = grab;
+        for step in 1..=6 {
+            let y = grab.y + (past_the_end - grab.y) * (step as f32 / 6.0);
+            let x = if (3..=5).contains(&step) {
+                over_text
+            } else {
+                from.x
+            };
+            last = gpui::point(x, y);
+            cx.simulate_mouse_move(last, gpui::MouseButton::Left, Modifiers::none());
+            if step == 3 {
+                chat.read_with(cx, |chat, _| {
+                    assert!(
+                        chat.list_state.logical_scroll_top().item_ix > 0,
+                        "half way down the track the list has left its first row"
+                    );
+                });
+            }
+        }
+        cx.simulate_mouse_up(last, gpui::MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+        refresh_frame(cx);
+        refresh_frame(cx);
+
+        chat.read_with(cx, |chat, _| {
+            assert!(
+                chat.at_newest_row(),
+                "a drag to the end of the track lands on the newest row: top {:?}, following {}",
+                chat.list_state.logical_scroll_top(),
+                chat.list_state.is_following_tail(),
+            );
+        });
+        // One more frame, for the disc to read where the list now stands.
+        refresh_frame(cx);
+        chat.read_with(cx, |chat, _| {
+            assert_eq!(
+                chat.jump_drawn.get(),
+                None,
+                "at the newest row the jump disc has no count"
+            );
+            assert!(
+                chat.transcript_selection.is_none(),
+                "a drag on the thumb started a text selection"
+            );
+        });
+        assert!(
+            cx.debug_bounds("chat-jump-latest").is_none(),
+            "no disc at the newest row"
+        );
+
+        // The canary: a drag that starts in a reply's text does select, or the silence above
+        // proves nothing.
+        let last = chat.read_with(cx, |chat, _| chat.entries.len() - 1);
+        let newest = cx
+            .debug_bounds(Box::leak(
+                format!("assistant-response-{last}").into_boxed_str(),
+            ))
+            .expect("the newest reply is drawn");
+        let line = newest.top() + px(10.0);
+        crate::text_selection::testing::drag(
+            cx,
+            gpui::point(newest.left() + px(2.0), line),
+            gpui::point(newest.left() + px(60.0), line),
+        );
+        chat.read_with(cx, |chat, _| {
+            assert!(
+                chat.transcript_selection.is_some(),
+                "a drag in the text selects it: the check above is live"
+            );
+        });
+    }
+
+    /// A thumb dragged up across tall replies moves the list up and never back down: from one
+    /// pointer step to the next, the list's top (row, offset in the row) never grows. This is
+    /// what keeps the bar off Ely's `Scrollbar`: its list source takes the height of the row
+    /// it scrolls to from `ListState::bounds_for_item`, which answers for the top row and the
+    /// rows below it and not for a row above the top, so on a step up across a row boundary
+    /// the list jumps to the start of the row above and, on the next step, back down to the
+    /// pointer's place in it (on replies a few thousand pixels tall, a visible jump at every
+    /// boundary). The drag starts at the bar's start, goes down to the middle of the track and
+    /// then up a pixel at a time, a frame after each step.
+    #[gpui::test]
+    async fn dragging_the_transcript_thumb_up_across_tall_replies_never_jumps_back(
+        cx: &mut TestAppContext,
+    ) {
+        let (chat, cx) = chat_view(cx, &[]);
+        cx.simulate_resize(size(px(600.0), px(700.0)));
+        chat.update(cx, |chat, cx| {
+            for turn in 0..60 {
+                chat.push_entry(Entry::User {
+                    text: format!("question {turn}"),
+                    at: None,
+                });
+                // Tall: a dozen paragraphs, several hundred pixels a reply.
+                let body = (0..12)
+                    .map(|paragraph| format!("reply {turn}, paragraph {paragraph}"))
+                    .collect::<Vec<_>>()
+                    .join("\n\n");
+                chat.push_entry(Entry::Assistant {
+                    document: parse_chat_markdown(&body),
+                    text: body,
+                    stream: None,
+                    meta: ReplyMeta::default(),
+                });
+            }
+            cx.notify();
+        });
+        refresh_frame(cx);
+        refresh_frame(cx);
+        chat.update(cx, |chat, cx| {
+            chat.list_state.scroll_to(gpui::ListOffset {
+                item_ix: 0,
+                offset_in_item: px(0.0),
+            });
+            cx.notify();
+        });
+        refresh_frame(cx);
+        refresh_frame(cx);
+
+        let bar = cx
+            .debug_bounds("chat-transcript-track")
+            .expect("the transcript overflows: its bar is drawn");
+        let viewport = chat.read_with(cx, |chat, _| chat.list_state.viewport_bounds());
+        let top = |chat: &gpui::Entity<Chat>, cx: &mut VisualTestContext| {
+            chat.read_with(cx, |chat, _| chat.list_state.logical_scroll_top())
+        };
+        let from = gpui::point(bar.left() + px(3.0), bar.top() + px(3.0));
+        cx.simulate_mouse_down(from, gpui::MouseButton::Left, Modifiers::none());
+        // 3 px start the drag and the 1 px after it is the move the bar takes its grab from.
+        let grab = gpui::point(from.x, from.y + px(4.0));
+        for to in [gpui::point(from.x, from.y + px(3.0)), grab] {
+            cx.simulate_mouse_move(to, gpui::MouseButton::Left, Modifiers::none());
+        }
+        // Down to the middle of the track in six moves, a frame after each.
+        let middle = grab.y + viewport.size.height / 2.0;
+        let mut y = grab.y;
+        for step in 1..=6 {
+            y = grab.y + (middle - grab.y) * (step as f32 / 6.0);
+            cx.simulate_mouse_move(
+                gpui::point(from.x, y),
+                gpui::MouseButton::Left,
+                Modifiers::none(),
+            );
+            refresh_frame(cx);
+        }
+        // One more move to the same place: a row the list had not measured yet when the pointer
+        // got to it has its height by now, which the bar needs to put the list inside the row.
+        cx.simulate_mouse_move(
+            gpui::point(from.x, y),
+            gpui::MouseButton::Left,
+            Modifiers::none(),
+        );
+        refresh_frame(cx);
+        let mut previous = top(&chat, cx);
+        assert!(
+            previous.item_ix > 0,
+            "the drag down moved the list: {previous:?}"
+        );
+        let started = previous.item_ix;
+
+        // Then up, a pixel and a frame at a time, across many rows.
+        for step in 1..=60 {
+            y -= px(1.0);
+            cx.simulate_mouse_move(
+                gpui::point(from.x, y),
+                gpui::MouseButton::Left,
+                Modifiers::none(),
+            );
+            refresh_frame(cx);
+            let now = top(&chat, cx);
+            let not_below = now.item_ix < previous.item_ix
+                || (now.item_ix == previous.item_ix
+                    && now.offset_in_item <= previous.offset_in_item + px(1.0));
+            assert!(
+                not_below,
+                "up step {step}: the list went back down: {previous:?} then {now:?}"
+            );
+            previous = now;
+        }
+        cx.simulate_mouse_up(
+            gpui::point(from.x, y),
+            gpui::MouseButton::Left,
+            Modifiers::none(),
+        );
+        refresh_frame(cx);
+        assert!(
+            previous.item_ix + 3 <= started,
+            "the drag up crossed too few rows to mean anything: from row {started} to {previous:?}"
         );
     }
 
@@ -22504,20 +22763,13 @@ two"
         cx.run_until_parked();
     }
 
-    /// Chooses a row of the composer's context menu and lets the menu leave.
-    /// A closing menu draws nothing (`render_composer_context_menu` returns an
-    /// empty element for it), so it is out of the frame and off the pointer at
-    /// once; the clock is still moved past the exit timer so the popup state
-    /// itself is reaped.
+    /// Chooses a row of the composer's context menu. The menu closes at once,
+    /// so the frame drawn after the click has no card.
     fn choose_composer_context_item(cx: &mut VisualTestContext, selector: &'static str) {
         let row = cx
             .debug_bounds(selector)
             .unwrap_or_else(|| panic!("{selector} is offered"));
         cx.simulate_click(row.center(), Modifiers::none());
-        cx.run_until_parked();
-        cx.cx
-            .executor()
-            .advance_clock(std::time::Duration::from_secs(1));
         cx.run_until_parked();
         refresh_frame(cx);
     }

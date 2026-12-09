@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Native check that a scrollbar thumb follows the pointer when it is dragged, for the three bars
-# the app draws (scroll::bar, the transcript's list_scrollbar and horizontal_scroll::bar),
+# the app draws (scroll::bar, the transcript's list_scrollbar and scroll::horizontal_bar),
 # side by side in rust/crates/sirio_ui/examples/scroll_drag_probe.rs on an isolated X display.
 # It runs before a PR moves those bars off bezel and again after, so the new bars are held to the
 # behaviour the old ones have: this is the pointer's view of a drag, which a gpui test cannot give.
@@ -19,10 +19,10 @@ set -euo pipefail
 #
 # The layout is the probe's contract: a 900x600 window, three panes of 300x600 from the left, a
 # vertical bar at the right edge of panes 1 and 2, a horizontal one along the bottom of pane 3.
-# Pane 1's bar is Ely's `Scrollbar` (a 12 px strip with its 6 px thumb in the strip's left half,
-# so the thumb's centre line is 9 px in from the pane's edge); pane 2's and pane 3's are Sirio's
-# own, a 10 px strip whose centre line is 5 px in (pane 2's 6 px thumb is centred on it, pane 3's
-# fills the strip).
+# The bars of panes 1 and 3 are Ely's `Scrollbar` (a 12 px strip with its 6 px thumb in the strip's
+# first half, so the thumb's centre line is 9 px in from the pane's edge: the right one for pane 1,
+# the bottom one for pane 3); pane 2's is Sirio's own, a 10 px strip whose centre line is 5 px in,
+# its 6 px thumb centred on it.
 # The probe's appearance is dark, pinned (the desktop's colour scheme does not reach it), and
 # probe.log says so.
 #
@@ -32,19 +32,32 @@ set -euo pipefail
 # SCROLL_DRAG_PROBE_SKEW=40: the expected thumb travel grows by 40 px and the run must exit
 # nonzero.
 #
+# The probe that runs is always a copy, never the file in a cargo target directory (a build in
+# progress would change it under the run). Without --bin-dir the script builds the probe and copies
+# it into a scratch directory under $TMPDIR in one hold of the cargo lock (build_and_copy in the
+# sourced Scripts/Tests/lib/bin-dir.sh, which also does the --bin-dir refusal; it takes the lock
+# `~/.cache/sirio-wt/.cargo.lock` itself: do not wrap the script in a flock of your own, a nested
+# flock on the same file hangs), then runs the copy; the transcript names it and its sha256.
+#
 # Usage: Scripts/Tests/test-scroll-drag-probe.sh [--xvfb | --display :N]
-#          [--no-software-vulkan] [--out-dir DIR] [--no-build]
-#   --xvfb                start a private Xvfb on a free display and stop it on exit
+#          [--no-software-vulkan] [--out-dir DIR] [--no-build] [--bin-dir DIR]
+#   --xvfb                start a private Xvfb on a free display (:90 to :99, never :97) and stop it on exit
 #   --no-software-vulkan  do not force Mesa's lavapipe (on Xvfb, frames are then blank)
+#   --no-build            do not run cargo: copy out the probe the target directory already holds
+#   --bin-dir DIR         run DIR/scroll_drag_probe, a copy made out of the build: no cargo runs and
+#                         no lock is taken. A DIR that is, or reaches into, a cargo target directory
+#                         (rust/target, CARGO_TARGET_DIR, any directory with cargo's CACHEDIR.TAG)
+#                         is refused (exit 2) before anything is written
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-PROBE="${CARGO_TARGET_DIR:-$ROOT/rust/target}/debug/examples/scroll_drag_probe"
+. "$ROOT/Scripts/Tests/lib/bin-dir.sh"  # sets TARGET_DIR; in_cargo_target, check_bin_dir, build_and_copy
 LVP=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -n 1 || true)
 OUT_DIR=""
 DISPLAY_TARGET=""
 START_XVFB=0
 SOFTWARE_VULKAN=1
 BUILD=1
+BIN_DIR=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --xvfb) START_XVFB=1; shift ;;
@@ -52,10 +65,15 @@ while [ $# -gt 0 ]; do
     --no-software-vulkan) SOFTWARE_VULKAN=0; shift ;;
     --out-dir) OUT_DIR="$2"; shift 2 ;;
     --no-build) BUILD=0; shift ;;
-    -h|--help) sed -n '3,34p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    --bin-dir) BIN_DIR="${2:?--bin-dir needs a directory}"; shift 2 ;;
+    -h|--help) sed -n '3,50p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
+# --bin-dir names a copy of the probe: check_bin_dir (lib/bin-dir.sh) refuses, exit 2, a directory in a cargo target
+# directory and a binary that resolves into one. It comes before anything is created, so a refused run leaves an earlier
+# artifact as it was.
+[ -z "$BIN_DIR" ] || check_bin_dir "$BIN_DIR" scroll_drag_probe
 # Scratch never goes to /tmp (a small tmpfs).
 export TMPDIR="${TMPDIR:-$HOME/.cache/sirio-e2e-tmp}"
 mkdir -p "$TMPDIR"
@@ -70,18 +88,20 @@ done
 
 PROBE_PID=""
 XVFB_PID=""
+SCRATCH=""
 cleanup() {
   [ -z "$PROBE_PID" ] || kill "$PROBE_PID" 2>/dev/null || true
   [ -z "$XVFB_PID" ] || kill "$XVFB_PID" 2>/dev/null || true
+  [ -z "$SCRATCH" ] || rm -rf --one-file-system "$SCRATCH"
 }
 trap cleanup EXIT
 
 if [ "$START_XVFB" -eq 1 ]; then
   command -v Xvfb >/dev/null || fail "Xvfb is required for --xvfb"
-  for n in $(seq 90 99); do
+  for n in 90 91 92 93 94 95 96 98 99; do # never :97
     [ -e "/tmp/.X11-unix/X$n" ] || [ -e "/tmp/.X$n-lock" ] || { DISPLAY_TARGET=":$n"; break; }
   done
-  [ -n "$DISPLAY_TARGET" ] || fail "no free display between :90 and :99"
+  [ -n "$DISPLAY_TARGET" ] || fail "no free display between :90 and :99 (:97 is never taken)"
   Xvfb "$DISPLAY_TARGET" -screen 0 1280x800x24 >"$OUT_DIR/xvfb.log" 2>&1 &
   XVFB_PID=$!
   for _ in $(seq 1 50); do timeout 2 xdpyinfo -display "$DISPLAY_TARGET" >/dev/null 2>&1 && break; sleep 0.1; done
@@ -97,9 +117,19 @@ if [ "$SOFTWARE_VULKAN" -eq 1 ]; then
   echo "vulkan: lavapipe"
 fi
 
-if [ "$BUILD" -eq 1 ]; then
-  echo "building scroll_drag_probe"
-  (cd "$ROOT/rust" && cargo build --quiet -p sirio_ui --example scroll_drag_probe)
+if [ -n "$BIN_DIR" ]; then
+  PROBE="$BIN_DIR/scroll_drag_probe"
+  echo "probe: $PROBE (--bin-dir, no build) sha256 $(sha256sum "$PROBE" | cut -d' ' -f1)"
+else
+  # What runs is a copy, made in one hold of the cargo lock: the next build replaces the file in the target directory.
+  SCRATCH="$(mktemp -d "$TMPDIR/scroll-drag-probe-XXXXXX")"
+  PROBE="$SCRATCH/scroll_drag_probe"
+  if [ "$BUILD" -eq 1 ]; then
+    build_and_copy scroll_drag_probe="$PROBE" || fail "the build or the copy of the probe failed"
+  else
+    build_and_copy --no-build scroll_drag_probe="$PROBE" || fail "no built probe to copy"
+  fi
+  echo "probe: $PROBE, from $TARGET_DIR/debug/examples, sha256 $(sha256sum "$PROBE" | cut -d' ' -f1)"
 fi
 [ -x "$PROBE" ] || fail "no probe binary at $PROBE"
 
@@ -198,7 +228,7 @@ class Bar:
             self.length = WINDOW_H
             self.crop = f"1x{WINDOW_H}+{self.cross}+0"
         else:
-            # The track is the pane's bottom 10 px; its centre line is 5 px in.
+            # The thumb's centre line, `inset` px up from the pane's bottom edge.
             self.cross = WINDOW_H - inset
             self.length = PANE_W
             self.crop = f"{PANE_W}x1+{(number - 1) * PANE_W}+{self.cross}"
@@ -268,7 +298,7 @@ def press(bar, thumb):
     return bar.pointer_along()
 
 
-bars = [Bar(1, True, inset=9), Bar(2, True), Bar(3, False)]
+bars = [Bar(1, True, inset=9), Bar(2, True), Bar(3, False, inset=9)]
 time.sleep(2)
 before_thumbs = {bar.number: settled(bar, "before") for bar in bars}
 for bar in bars:

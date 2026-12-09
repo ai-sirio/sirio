@@ -1,6 +1,6 @@
 //! The centre-pane tab strip and its new-tab menu.
 
-use ely_gpui_component::menus::{Hang, layer};
+use ely_gpui_component::menus::{Hang, Menu, MenuItem, MenuPanel, layer};
 use gpui::{
     Anchor, App, Bounds, Context, FocusHandle, KeyBinding, Pixels, Render, Window, actions,
     canvas, div, point, prelude::*, px, text,
@@ -11,9 +11,7 @@ use sirio_theme::Theme;
 use std::cell::Cell;
 use std::rc::Rc;
 
-use crate::popup::{
-    HANG_GAP, Popup, divider, leaving, menu_card, menu_label, menu_row, reap_popup,
-};
+use crate::popup::{HANG_GAP, Popup, divider, menu_card, menu_label, menu_row};
 use crate::sidebar::icons::{Icon, IconElement, IconSize};
 
 /// The strip's content box: the 32 px strip less its inside hairline.
@@ -129,40 +127,30 @@ impl TabContextItem {
     }
 }
 
-/// Draws a tab context menu and emits only actions for enabled rows.
-pub fn render_tab_context_menu<T: 'static>(
+/// Draws a tab context menu and emits only actions for enabled rows: Ely's
+/// panel takes no press on a disabled one.
+pub fn render_tab_context_menu(
     items: Vec<TabContextItem>,
     on_action: Rc<dyn Fn(TabContextAction, &mut Window, &mut App)>,
     theme: Theme,
-    cx: &Context<T>,
 ) -> impl IntoElement {
-    let mut menu = menu_card("tab-context-menu", cx)
-        .debug_selector(|| "tab-context-menu".to_owned())
-        .w(theme.spacing.menu_width);
-
+    let mut menu = Menu::new();
     for item in items {
         if item.separator_before {
-            menu = menu.child(divider(cx));
+            menu = menu.separator();
             continue;
         }
-
-        let action = item.action;
-        let enabled = item.enabled;
-        let selector = item.selector.clone();
-        let selector_for_debug = selector.clone();
-        let mut row = menu_row(format!("tab-command-{selector}"), false, !enabled, cx)
-            .debug_selector(move || format!("tab-command-{selector_for_debug}"))
-            .w_full()
-            .child(menu_label(item.label));
-
-        if enabled {
-            let callback = on_action.clone();
-            row = row.on_click(move |_, window, cx| callback(action, window, cx));
-        }
-        menu = menu.child(row);
+        let (action, callback) = (item.action, on_action.clone());
+        menu = menu.item(
+            MenuItem::new(item.label)
+                .selectors(format!("tab-command-{}", item.selector), None)
+                .disabled(!item.enabled)
+                .on_click(move |window, cx| callback(action, window, cx)),
+        );
     }
-
-    menu
+    MenuPanel::new("tab-context-menu", menu)
+        .selector("tab-context-menu")
+        .width(theme.spacing.menu_width)
 }
 
 /// Whether an agent whose source resolved to `source` can open a chat
@@ -242,7 +230,7 @@ impl TabBar {
     }
 
     fn dismiss_menu(&mut self, _: &DismissMenu, _: &mut Window, cx: &mut Context<Self>) {
-        self.close_menu_now(cx);
+        self.close_menu(cx);
     }
 
     /// Creates the menu-only tab-bar host. The shell owns the open tabs.
@@ -354,8 +342,7 @@ impl TabBar {
     }
 
     /// The window bounds of the open menu's New Terminal row from its last
-    /// paint, in either placement; `None` while the menu is closed or
-    /// closing.
+    /// paint, in either placement; `None` while the menu is closed.
     pub fn new_terminal_row_bounds(&self) -> Option<Bounds<Pixels>> {
         if self.menu_open.is_open() {
             self.new_terminal_row_bounds.get()
@@ -364,17 +351,14 @@ impl TabBar {
         }
     }
 
-    /// #376: whether the `+` new-tab menu is currently mounted (open or
-    /// playing its exit animation). The host reads this every frame to hide
-    /// the native browser child while the menu is up: on Windows the WebView2
-    /// HWND sits above GPUI's surface, so a GPUI menu overlapping the page
-    /// would otherwise paint behind it and stop being clickable.
-    ///
-    /// `get()` (mounted) rather than `is_open()` (open and interactive) is
-    /// deliberate: during the exit phase the card still paints its fade-out
-    /// over the same rectangle and still needs the page out of the way.
+    /// #376: whether the `+` new-tab menu is currently open. The host reads
+    /// this every frame to hide the native browser child while the menu is
+    /// up: on Windows the WebView2 HWND sits above GPUI's surface, so a GPUI
+    /// menu overlapping the page would otherwise paint behind it and stop
+    /// being clickable. The menu closes at once, so the page is released in
+    /// the frame the menu goes.
     pub fn is_menu_open(&self) -> bool {
-        self.menu_open.get().is_some()
+        self.menu_open.is_open()
     }
 
     fn toggle_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -407,18 +391,7 @@ impl TabBar {
     }
 
     fn close_menu(&mut self, cx: &mut Context<Self>) {
-        let closing = self.menu_open.begin_close();
-        if closing || self.chat_picker_open {
-            self.chat_picker_open = false;
-            if closing {
-                reap_popup(cx, |tab_bar| &mut tab_bar.menu_open);
-            }
-            cx.notify();
-        }
-    }
-
-    fn close_menu_now(&mut self, cx: &mut Context<Self>) {
-        if self.menu_open.get().is_some() || self.chat_picker_open {
+        if self.menu_open.is_open() || self.chat_picker_open {
             self.menu_open.close();
             self.chat_picker_open = false;
             cx.notify();
@@ -426,14 +399,14 @@ impl TabBar {
     }
 
     fn emit(&mut self, action: NewTabAction, cx: &mut Context<Self>) {
-        self.close_menu_now(cx);
+        self.close_menu(cx);
         if let Some(callback) = &self.on_new_tab {
             callback(action);
         }
     }
 
     fn emit_chat_agent(&mut self, id: &'static str, cx: &mut Context<Self>) {
-        self.close_menu_now(cx);
+        self.close_menu(cx);
         if let Some(callback) = &self.on_chat_agent {
             callback(id);
         }
@@ -446,7 +419,7 @@ impl TabBar {
     }
 
     fn emit_open_agent_settings(&mut self, cx: &mut Context<Self>) {
-        self.close_menu_now(cx);
+        self.close_menu(cx);
         if let Some(callback) = &self.on_open_agent_settings {
             callback();
         }
@@ -631,8 +604,7 @@ impl Render for TabBar {
         let _perf = sirio_perf::span("TabBar.render", cx.entity_id().as_u64());
         let theme = *Theme::get(cx);
         let entity = cx.entity();
-        let menu_open = self.menu_open.get().is_some();
-        let menu_closing = self.menu_open.closing_since();
+        let menu_open = self.menu_open.is_open();
         let chat_picker_open = self.chat_picker_open;
         let anchor_bounds = self.anchor_bounds.clone();
 
@@ -760,8 +732,13 @@ impl Render for TabBar {
             .text_size(theme.typography.scaled(14.0))
             .text_color(theme.ely.fg_subtle)
             .hover(|style| style.bg(theme.ely.hover))
-            .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, _, _| {
-                this.menu_open.note_trigger_press();
+            // Recorded in the capture phase, ahead of the card's own
+            // `on_mouse_down_out`: that one closes the menu on this same press,
+            // and a bubble listener would find it already closed.
+            .capture_any_mouse_down(cx.listener(|this, event: &gpui::MouseDownEvent, _, _| {
+                if event.button == gpui::MouseButton::Left {
+                    this.menu_open.note_trigger_press();
+                }
             }))
             // Swallowing mouse-down here would stop GPUI ever pairing it
             // with the mouse-up into a click, so the menu never opened.
@@ -807,7 +784,6 @@ impl Render for TabBar {
             .child(IconElement::new(Icon::Plus, IconSize::Small).text_color(theme.ely.fg));
 
         if menu_open {
-            let card = leaving("new-tab-menu-layer", menu_closing, menu);
             new_tab_button = new_tab_button.child(match placement {
                 TabBarPlacement::Strip => {
                     let anchor = self
@@ -818,7 +794,7 @@ impl Render for TabBar {
                     layer(
                         "new-tab-menu-layer",
                         Hang::At(point(anchor.x + px(6.0), anchor.y + px(3.0))),
-                        card,
+                        menu,
                         cx,
                     )
                 }
@@ -829,7 +805,7 @@ impl Render for TabBar {
                 TabBarPlacement::Rail => layer(
                     "new-tab-menu-layer",
                     Hang::Above,
-                    div().pb(HANG_GAP).child(card),
+                    div().pb(HANG_GAP).child(menu),
                     cx,
                 ),
             });
@@ -1106,23 +1082,18 @@ mod tests {
         );
     }
 
-    /// A press outside the menu starts its exit, and for the span of the exit
-    /// it is still drawn. Its rows do not check whether the popup is open, so
-    /// what keeps a click on a row of the dying menu from choosing it is the
-    /// exit's own occluding overlay.
+    /// The "+" is the menu's own trigger: the press that lands on it while the
+    /// card is open is also the card's outside press, which closes the menu.
+    /// The click that follows must find it closed and leave it so, not open it
+    /// again, so a second press on the button toggles the menu off.
     #[gpui::test]
-    async fn a_row_of_the_closing_new_tab_menu_takes_no_click(cx: &mut TestAppContext) {
+    async fn a_second_press_on_the_new_tab_button_closes_its_menu(cx: &mut TestAppContext) {
         cx.update(Theme::init);
         cx.update(crate::ely::init);
-        let actions = Rc::new(RefCell::new(Vec::new()));
-        let collected = actions.clone();
-        let tab_bar_cell: Rc<RefCell<Option<gpui::Entity<TabBar>>>> =
-            Rc::new(RefCell::new(None));
+        let tab_bar_cell: Rc<RefCell<Option<gpui::Entity<TabBar>>>> = Rc::new(RefCell::new(None));
         let tab_bar_cell_for_window = tab_bar_cell.clone();
         let window = cx.add_window(move |_window, cx| {
-            let tab_bar = cx.new(|cx| {
-                TabBar::new(cx).on_new_tab(move |action| collected.borrow_mut().push(action))
-            });
+            let tab_bar = cx.new(TabBar::new);
             *tab_bar_cell_for_window.borrow_mut() = Some(tab_bar.clone());
             ResizeHost { tab_bar }
         });
@@ -1143,11 +1114,66 @@ mod tests {
             window.simulate_next_frame(cx);
         });
         cx.run_until_parked();
-        let item = cx
-            .debug_bounds("new-tab-item-new-terminal")
-            .expect("the first menu row is drawn");
+        assert!(
+            cx.debug_bounds("new-tab-menu").is_some(),
+            "the first press opens the menu"
+        );
+
+        let plus = cx
+            .debug_bounds("new-tab-button")
+            .expect("the plus control is still drawn");
+        cx.simulate_click(plus.center(), Modifiers::none());
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+        assert!(
+            !tab_bar.read_with(&cx.cx, |bar, _| bar.is_menu_open()),
+            "a second press on the button leaves the menu closed"
+        );
+        assert!(
+            cx.debug_bounds("new-tab-menu").is_none(),
+            "a second press on the button takes the menu away"
+        );
+    }
+
+    /// #376 reads `is_menu_open` every frame to take the native browser out of
+    /// the way. A menu that a press outside has closed must read closed in that
+    /// same frame, with no timer between the press and the page coming back.
+    #[gpui::test]
+    async fn a_closed_new_tab_menu_releases_the_webview_in_the_same_frame(cx: &mut TestAppContext) {
+        cx.update(Theme::init);
+        cx.update(crate::ely::init);
+        let tab_bar_cell: Rc<RefCell<Option<gpui::Entity<TabBar>>>> = Rc::new(RefCell::new(None));
+        let tab_bar_cell_for_window = tab_bar_cell.clone();
+        let window = cx.add_window(move |_window, cx| {
+            let tab_bar = cx.new(TabBar::new);
+            *tab_bar_cell_for_window.borrow_mut() = Some(tab_bar.clone());
+            ResizeHost { tab_bar }
+        });
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        cx.run_until_parked();
+        let tab_bar = tab_bar_cell
+            .borrow_mut()
+            .take()
+            .expect("the window build captured the tab bar entity");
+
+        let plus = cx
+            .debug_bounds("new-tab-button")
+            .expect("the plus control is drawn");
+        cx.simulate_click(plus.center(), Modifiers::none());
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.simulate_next_frame(cx);
+            window.simulate_next_frame(cx);
+        });
+        cx.run_until_parked();
+        assert!(
+            tab_bar.read_with(&cx.cx, |bar, _| bar.is_menu_open()),
+            "the page is kept out of the way while the menu is up"
+        );
 
         // The press lands in the gutter beside the tab bar, outside the menu.
+        // No timer runs between it and the reads below.
         let viewport = cx.update(|window, _| window.viewport_size());
         cx.simulate_event(MouseDownEvent {
             position: point(viewport.width - px(100.0), px(500.0)),
@@ -1158,20 +1184,12 @@ mod tests {
         });
         cx.run_until_parked();
         assert!(
-            tab_bar.read_with(&cx.cx, |bar, _| bar.menu_open.is_closing()),
-            "a press outside starts the exit"
+            !tab_bar.read_with(&cx.cx, |bar, _| bar.is_menu_open()),
+            "a press outside closes the menu in the same frame, so the page is released"
         );
         assert!(
-            cx.debug_bounds("new-tab-item-new-terminal").is_some(),
-            "the menu is still drawn while it exits"
-        );
-
-        cx.simulate_click(item.center(), Modifiers::none());
-        cx.run_until_parked();
-        assert!(
-            actions.borrow().is_empty(),
-            "a row of the dying menu ran its action: {:?}",
-            actions.borrow()
+            cx.debug_bounds("new-tab-menu").is_none(),
+            "the card is gone with it"
         );
     }
 
@@ -1659,7 +1677,6 @@ mod tests {
                 self.items.clone(),
                 Rc::new(move |action, _, _| actions.borrow_mut().push(action)),
                 *Theme::get(_cx),
-                _cx,
             )
         }
     }

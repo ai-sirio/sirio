@@ -6186,8 +6186,8 @@ struct SirioWorkspace {
     /// `shellRects` read.
     shell_rects: Rc<shell_rects::ShellRects>,
     /// The tab the rail's peek shows (spec 2026-11-01-primary-rail §5), by
-    /// tab id. Closed with `close`, never `begin_close`: a dying card would
-    /// keep painting a live terminal after focus moved on.
+    /// tab id. It closes at once, so a card never keeps painting a live
+    /// terminal after focus moved on.
     primary_peek: sirio_ui::popup::Popup<usize>,
     /// Set when the peek opens; the render that draws it hands the peeked
     /// view focus on the next frame, because focus reads the last drawn frame.
@@ -6563,9 +6563,11 @@ struct SirioWorkspace {
     /// the moment it gets one back, so `render_group_surfaces` can just
     /// look one up instead of deciding whether to build one mid-render.
     empty_pane_prompts: BTreeMap<usize, Entity<TerminalView>>,
-    /// The select the no-worktree state draws. Kept alive across frames so
-    /// an open menu survives a re-render; `sync_worktree_picker` keeps its
-    /// list in step with the catalog.
+    /// The select the no-worktree state draws. Held across frames so the
+    /// subscription to its `Selected` event outlives a draw;
+    /// `sync_worktree_picker` keeps its list in step with the catalog. Its
+    /// menu is built from that list on every draw, so an open one follows a
+    /// change.
     worktree_picker: Entity<WorktreePicker>,
     /// F-TERM-PTY-08: records where every live terminal pane in this
     /// worktree currently sits, keyed by the same `terminal-{pane_id}`
@@ -17522,8 +17524,9 @@ impl SirioWorkspace {
     /// Keeps the no-worktree picker's list equal to the catalog. Called every
     /// render like `sync_empty_pane_prompts`, but only with no worktree
     /// selected — the picker is only drawn then. `set_choices` is a no-op
-    /// when nothing changed, so an open menu is not rebuilt under the
-    /// pointer.
+    /// when nothing changed, so a steady list notifies nobody; the picker
+    /// builds its menu from the list on every draw, so an open menu follows
+    /// a change.
     fn sync_worktree_picker(&mut self, cx: &mut Context<Self>) {
         if self.has_current_worktree() {
             return;
@@ -27831,12 +27834,7 @@ impl SirioWorkspace {
             .on_mouse_down_out(move |_, _, cx| {
                 dismiss_entity.update(cx, |workspace, cx| workspace.dismiss_tab_menu(cx));
             })
-            .child(render_tab_context_menu(
-                self.tab_context_items(),
-                on_action,
-                theme,
-                cx,
-            ));
+            .child(render_tab_context_menu(self.tab_context_items(), on_action, theme));
         #[cfg(test)]
         let menu = menu.when_some(shell_paint_probe("tab-context-menu", cx), |this, probe| {
             this.child(probe)
@@ -27854,7 +27852,6 @@ impl SirioWorkspace {
                 format!("workspace-tab-menu-layer-{menu_tab_id}"),
                 sirio_ui::popup::HANG_GAP,
                 menu,
-                None,
                 cx,
             ))
     }
@@ -34467,7 +34464,6 @@ fn main() {
         }
         Theme::init(cx);
         sirio_ui::ely::init(cx);
-        sirio_ui::combobox::init(cx);
         sirio_ui::sidebar::tree_keys::init(cx);
         sirio_ui::chat::init(cx);
         sirio_ui::text_selection::init(cx);
@@ -37745,7 +37741,6 @@ done
         translucency_enabled: bool,
     ) -> SirioWorkspace {
         sirio_ui::ely::init(cx);
-        sirio_ui::combobox::init(cx);
         sirio_ui::text_selection::init(cx);
         sirio_ui::file_view::init(cx);
         let unique = TEST_WORKSPACE_ID.fetch_add(1, AtomicOrdering::Relaxed);

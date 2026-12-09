@@ -555,7 +555,7 @@ impl Render for Surface {
                 ];
                 root.child(
                     div().absolute().left(px(200.0)).top(px(160.0)).child(
-                        render_tab_context_menu(items, Rc::new(|_, _, _| {}), theme, cx),
+                        render_tab_context_menu(items, Rc::new(|_, _, _| {}), theme),
                     ),
                 )
             }

@@ -40,10 +40,10 @@
 //! human surface is the honest one.
 
 use gpui::{
-    AnyElement, AnyView, App, AppContext, Bounds, ClipboardItem, Context, EventEmitter,
-    FocusHandle, FontWeight, InteractiveElement, KeyDownEvent, ListAlignment, ListSizingBehavior,
-    ListState, MouseButton, Pixels, HighlightStyle, Hsla, Render, SharedString, Task, Window,
-    canvas, div, list, prelude::*, px,
+    AnyElement, AnyView, App, AppContext, Axis, Bounds, ClipboardItem, Context, EventEmitter,
+    FocusHandle, FontWeight, HighlightStyle, Hsla, InteractiveElement, KeyDownEvent, ListAlignment,
+    ListSizingBehavior, ListState, MouseButton, Pixels, Point, Render, SharedString, Task,
+    WeakEntity, Window, canvas, div, list, point, prelude::*, px,
 };
 use sirio_git::{
     DiffLine, DiffOrigin, DiffSideBySideLine, DiffSideBySideRow, DiffStat, FileDiff,
@@ -70,10 +70,10 @@ use ely_gpui_component::{
     motion::Skeleton,
     overlays::Dialog,
     git::{DiffStat as EDiffStat, GitStatus, GitStatusBadge},
+    layout::{ScrollModel, ScrollPlace},
     primitives::{Icon as EIcon, IconName, Severity},
     theme::{ControlSize, IconSize as EIconSize},
 };
-use crate::horizontal_scroll::{self, HorizontalBarState};
 use crate::diff_annotations::{
     Annotation, AnnotationKind, AnnotationSide, CommentAnchor, COMMENT_CONTEXT, anchor_in,
     anchored_lines, band_pieces, commentable, locate, matches_row,
@@ -126,6 +126,83 @@ const WORD_WASH: f32 = 0.25;
 fn clamped_x(x: Pixels, content: Pixels, viewport: Pixels) -> Pixels {
     x.clamp(-(content - viewport).max(px(0.0)), px(0.0))
 }
+
+/// Which of the diff's three sideways offsets a bar moves.
+#[derive(Clone, Copy)]
+enum DiffBarSide {
+    Unified,
+    SplitLeft,
+    SplitRight,
+}
+
+/// What Ely's `Scrollbar` reads and moves for one of the diff's sideways bars. The tab keeps the
+/// offsets (every row draws itself from them), so the bar reads and writes them where they live.
+/// Only X moves: the vertical scroll is the list's.
+struct DiffBarModel {
+    tab: WeakEntity<ChangesTab>,
+    side: DiffBarSide,
+}
+
+impl DiffBarModel {
+    /// The side's viewport, its widest line and its X.
+    fn extent(&self, tab: &ChangesTab) -> (Pixels, Pixels, Pixels) {
+        match self.side {
+            DiffBarSide::Unified => (tab.unified_viewport, tab.unified_max_width, tab.unified_x),
+            DiffBarSide::SplitLeft => (
+                tab.split_viewport,
+                tab.split_left_max_width,
+                tab.split_left_x,
+            ),
+            DiffBarSide::SplitRight => (
+                tab.split_viewport,
+                tab.split_right_max_width,
+                tab.split_right_x,
+            ),
+        }
+    }
+}
+
+impl ScrollModel for DiffBarModel {
+    fn place(&self, axis: Axis, cx: &App) -> Option<ScrollPlace> {
+        if axis != Axis::Horizontal {
+            return None;
+        }
+        let (viewport, content, x) = self.extent(self.tab.upgrade()?.read(cx));
+        let viewport = viewport.max(px(0.0));
+        let overflow = (content - viewport).max(px(0.0));
+        (viewport > px(0.0) && overflow > px(0.0)).then(|| ScrollPlace {
+            span: viewport,
+            shown: viewport / (viewport + overflow),
+            passed: (-x / overflow).clamp(0.0, 1.0),
+        })
+    }
+
+    fn set(&self, axis: Axis, ratio: f32, cx: &mut App) {
+        if axis != Axis::Horizontal {
+            return;
+        }
+        let _ = self.tab.update(cx, |tab, cx| {
+            let (viewport, content, _) = self.extent(tab);
+            let overflow = (content - viewport).max(px(0.0));
+            let x = clamped_x(-(overflow * ratio), content, viewport);
+            match self.side {
+                DiffBarSide::Unified => tab.unified_x = x,
+                DiffBarSide::SplitLeft => tab.split_left_x = x,
+                DiffBarSide::SplitRight => tab.split_right_x = x,
+            }
+            cx.notify();
+        });
+    }
+
+    fn offset(&self, cx: &App) -> Point<Pixels> {
+        let x = self
+            .tab
+            .upgrade()
+            .map_or(px(0.0), |tab| self.extent(tab.read(cx)).2);
+        point(x, px(0.0))
+    }
+}
+
 /// Where a probed diff number cell was last painted (window coordinates).
 type NumberProbe = Rc<Cell<Option<Bounds<Pixels>>>>;
 
@@ -807,14 +884,11 @@ pub struct ChangesTab {
     /// was painted, for the debug read (`numberCell`). Cleared at the top of
     /// every body render and refilled by the rows the list draws.
     number_cell: NumberProbe,
-    unified_bar_state: HorizontalBarState,
     split_left_x: Pixels,
     split_right_x: Pixels,
     split_left_max_width: Pixels,
     split_right_max_width: Pixels,
     split_viewport: Pixels,
-    split_left_bar_state: HorizontalBarState,
-    split_right_bar_state: HorizontalBarState,
 }
 
 impl ChangesTab {
@@ -1077,14 +1151,11 @@ impl ChangesTab {
             unified_width_dirty: true,
             unified_measured_with: None,
             number_cell: NumberProbe::default(),
-            unified_bar_state: HorizontalBarState::default(),
             split_left_x: px(0.0),
             split_right_x: px(0.0),
             split_left_max_width: px(0.0),
             split_right_max_width: px(0.0),
             split_viewport: px(0.0),
-            split_left_bar_state: HorizontalBarState::default(),
-            split_right_bar_state: HorizontalBarState::default(),
             annotations: Vec::new(),
             annotation_views: Rc::default(),
             open_threads: Rc::default(),
@@ -3718,11 +3789,10 @@ impl ChangesTab {
         let split_left_x = self.split_left_x;
         let split_right_x = self.split_right_x;
         let unified_viewport = self.unified_viewport;
-        let horizontal_bar_state = self.unified_bar_state.clone();
         let gutter_up_entity = entity.clone();
         let gutter_up_out_entity = entity.clone();
         let viewport_entity = entity.clone();
-        let bar_entity = entity.clone();
+        let bar_tab = entity.downgrade();
         let list_focus = self
             .list_focus
             .as_ref()
@@ -3843,8 +3913,6 @@ impl ChangesTab {
                 div().into_any_element()
             })
             .child(if mode == DiffViewMode::Unified {
-                let viewport = self.unified_viewport.max(px(0.0));
-                let overflow = (self.unified_max_width - viewport).max(px(0.0));
                 div()
                     .absolute()
                     .left(px(
@@ -3855,23 +3923,11 @@ impl ChangesTab {
                     ))
                     .right(px(DIFF_ROW_PADDING))
                     .bottom_0()
-                    .h(px(10.0))
-                    .child(horizontal_scroll::bar(
+                    .child(crate::scroll::horizontal_bar_over(
                         "changes-unified-horizontal-bar",
-                        viewport,
-                        overflow,
-                        unified_x,
-                        &horizontal_bar_state,
-                        &theme,
-                        move |offset, cx| {
-                            bar_entity.update(cx, |tab, cx| {
-                                tab.unified_x = clamped_x(
-                                    offset,
-                                    tab.unified_max_width,
-                                    tab.unified_viewport,
-                                );
-                                cx.notify();
-                            });
+                        DiffBarModel {
+                            tab: bar_tab,
+                            side: DiffBarSide::Unified,
                         },
                     ))
                     .into_any_element()
@@ -3927,70 +3983,35 @@ impl ChangesTab {
                         + 2.0 * DIFF_ROW_GAP
                         + 2.0 * DIFF_ROW_PADDING,
                 );
-                let left_state = self.split_left_bar_state.clone();
-                let right_state = self.split_right_bar_state.clone();
-                let left_entity = entity.clone();
-                let right_entity = entity.clone();
+                let left_tab = entity.downgrade();
+                let right_tab = entity.downgrade();
                 div()
                     .absolute()
                     .left_0()
                     .right_0()
                     .bottom_0()
-                    .h(px(10.0))
                     .flex()
                     .items_start()
                     .child(div().w(gutter).flex_none())
-                    .child(
-                        div()
-                            .w(side_viewport)
-                            .h(px(10.0))
-                            .relative()
-                            .flex_none()
-                            .child(horizontal_scroll::bar(
-                                "changes-split-left-horizontal-bar",
-                                side_viewport,
-                                (self.split_left_max_width - side_viewport).max(px(0.0)),
-                                self.split_left_x,
-                                &left_state,
-                                &theme,
-                                move |offset, cx| {
-                                    left_entity.update(cx, |tab, cx| {
-                                        tab.split_left_x = clamped_x(
-                                            offset,
-                                            tab.split_left_max_width,
-                                            tab.split_viewport,
-                                        );
-                                        cx.notify();
-                                    });
-                                },
-                            )),
-                    )
+                    .child(div().w(side_viewport).relative().flex_none().child(
+                        crate::scroll::horizontal_bar_over(
+                            "changes-split-left-horizontal-bar",
+                            DiffBarModel {
+                                tab: left_tab,
+                                side: DiffBarSide::SplitLeft,
+                            },
+                        ),
+                    ))
                     .child(div().w(px(SPLIT_DIVIDER_WIDTH) + gutter).flex_none())
-                    .child(
-                        div()
-                            .w(side_viewport)
-                            .h(px(10.0))
-                            .relative()
-                            .flex_none()
-                            .child(horizontal_scroll::bar(
-                                "changes-split-right-horizontal-bar",
-                                side_viewport,
-                                (self.split_right_max_width - side_viewport).max(px(0.0)),
-                                self.split_right_x,
-                                &right_state,
-                                &theme,
-                                move |offset, cx| {
-                                    right_entity.update(cx, |tab, cx| {
-                                        tab.split_right_x = clamped_x(
-                                            offset,
-                                            tab.split_right_max_width,
-                                            tab.split_viewport,
-                                        );
-                                        cx.notify();
-                                    });
-                                },
-                            )),
-                    )
+                    .child(div().w(side_viewport).relative().flex_none().child(
+                        crate::scroll::horizontal_bar_over(
+                            "changes-split-right-horizontal-bar",
+                            DiffBarModel {
+                                tab: right_tab,
+                                side: DiffBarSide::SplitRight,
+                            },
+                        ),
+                    ))
                     .into_any_element()
             } else {
                 div().into_any_element()
@@ -5445,14 +5466,11 @@ mod tests {
             unified_width_dirty: true,
             unified_measured_with: None,
             number_cell: NumberProbe::default(),
-            unified_bar_state: HorizontalBarState::default(),
             split_left_x: px(0.0),
             split_right_x: px(0.0),
             split_left_max_width: px(0.0),
             split_right_max_width: px(0.0),
             split_viewport: px(0.0),
-            split_left_bar_state: HorizontalBarState::default(),
-            split_right_bar_state: HorizontalBarState::default(),
             annotations: Vec::new(),
             annotation_views: Rc::default(),
             open_threads: Rc::default(),
@@ -7397,14 +7415,11 @@ mod tests {
             unified_width_dirty: true,
             unified_measured_with: None,
             number_cell: NumberProbe::default(),
-            unified_bar_state: HorizontalBarState::default(),
             split_left_x: px(0.0),
             split_right_x: px(0.0),
             split_left_max_width: px(0.0),
             split_right_max_width: px(0.0),
             split_viewport: px(0.0),
-            split_left_bar_state: HorizontalBarState::default(),
-            split_right_bar_state: HorizontalBarState::default(),
             annotations: Vec::new(),
             annotation_views: Rc::default(),
             open_threads: Rc::default(),
@@ -7496,14 +7511,11 @@ mod tests {
             unified_width_dirty: true,
             unified_measured_with: None,
             number_cell: NumberProbe::default(),
-            unified_bar_state: HorizontalBarState::default(),
             split_left_x: px(0.0),
             split_right_x: px(0.0),
             split_left_max_width: px(0.0),
             split_right_max_width: px(0.0),
             split_viewport: px(0.0),
-            split_left_bar_state: HorizontalBarState::default(),
-            split_right_bar_state: HorizontalBarState::default(),
             annotations: Vec::new(),
             annotation_views: Rc::default(),
             open_threads: Rc::default(),
@@ -7789,14 +7801,11 @@ mod tests {
             unified_width_dirty: true,
             unified_measured_with: None,
             number_cell: NumberProbe::default(),
-            unified_bar_state: HorizontalBarState::default(),
             split_left_x: px(0.0),
             split_right_x: px(0.0),
             split_left_max_width: px(0.0),
             split_right_max_width: px(0.0),
             split_viewport: px(0.0),
-            split_left_bar_state: HorizontalBarState::default(),
-            split_right_bar_state: HorizontalBarState::default(),
             annotations: Vec::new(),
             annotation_views: Rc::default(),
             open_threads: Rc::default(),
@@ -7880,6 +7889,8 @@ mod tests {
             .expect("edit wide file");
     }
 
+    use crate::text_selection::testing::{self, drag_bar_to_end};
+
     #[gpui::test]
     async fn changes_unified_horizontal_bar_tracks_only_expanded_wide_code(
         cx: &mut TestAppContext,
@@ -7903,26 +7914,17 @@ mod tests {
             .debug_bounds("toggle unified")
             .expect("toolbar remains drawn");
         assert!(track.left() >= surface.left() && track.right() <= surface.right());
+        assert_eq!(
+            track.bottom(),
+            surface.bottom(),
+            "the bar lies along the surface's bottom edge: track={track:?} surface={surface:?}"
+        );
         assert!(toolbar.left() >= surface.left() && toolbar.right() <= surface.right());
         let (max_width, viewport) = tab.read_with(&cx.cx, |tab, _| {
             (tab.unified_max_width, tab.unified_viewport)
         });
         assert!(max_width > viewport, "Unicode code width exceeds its viewport");
-        let thumb = cx
-            .debug_bounds("changes-unified-horizontal-bar-thumb")
-            .expect("overflow has a draggable thumb");
-        cx.simulate_mouse_move(thumb.center(), None, Modifiers::none());
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.simulate_mouse_down(thumb.center(), gpui::MouseButton::Left, Modifiers::none());
-        cx.simulate_mouse_move(
-            gpui::point(thumb.center().x + px(8.0), thumb.center().y),
-            gpui::MouseButton::Left,
-            Modifiers::none(),
-        );
-        let end = gpui::point(track.right() + px(50.0), thumb.center().y);
-        cx.simulate_mouse_move(end, gpui::MouseButton::Left, Modifiers::none());
-        cx.simulate_mouse_up(end, gpui::MouseButton::Left, Modifiers::none());
-        cx.run_until_parked();
+        drag_bar_to_end(&mut cx, track);
         let x = tab.read_with(&cx.cx, |tab, _| tab.unified_x);
         assert_eq!(x, -(max_width - viewport));
         cx.simulate_resize(gpui::size(px(500.0), px(600.0)));
@@ -8005,25 +8007,31 @@ mod tests {
         let track = cx
             .debug_bounds("changes-split-left-horizontal-bar-track")
             .expect("long old-side code draws a left horizontal bar");
-        assert!(cx.debug_bounds("changes-split-right-horizontal-bar-track").is_none());
-        assert!(cx.debug_bounds("changes-unified-horizontal-bar-track").is_none());
-        let thumb = cx
-            .debug_bounds("changes-split-left-horizontal-bar-thumb")
-            .unwrap();
-        cx.simulate_mouse_move(thumb.center(), None, Modifiers::none());
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.simulate_mouse_down(thumb.center(), gpui::MouseButton::Left, Modifiers::none());
-        cx.simulate_mouse_move(
-            gpui::point(thumb.center().x + px(8.0), thumb.center().y),
-            gpui::MouseButton::Left,
-            Modifiers::none(),
+        let surface = cx.debug_bounds("changes-surface").expect("surface drawn");
+        assert_eq!(
+            track.bottom(),
+            surface.bottom(),
+            "the bar lies along the surface's bottom edge: track={track:?} surface={surface:?}"
         );
-        let end = gpui::point(track.right() + px(50.0), thumb.center().y);
-        cx.simulate_mouse_move(end, gpui::MouseButton::Left, Modifiers::none());
-        cx.simulate_mouse_up(end, gpui::MouseButton::Left, Modifiers::none());
-        cx.run_until_parked();
-        let left_x = tab.read_with(&cx.cx, |tab, _| tab.split_left_x);
-        assert!(left_x < px(0.0));
+        assert!(
+            cx.debug_bounds("changes-split-right-horizontal-bar-track")
+                .is_none()
+        );
+        assert!(
+            cx.debug_bounds("changes-unified-horizontal-bar-track")
+                .is_none()
+        );
+        drag_bar_to_end(&mut cx, track);
+        let (left_x, left_end) = tab.read_with(&cx.cx, |tab, _| {
+            (
+                tab.split_left_x,
+                -(tab.split_left_max_width - tab.split_viewport),
+            )
+        });
+        assert_eq!(
+            left_x, left_end,
+            "dragging the left bar to the end reaches the old side's end"
+        );
         assert_eq!(tab.read_with(&cx.cx, |tab, _| tab.split_right_x), px(0.0));
         assert_eq!(cx.debug_bounds("changes-split-left").unwrap(), left);
         assert_eq!(cx.debug_bounds("changes-split-right").unwrap(), right);
@@ -8046,25 +8054,20 @@ mod tests {
         let right_track = cx
             .debug_bounds("changes-split-right-horizontal-bar-track")
             .expect("long new-side code draws a right horizontal bar");
-        let right_thumb = cx.debug_bounds("changes-split-right-horizontal-bar-thumb").unwrap();
-        cx.simulate_mouse_move(right_thumb.center(), None, Modifiers::none());
-        cx.update(|window, app| window.draw(app).clear(app));
-        cx.simulate_mouse_down(right_thumb.center(), gpui::MouseButton::Left, Modifiers::none());
-        cx.simulate_mouse_move(
-            gpui::point(right_thumb.center().x + px(8.0), right_thumb.center().y),
-            gpui::MouseButton::Left,
-            Modifiers::none(),
-        );
-        let right_end = gpui::point(right_track.right() + px(50.0), right_thumb.center().y);
-        cx.simulate_mouse_move(right_end, gpui::MouseButton::Left, Modifiers::none());
-        cx.simulate_mouse_up(right_end, gpui::MouseButton::Left, Modifiers::none());
-        cx.run_until_parked();
+        drag_bar_to_end(&mut cx, right_track);
         assert_eq!(tab.read_with(&cx.cx, |tab, _| tab.split_left_x), left_x);
-        assert!(tab.read_with(&cx.cx, |tab, _| tab.split_right_x) < px(0.0));
-
-        let split_positions = tab.read_with(&cx.cx, |tab, _| {
-            (tab.split_left_x, tab.split_right_x)
+        let (right_x, right_end) = tab.read_with(&cx.cx, |tab, _| {
+            (
+                tab.split_right_x,
+                -(tab.split_right_max_width - tab.split_viewport),
+            )
         });
+        assert_eq!(
+            right_x, right_end,
+            "dragging the right bar to the end reaches the new side's end"
+        );
+
+        let split_positions = tab.read_with(&cx.cx, |tab, _| (tab.split_left_x, tab.split_right_x));
         let unified = cx.debug_bounds("toggle unified").unwrap();
         cx.simulate_click(unified.center(), Modifiers::none());
         cx.run_until_parked();
@@ -8102,6 +8105,156 @@ mod tests {
             tab.read_with(&cx.cx, |tab, _| (tab.split_left_x, tab.split_right_x)),
             (px(0.0), px(0.0)),
             "collapsing expanded split content resets offsets with no remaining overflow"
+        );
+    }
+
+    /// Which side of the replaced lines carries the one wide line.
+    #[derive(Clone, Copy)]
+    enum WideSide {
+        Old,
+        New,
+    }
+
+    /// A repo whose one changed file replaces sixty lines, so its diff is taller than the window
+    /// and, scrolled to its end, has its last row against the bottom edge, under a sideways bar's
+    /// track. One of the sixty, the one before the last, is a very long line on `wide`'s side: a
+    /// pointer that goes up one row from the last is over code that is still drawn once the bar
+    /// has carried the code to its end.
+    fn tall_diff_fixture(dir: &Path, wide: WideSide) {
+        git(dir, &["init", "-q"]);
+        git(dir, &["config", "user.email", "tests@example.invalid"]);
+        git(dir, &["config", "user.name", "Sirio tests"]);
+        let long: String =
+            (1..40).map(|i| format!("seg{i:03}-")).collect::<String>() + &"漢🙂界".repeat(24);
+        let text = |side: &str, long_side: bool| -> String {
+            (0..60)
+                .map(|row| match (row, long_side) {
+                    (58, true) => format!("{side}-{row:03} {long}\n"),
+                    _ => format!("{side}-{row:03} code\n"),
+                })
+                .collect()
+        };
+        let old = text("old", matches!(wide, WideSide::Old));
+        let new = text("new", matches!(wide, WideSide::New));
+        std::fs::write(dir.join("tall.txt"), old).expect("seed tall file");
+        git(dir, &["add", "tall.txt"]);
+        git(
+            dir,
+            &["-c", "commit.gpgSign=false", "commit", "-q", "-m", "base"],
+        );
+        std::fs::write(dir.join("tall.txt"), new).expect("rewrite tall file");
+    }
+
+    /// The tab over `repo` under the shell-shaped root (Ctrl+C reaches the selection there), its
+    /// one changed file expanded, and in Split when asked.
+    fn hosted_diff(
+        cx: &mut TestAppContext,
+        repo: PathBuf,
+        split: bool,
+    ) -> (gpui::Entity<ChangesTab>, &mut VisualTestContext) {
+        cx.update(crate::ely::init);
+        let (tab, _, cx) = testing::host(cx, move |_, cx| ChangesTab::new(repo, cx));
+        wait_for_tab(cx, &tab, |tab| section_count(tab, "Changed") == 1);
+        let row = cx
+            .debug_bounds("changes-file-row")
+            .expect("the changed file row is drawn");
+        cx.simulate_click(row.center(), Modifiers::none());
+        cx.run_until_parked();
+        if split {
+            let toggle = cx
+                .debug_bounds("toggle split")
+                .expect("the view-mode control draws a Split segment");
+            cx.simulate_click(toggle.center(), Modifiers::none());
+            cx.run_until_parked();
+        }
+        cx.update(|window, app| {
+            window.refresh();
+            window.simulate_next_frame(app);
+        });
+        cx.run_until_parked();
+        // Scrolled to its end the diff has its last row against the bottom edge, under the
+        // sideways bar's track: the thumb is pressed on a row of code.
+        let list = cx.debug_bounds("changes-list").expect("the diff is drawn");
+        testing::wheel_to_end(cx, list.center());
+        (tab, cx)
+    }
+
+    /// A press that starts on a diff's sideways bar, and the drag after it, scroll the code under
+    /// it and start no text selection: the bar is the track's, never the rows' text. The thumb is
+    /// pressed over the last row's code, and the pointer wanders up one row, over the wide line,
+    /// during the drag, as a hand does.
+    fn assert_bar_drag_on_a_diff(
+        cx: &mut VisualTestContext,
+        track: &'static str,
+        code: &'static str,
+        offset: impl Fn(&mut VisualTestContext) -> Pixels,
+    ) {
+        let track = cx
+            .debug_bounds(track)
+            .expect("the wide code draws its horizontal bar");
+        let last = cx.debug_bounds(code).expect("the last row's code is drawn");
+        testing::assert_bar_drag_scrolls_and_selects_nothing(
+            cx,
+            track,
+            px(20.0),
+            last,
+            last.center().y - px(DIFF_LINE_HEIGHT),
+            offset,
+        );
+    }
+
+    #[gpui::test]
+    async fn a_drag_on_the_unified_bar_scrolls_the_code_and_selects_nothing(
+        cx: &mut TestAppContext,
+    ) {
+        let dir = TempDir::new();
+        tall_diff_fixture(&dir.0, WideSide::New);
+        let (tab, cx) = hosted_diff(cx, dir.0.clone(), false);
+        assert_bar_drag_on_a_diff(
+            cx,
+            "changes-unified-horizontal-bar-track",
+            "changes-diff-content",
+            |cx| tab.read_with(&cx.cx, |tab, _| tab.unified_x),
+        );
+    }
+
+    #[gpui::test]
+    async fn a_drag_on_the_split_left_bar_scrolls_the_old_side_and_selects_nothing(
+        cx: &mut TestAppContext,
+    ) {
+        let dir = TempDir::new();
+        tall_diff_fixture(&dir.0, WideSide::Old);
+        let (tab, cx) = hosted_diff(cx, dir.0.clone(), true);
+        assert_bar_drag_on_a_diff(
+            cx,
+            "changes-split-left-horizontal-bar-track",
+            "changes-split-old-content",
+            |cx| tab.read_with(&cx.cx, |tab, _| tab.split_left_x),
+        );
+        assert_eq!(
+            tab.read_with(&cx.cx, |tab, _| tab.split_right_x),
+            px(0.0),
+            "the left bar leaves the right side where it was"
+        );
+    }
+
+    #[gpui::test]
+    async fn a_drag_on_the_split_right_bar_scrolls_the_new_side_and_selects_nothing(
+        cx: &mut TestAppContext,
+    ) {
+        let dir = TempDir::new();
+        tall_diff_fixture(&dir.0, WideSide::New);
+        let (tab, cx) = hosted_diff(cx, dir.0.clone(), true);
+        assert_bar_drag_on_a_diff(
+            cx,
+            "changes-split-right-horizontal-bar-track",
+            "changes-split-new-content",
+            |cx| tab.read_with(&cx.cx, |tab, _| tab.split_right_x),
+        );
+        assert_eq!(
+            tab.read_with(&cx.cx, |tab, _| tab.split_left_x),
+            px(0.0),
+            "the right bar leaves the left side where it was"
         );
     }
 
@@ -8269,14 +8422,11 @@ mod tests {
                 unified_width_dirty: true,
                 unified_measured_with: None,
                 number_cell: NumberProbe::default(),
-                unified_bar_state: HorizontalBarState::default(),
                 split_left_x: px(0.0),
                 split_right_x: px(0.0),
                 split_left_max_width: px(0.0),
                 split_right_max_width: px(0.0),
                 split_viewport: px(0.0),
-                split_left_bar_state: HorizontalBarState::default(),
-                split_right_bar_state: HorizontalBarState::default(),
                 annotations: Vec::new(),
                 annotation_views: Rc::default(),
                 open_threads: Rc::default(),
@@ -8743,14 +8893,11 @@ mod tests {
             unified_width_dirty: true,
             unified_measured_with: None,
             number_cell: NumberProbe::default(),
-            unified_bar_state: HorizontalBarState::default(),
             split_left_x: px(0.0),
             split_right_x: px(0.0),
             split_left_max_width: px(0.0),
             split_right_max_width: px(0.0),
             split_viewport: px(0.0),
-            split_left_bar_state: HorizontalBarState::default(),
-            split_right_bar_state: HorizontalBarState::default(),
             annotations: Vec::new(),
             annotation_views: Rc::default(),
             open_threads: Rc::default(),

@@ -199,13 +199,6 @@ pub struct SirioColors {
     /// of [`SirioColors::title_text`], kept as its own token so that tuning one
     /// cannot move the other.
     pub turn_tick_active: Hsla,
-    /// The value on a select's closed face (the worktree picker's). The value of
-    /// [`SirioColors::title_text`], kept as its own token so that tuning one cannot
-    /// move the other.
-    pub select_value_text: Hsla,
-    /// The fill of a select's closed face. Unlike `ely.sunken`, which holds the
-    /// same tone while the window is opaque, it is never faded by translucency.
-    pub field_fill: Hsla,
     /// The fill of a composer chip that is switched on (the Fast-mode chip).
     /// The value of [`SirioColors::solid`] for every base except Argilla and
     /// Grafite.
@@ -239,7 +232,7 @@ pub struct SirioColors {
 
 impl SirioColors {
     /// Every field with its name, in declaration order.
-    pub fn named(&self) -> [(&'static str, Hsla); 35] {
+    pub fn named(&self) -> [(&'static str, Hsla); 33] {
         [
             ("canvas", self.canvas),
             ("frame_surface", self.frame_surface),
@@ -264,8 +257,6 @@ impl SirioColors {
             ("diff_del_bg", self.diff_del_bg),
             ("title_text", self.title_text),
             ("turn_tick_active", self.turn_tick_active),
-            ("select_value_text", self.select_value_text),
-            ("field_fill", self.field_fill),
             ("toggle_on_fill", self.toggle_on_fill),
             ("toggle_on_label", self.toggle_on_label),
             ("settings_card", self.settings_card),
@@ -501,8 +492,6 @@ pub struct Radii {
     pub agent_tile: Pixels,
     /// The box a tool run is drawn in (10px).
     pub tool_run_box: Pixels,
-    /// The closed face of a select (8px).
-    pub select_trigger: Pixels,
     /// A settings section card (12px).
     pub settings_card: Pixels,
 }
@@ -532,7 +521,6 @@ impl Default for Radii {
             launcher_tile: px(10.0), // bezel panel_radius()
             agent_tile: px(10.0), // bezel panel_radius()
             tool_run_box: px(10.0), // bezel panel_radius()
-            select_trigger: px(8.0), // bezel button_radius()
             settings_card: px(12.0), // bezel surface_radius()
         }
     }
