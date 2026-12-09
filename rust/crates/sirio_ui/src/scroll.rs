@@ -215,6 +215,10 @@ enum Along {
 /// bar is up, [`request_frame_when_geometry_moves`] does the same for a box that resizes or
 /// content that grows under it. A scroll the owner keeps has no box to watch: its owner's own
 /// frames draw the bar, and Ely's bar asks for one more when the model moves under it.
+///
+/// The track takes a press in its whole height, so a row of the surface's content that lies under
+/// it is clickable only above it. A surface whose last row must stay clear of the track pads its
+/// bottom by [`clearance_for_horizontal_bar`].
 #[derive(IntoElement)]
 pub(crate) struct HorizontalBar {
     id: SharedString,
@@ -240,6 +244,34 @@ pub(crate) fn horizontal_bar_over(
     }
 }
 
+/// How tall a [`HorizontalBar`]'s track is: twice the theme's scrollbar thickness.
+fn horizontal_track(window: &Window, cx: &App) -> Pixels {
+    cx.theme()
+        .scrollbar_thickness()
+        .to_pixels(window.rem_size())
+        * 2.0
+}
+
+/// How far the bottom of a scroll box's content must stay clear of the box's bottom edge so that
+/// its last row ends above the track of a [`horizontal_bar`] over `handle`: the track's height
+/// while the content overflows sideways, which is when the bar is drawn, and nothing while it
+/// does not, so a box with no bar has no blank strip.
+///
+/// Pad the content's bottom by it, inside what scrolls, so that the end of the scroll leaves the
+/// last row above the track. It reads the handle as the bar does, from the geometry the previous
+/// frame left, so a pad and a bar built in one render come and go together.
+pub(crate) fn clearance_for_horizontal_bar(
+    handle: &ScrollHandle,
+    window: &Window,
+    cx: &App,
+) -> Pixels {
+    if overflows(handle, Axis::Horizontal) {
+        horizontal_track(window, cx)
+    } else {
+        px(0.0)
+    }
+}
+
 impl RenderOnce for HorizontalBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (source, watched) = match self.along {
@@ -262,11 +294,7 @@ impl RenderOnce for HorizontalBar {
             }
             Along::Model(model) => (ScrollSource::Model(model), None),
         };
-        let track = cx
-            .theme()
-            .scrollbar_thickness()
-            .to_pixels(window.rem_size())
-            * 2.0;
+        let track = horizontal_track(window, cx);
         let selector = format!("{}-track", self.id);
         div()
             .debug_selector(move || selector.clone())

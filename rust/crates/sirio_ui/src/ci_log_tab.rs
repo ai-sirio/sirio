@@ -462,7 +462,7 @@ impl Render for CiLogTab {
             .bg(theme.ely.bg)
             .text_color(theme.ely.fg)
             .child(self.render_toolbar(&theme, &entity))
-            .child(self.render_body(&theme, &entity))
+            .child(self.render_body(&theme, &entity, window, cx))
     }
 }
 
@@ -521,7 +521,13 @@ impl CiLogTab {
             .into_any_element()
     }
 
-    fn render_body(&self, theme: &Theme, entity: &gpui::Entity<Self>) -> AnyElement {
+    fn render_body(
+        &self,
+        theme: &Theme,
+        entity: &gpui::Entity<Self>,
+        window: &Window,
+        cx: &gpui::App,
+    ) -> AnyElement {
         let panel = || div().p(px(12.0)).flex().flex_col().gap(px(8.0));
         if let Some(text) = &self.unreachable {
             return self.render_failure(text.clone(), true, entity);
@@ -568,6 +574,10 @@ impl CiLogTab {
             .max_by_key(|(_, line)| loaded.doc.lines[**line].text.len())
             .map(|(row, _)| row);
         let view = entity.clone();
+        let handle = self.scroll.0.borrow().base_handle.clone();
+        // While the lines overflow sideways their bar's track lies over the bottom of the pane and
+        // takes the presses there: the lines end above it, the pad being part of what scrolls.
+        let clear_of_bar = crate::scroll::clearance_for_horizontal_bar(&handle, window, cx);
         let list = uniform_list("ci-log-lines", rows.len(), move |range, _window, cx| {
             let tab = view.read(cx);
             let theme = Theme::get(cx).clone();
@@ -581,10 +591,10 @@ impl CiLogTab {
         .with_width_from_item(longest)
         .track_scroll(&self.scroll)
         .size_full()
+        .pb(clear_of_bar)
         .font_family(theme.typography.code_family)
         .text_size(theme.typography.scaled(12.0))
         .line_height(row_height(theme));
-        let handle = self.scroll.0.borrow().base_handle.clone();
         body.child(div().flex_1().min_h(px(0.0)).relative()
             .child(list)
             .child(crate::scroll::bar("ci-log-bar", &handle))
@@ -638,19 +648,25 @@ impl CiLogTab {
 mod tests {
     use super::*;
     use crate::text_selection::testing;
-    use gpui::TestAppContext;
+    use gpui::{TestAppContext, VisualTestContext};
 
-    /// A press that starts on the log's sideways bar, and the drag after it, scroll the lines
-    /// and start no text selection: the bar is the track's, never the log's text. The thumb is
-    /// pressed over the last row's text, and the pointer wanders up over the first line during
-    /// the drag, as a hand does.
-    #[gpui::test]
-    async fn a_drag_on_the_sideways_bar_scrolls_the_log_and_selects_nothing(
-        cx: &mut TestAppContext,
-    ) {
-        let log: String = (0..60)
+    /// Sixty rows, each wider than the pane.
+    fn wide_log() -> String {
+        (0..60)
             .map(|row| format!("line {row:03} {}\n", "x".repeat(300)))
-            .collect();
+            .collect()
+    }
+
+    /// Sixty rows that all fit the pane sideways.
+    fn narrow_log() -> String {
+        (0..60).map(|row| format!("line {row:03} short\n")).collect()
+    }
+
+    /// A tab holding the loaded, complete `log`, drawn until its bars have settled.
+    fn drawn_log(
+        cx: &mut TestAppContext,
+        log: String,
+    ) -> (gpui::Entity<CiLogTab>, &mut VisualTestContext) {
         cx.update(crate::ely::init);
         let (tab, _, cx) = testing::host(cx, move |_, _| {
             let reference = ChangeRef {
@@ -684,13 +700,96 @@ mod tests {
             });
         }
         cx.run_until_parked();
+        (tab, cx)
+    }
 
-        // Scrolled to its end the log has its last row against the bottom edge, under the bar's
-        // track: the thumb is pressed on a line of text.
+    /// The sideways bar's track takes a press in its whole height, so a row lying under it is
+    /// clickable only above the track and covered the rest. Scrolled to its end, a log wider
+    /// than the pane therefore keeps its last row's text clear of the track: it ends where the
+    /// track begins, with no blank strip left between them.
+    #[gpui::test]
+    async fn a_log_wider_than_the_pane_ends_with_its_last_row_above_the_sideways_bar(
+        cx: &mut TestAppContext,
+    ) {
+        let (tab, cx) = drawn_log(cx, wide_log());
         let lines = cx
             .debug_bounds("ci-log-lines")
             .expect("the log's lines are drawn");
         testing::wheel_to_end(cx, lines.center());
+        let track = cx
+            .debug_bounds("ci-log-horizontal-bar-track")
+            .expect("lines wider than the pane show a horizontal bar");
+        let text = cx
+            .debug_bounds("ci-log-line-text")
+            .expect("the last row's text is drawn");
+
+        assert_eq!(
+            tab.read_with(&cx.cx, |tab, _| tab.scroll.is_scrolled_to_end()),
+            Some(true),
+            "the wheel did not take the log to its end, so the row below is not its last"
+        );
+        assert!(
+            text.bottom() <= track.top() + px(0.5),
+            "the last row's text {text:?} reaches into the sideways bar's track {track:?}"
+        );
+        assert!(
+            (track.top() - text.bottom()).abs() <= px(0.5),
+            "the last row ends {:?} above the track: the strip kept clear is taller than the track",
+            track.top() - text.bottom()
+        );
+    }
+
+    /// With nothing to scroll sideways no bar is drawn, and no strip is kept for it: scrolled
+    /// to its end the log has its last row against the bottom edge of its lines, as it did
+    /// before the bar kept a strip clear.
+    #[gpui::test]
+    async fn a_log_that_fits_the_pane_sideways_keeps_no_strip_clear_at_its_end(
+        cx: &mut TestAppContext,
+    ) {
+        let (tab, cx) = drawn_log(cx, narrow_log());
+        let lines = cx
+            .debug_bounds("ci-log-lines")
+            .expect("the log's lines are drawn");
+        testing::wheel_to_end(cx, lines.center());
+        let text = cx
+            .debug_bounds("ci-log-line-text")
+            .expect("the last row's text is drawn");
+
+        assert!(
+            cx.debug_bounds("ci-log-horizontal-bar-track").is_none(),
+            "the premise: short lines draw no sideways bar"
+        );
+        assert_eq!(
+            tab.read_with(&cx.cx, |tab, _| tab.scroll.is_scrolled_to_end()),
+            Some(true),
+            "the wheel did not take the log to its end, so the row below is not its last"
+        );
+        assert!(
+            (lines.bottom() - text.bottom()).abs() <= px(0.5),
+            "the last row ends {:?} above the bottom edge of the lines: a strip is kept clear \
+             for a bar that is not drawn",
+            lines.bottom() - text.bottom()
+        );
+    }
+
+    /// A press that starts on the log's sideways bar, and the drag after it, scroll the lines
+    /// and start no text selection: the bar is the track's, never the log's text. The log is
+    /// half a row short of its end, where the last row's text still lies under the track: the
+    /// thumb is pressed on a line of text, and the pointer wanders up over the first line
+    /// during the drag, as a hand does.
+    #[gpui::test]
+    async fn a_drag_on_the_sideways_bar_scrolls_the_log_and_selects_nothing(
+        cx: &mut TestAppContext,
+    ) {
+        let (tab, cx) = drawn_log(cx, wide_log());
+
+        // At its very end the log keeps its last row clear of the track, so the press would land
+        // on blank space. Half a row up from the end, the last row's text lies under the track.
+        let lines = cx
+            .debug_bounds("ci-log-lines")
+            .expect("the log's lines are drawn");
+        testing::wheel_to_end(cx, lines.center());
+        testing::wheel(cx, lines.center(), px(9.0));
         let track = cx
             .debug_bounds("ci-log-horizontal-bar-track")
             .expect("lines wider than the pane show a horizontal bar");
