@@ -587,8 +587,10 @@ impl CiLogTab {
             &handle, row_height(theme), window, cx,
         );
         // A log at its end when the bar comes in stays at its end: the rows that come with it would
-        // otherwise leave the last line under the track until the next wheel. Only the frame
-        // that adds them asks, and a scroll already pending (a jump to the first error) is kept.
+        // otherwise leave the last line under the track until the next wheel. Only the frame that
+        // adds them asks, and not while a scroll is still pending in it (a jump to the first error
+        // made in that same frame). A jump applied in an earlier frame is not remembered: if it
+        // left the log at its end and the rows arrive later, the log moves to the new end.
         if blank_rows > self.blank_rows.replace(blank_rows)
             && self.scroll.is_scrolled_to_end() == Some(true)
             && self.scroll.0.borrow().deferred_scroll_to_item.is_none()
@@ -668,16 +670,21 @@ mod tests {
     use crate::text_selection::testing;
     use gpui::{TestAppContext, VisualTestContext};
 
+    /// `count` rows of the same `text` after their number.
+    fn rows_of(count: usize, text: &str) -> String {
+        (0..count)
+            .map(|row| format!("line {row:03} {text}\n"))
+            .collect()
+    }
+
     /// Sixty rows, each wider than the pane.
     fn wide_log() -> String {
-        (0..60)
-            .map(|row| format!("line {row:03} {}\n", "x".repeat(300)))
-            .collect()
+        rows_of(60, &"x".repeat(300))
     }
 
     /// Sixty rows that all fit the pane sideways.
     fn narrow_log() -> String {
-        (0..60).map(|row| format!("line {row:03} short\n")).collect()
+        rows_of(60, "short")
     }
 
     /// `log` as a job's loaded, complete log.
@@ -877,6 +884,58 @@ mod tests {
         assert!(
             text.bottom() <= track.top() + px(0.5),
             "the last row's text {text:?} lies under the sideways bar's track {track:?}"
+        );
+    }
+
+    /// A reader in the middle of the log is not moved when the sideways bar comes in: only a log
+    /// at its end is kept there. Two hundred rows leave room to be half way down.
+    #[gpui::test]
+    async fn a_log_in_the_middle_stays_where_it_is_when_the_sideways_bar_comes_in(
+        cx: &mut TestAppContext,
+    ) {
+        let (tab, cx) = drawn_log(cx, rows_of(200, "short"));
+        let lines = cx
+            .debug_bounds("ci-log-lines")
+            .expect("the log's lines are drawn");
+        testing::wheel(cx, lines.center(), px(-900.0));
+        let state = |cx: &mut VisualTestContext| {
+            tab.read_with(&cx.cx, |tab, _| {
+                (
+                    tab.scroll.is_scrolled_to_end(),
+                    tab.scroll.0.borrow().base_handle.offset().y,
+                )
+            })
+        };
+        let (at_end, offset) = state(cx);
+        assert_eq!(
+            at_end,
+            Some(false),
+            "the premise: the wheel left the log in the middle, not at either end"
+        );
+        assert!(
+            offset <= px(-800.0),
+            "the premise: the log is well below its top, at {offset:?}"
+        );
+
+        tab.update(cx, |tab, cx| {
+            tab.log.finish(Ok(loaded(&rows_of(200, &"x".repeat(300)))));
+            cx.notify();
+        });
+        settle(cx);
+
+        assert!(
+            cx.debug_bounds("ci-log-horizontal-bar-track").is_some(),
+            "the premise: the lines are now wider than the pane and show a horizontal bar"
+        );
+        let (at_end, moved) = state(cx);
+        assert_ne!(
+            at_end,
+            Some(true),
+            "the log was taken to its end when the bar came in"
+        );
+        assert!(
+            (moved - offset).abs() <= px(0.5),
+            "the log moved from {offset:?} to {moved:?} when the bar came in"
         );
     }
 
