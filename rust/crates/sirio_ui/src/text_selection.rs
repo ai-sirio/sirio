@@ -798,8 +798,8 @@ pub(crate) mod testing {
 
     /// One wheel gesture over `over`, far longer than any content, then the frames a scrolling
     /// list needs to settle: it leaves a list scrolled to its end, its last row against the
-    /// viewport's bottom edge (or, for a list that keeps a strip clear for a horizontal bar's
-    /// track, against the top of that strip).
+    /// viewport's bottom edge (or, for a list that ends with blank rows to keep its last row clear
+    /// of a horizontal bar's track, above those rows).
     pub(crate) fn wheel_to_end(cx: &mut VisualTestContext, over: Point<Pixels>) {
         wheel(cx, over, px(-100_000.0));
     }

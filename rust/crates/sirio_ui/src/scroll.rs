@@ -217,8 +217,8 @@ enum Along {
 /// frames draw the bar, and Ely's bar asks for one more when the model moves under it.
 ///
 /// The track takes a press in its whole height, so a row of the surface's content that lies under
-/// it is clickable only above it. A surface whose last row must stay clear of the track pads its
-/// bottom by [`clearance_for_horizontal_bar`].
+/// it is clickable only above it. A list of equal rows whose last row must stay clear of the track
+/// ends with the blank rows [`rows_below_for_horizontal_bar`] counts.
 #[derive(IntoElement)]
 pub(crate) struct HorizontalBar {
     id: SharedString,
@@ -252,24 +252,26 @@ fn horizontal_track(window: &Window, cx: &App) -> Pixels {
         * 2.0
 }
 
-/// How far the bottom of a scroll box's content must stay clear of the box's bottom edge so that
-/// its last row ends above the track of a [`horizontal_bar`] over `handle`: the track's height
-/// while the content overflows sideways, which is when the bar is drawn, and nothing while it
-/// does not, so a box with no bar has no blank strip.
+/// How many blank rows of `row_height` a list of equal rows must end with so that its last real
+/// row ends above the track of a [`horizontal_bar`] over `handle` when the list is scrolled to
+/// its end: the rows that cover the track's height, one while a row is at least as tall as the
+/// track, and none while the content does not overflow sideways, when no bar is drawn.
 ///
-/// Pad the content's bottom by it, inside what scrolls, so that the end of the scroll leaves the
-/// last row above the track. It reads the handle as the bar does, from the geometry the previous
-/// frame left, so a pad and a bar built in one render come and go together.
-pub(crate) fn clearance_for_horizontal_bar(
+/// The rows are part of what scrolls, so every real row is drawn like any other at every offset
+/// (a padding on the list would leave out the rows that start in its strip). It reads the handle
+/// as the bar does, from the geometry the previous frame left, so the rows and a bar built in one
+/// render come and go together.
+pub(crate) fn rows_below_for_horizontal_bar(
     handle: &ScrollHandle,
+    row_height: Pixels,
     window: &Window,
     cx: &App,
-) -> Pixels {
-    if overflows(handle, Axis::Horizontal) {
-        horizontal_track(window, cx)
-    } else {
-        px(0.0)
+) -> usize {
+    if !overflows(handle, Axis::Horizontal) {
+        return 0;
     }
+    let rows = horizontal_track(window, cx) / row_height.max(px(1.0));
+    (rows.ceil() as usize).max(1)
 }
 
 impl RenderOnce for HorizontalBar {
