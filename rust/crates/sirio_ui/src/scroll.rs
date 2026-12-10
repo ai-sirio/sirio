@@ -189,6 +189,10 @@ pub(crate) fn bar_fading(
         .top_0()
         .left_0()
         .size_full()
+        .child(bar_with(id, handle, presence.max(REST_PRESENCE)))
+        // Over the track, not under it: Ely's track blocks the pointer for what lies beneath
+        // it, so a strip under it would see the pointer only on the 2 px it sticks out by, and
+        // the bar would fade under a pointer resting on the thumb. The strip takes no press.
         .child(
             div()
                 .id("bar-hover-strip")
@@ -203,7 +207,6 @@ pub(crate) fn bar_fading(
                     window.refresh();
                 }),
         )
-        .child(bar_with(id, handle, presence.max(REST_PRESENCE)))
         .into_any_element()
 }
 
@@ -244,6 +247,11 @@ fn bar_with(id: impl Into<SharedString>, handle: &ScrollHandle, presence: f32) -
         .into_any_element();
     }
     let selector = id.clone();
+    let track = Scrollbar::new(
+        SharedString::from(format!("{id}-track")),
+        handle,
+        Axis::Vertical,
+    );
     div()
         .debug_selector(move || selector.to_string())
         .absolute()
@@ -251,11 +259,7 @@ fn bar_with(id: impl Into<SharedString>, handle: &ScrollHandle, presence: f32) -
         .right_0()
         .bottom_0()
         .left_0()
-        .child(ely_gpui_component::layout::Scrollbar::new(
-            SharedString::from(format!("{id}-track")),
-            handle,
-            Axis::Vertical,
-        ).presence(presence))
+        .child(track.presence(presence))
         .child(request_frame_when_geometry_moves(handle, Axis::Vertical))
         .into_any_element()
 }

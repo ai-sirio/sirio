@@ -9196,8 +9196,8 @@ mod tests {
     async fn a_faded_scrollbar_can_still_be_grabbed(cx: &mut TestAppContext) {
         let (window, mut cx) = long_list_fixture(cx);
         let grab = bar_thumb_point(&mut cx);
-        cx.simulate_mouse_move(grab, None, Modifiers::none());
-        cx.run_until_parked();
+        // No move onto the thumb first: a pointer on the bar holds it up, and the press would
+        // then take a bar drawn in full rather than the idle one this is about.
         cx.simulate_mouse_down(grab, gpui::MouseButton::Left, Modifiers::none());
         cx.simulate_mouse_move(grab + point(px(0.0), px(8.0)), gpui::MouseButton::Left, Modifiers::none());
         cx.simulate_mouse_move(grab + point(px(0.0), px(16.0)), gpui::MouseButton::Left, Modifiers::none());
