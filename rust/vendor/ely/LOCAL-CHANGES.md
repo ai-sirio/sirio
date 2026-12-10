@@ -423,19 +423,27 @@ Outcomes:
     edge from under a very fast click.
 - Click, not press, the option list: `forms/options.rs` `Popup`, the floating list that `Select` (the
   font in Settings, the merge method of a change request), `Combobox`, `MultiSelect`, `TagInput`,
-  `MaskedInput`, `Suggestions` and `SearchInput`'s recent searches all draw
-  (`forms/{select,combobox,multi,tags,masked,mention,search}.rs`), picks a row when the left button is
+  `MaskedInput`, `Suggestions` (drawn by ely-chat's `PromptInput` and ely-documents' `suggest::offers`) and
+  `SearchInput`'s recent searches all draw (`forms/{select,combobox,multi,tags,masked,mention,search}.rs`), and
+  that `listing()` also gives `TreeSelect` (`lists/tree/select.rs`), the tab overflow menu (`navigation/overflow.rs`
+  `list_button`, used by `EditorTabs`) and `Breadcrumb` (`navigation/breadcrumb.rs`), picks a row when the left button is
   pressed and released over it, not when it goes down: Enzo's rule of 2026-12-10 again, in the menus'
   shape. The row keeps its `on_mouse_down(MouseButton::Left, ..)` with `prevent_default` and
-  `stop_propagation` (focus stays where it was, and the trigger's press handler under the list does not
-  run) and the pick moves to `.on_click(..)` on the same element. The row now publishes an accessibility
+  `stop_propagation` (focus stays where it was, and no bubbling handler under the list, the trigger's
+  among them, runs; capture-phase listeners such as an outside-press test still see the press) and the
+  pick moves to `.on_click(..)` on the same element. Of these Sirio draws only `Select`. The row now publishes an accessibility
   Click, as the menu rows do. The list closes on an outside press through `on_mouse_down_out` on its own
   element, the box it paints, so there is no wrapper narrower than the list and the box mismatch of the
   chat context menus (above) cannot arise here; a press that lets go away from a row leaves the list
   open. Untouched: the trigger, which still toggles on its press, and the keyboard. `forms/options.rs`
   differs from upstream here, and `forms/mention.rs` in one doc line ("Enter or a click picks"). Already
   on a click, so unchanged: `ListBox`, the list select of `lists/select.rs`, the editor's
-  `CompletionMenu` and Sirio's own summarizer picker.
+  `CompletionMenu` and Sirio's own summarizer picker. As for the menus: row ids are by index
+  (`("option", ix)`), so a list refiltered between the press and the release (a `Combobox`, a `TagInput`
+  or mentions while typing) picks the row now at that index; the list's opening slide (`NUDGE`, 4 px over
+  120 ms) can move a row's edge from under a very fast click; and the accessibility Click presses the node's
+  centre, which for a row scrolled out of a long list lies outside it, so the list closes and nothing is
+  picked. None of these reaches Sirio's two lists, fixed at 7 and 3 rows.
 
 Outcomes:
 
@@ -471,8 +479,8 @@ Outcomes:
   code at the first assertion (the press picked Geist), and red when `on_click` is swapped for
   `on_mouse_up` at the second (the release picked RedHat). The existing tests that open a list and click a
   row (`forms/tests/choices.rs`, `press_the_foot` for `Select`, `Combobox` and `MultiSelect`) stayed
-  green unchanged. The merge method select has no test of its own: no fixture draws the merge strip, and
-  its handler is this one.
+  green unchanged. No test clicks the merge method select: no `#[test]` fixture draws the merge strip, and
+  the forge E2E draws it but picks the method through the control socket. Its handler is this one.
 
 ### Tabs (row 84)
 

@@ -291,8 +291,8 @@ frames above.
   the worktree-close menu's header in Ely's heading style, Ely's panel shadow, and the hovered or key-marked row is Ely's.
   Frames: `sidebar-view-menu`, `sidebar-add-project-menu`, `sidebar-worktree-close-menu`, `tab-context-menu`.
 - **Pick on click**: as merged, a row of a converted menu ran when the button went down. After the merge every Ely menu
-  Sirio draws picks on click, the chat's menus and pickers too, which picked on press before this project (see Known
-  behaviour differences).
+  and option list Sirio draws picks on click, the chat's menus and pickers and the Select of the Font setting and of the
+  merge method too, which picked on press before this project (see Known behaviour differences).
 - **Menus close at once**, with no 100 ms fade, and near the window's edge they shift to stay inside instead of opening the
   other way. A still frame cannot show either.
 
@@ -315,19 +315,22 @@ the merge, and the follow-up branch `fix/ely-product-calls` carries the outcomes
   the bar, from +172 to +887 ms after the click); and the bar still up 2.2 s after the pointer came to rest on its thumb,
   red on `bin-before` (the binaries from before this project), shown with a scratch copy of the script that skips step 4's
   three checks of the view menu's leading slot, which the old menu cannot pass.
-- **Every Ely menu Sirio draws picks on click.** As merged, a row of Ely's menus ran when the button went down: the worktree picker's
+- **Every Ely menu and option list Sirio draws picks on click.** As merged, a row of Ely's menus ran when the button went down: the worktree picker's
   (the old combobox picked on click) and the tab context menu's, Close, Close Others and Close to the Right among them,
   while the "+" menu on the same strip picked on release; the chat's menus and pickers already picked on press. Enzo's
   call: one rule, the click. `bc31beca2` moves the action of `MenuPanel`'s rows, of the rows Ely hosts (the worktree
   picker's among them) and of menu buttons to the click, and keeps the press the menu's: a press slid off a row and let go
   elsewhere, or over another row, runs nothing. Enter is unchanged. A host's outside-press listener runs in the capture
   phase, so its box must cover the whole panel: the chat's composer and transcript menus measured 160 px around a 200 px
-  panel and lost the click on a row's right 40 px, and `4e179034f` widens their box. Tests, each red before its change:
+  panel and lost the click on a row's right 40 px, and `4e179034f` widens their box. `17de663dc` does the same for the
+  option list of Ely's Select (the Font in Settings → Appearance, a change request's merge method), whose rows picked
+  on the press; `test-font-setting-e2e.sh` was not run on it, since it runs `sirioctl` out of `rust/target`. Tests, each red before its change:
   `tab_bar::tests::a_tab_command_pressed_and_released_elsewhere_runs_nothing`,
   `worktree_picker::tests::a_row_pressed_and_released_elsewhere_picks_nothing`, ely-core's
   `a_button_pressed_and_released_elsewhere_runs_nothing`, `a_click_near_the_right_edge_of_a_composer_context_row_runs_it`
   and `a_click_near_the_right_edge_of_a_transcript_context_row_runs_it`; and
-  `a_press_on_one_composer_context_row_let_go_over_another_runs_neither`, which goes red with a run on the release.
+  `a_press_on_one_composer_context_row_let_go_over_another_runs_neither`, which goes red with a run on the release, and
+  `settings::tests::a_font_picks_on_a_click_not_on_a_press`, red on the press and on a run on the release.
   `rust/vendor/ely/LOCAL-CHANGES.md` ("Click, not press") lists what else the click brings with it.
 - **Ctrl+N and Ctrl+P** no longer move between the rows of the worktree picker (they were the old combobox's bindings).
 - **Escape in the worktree picker** is now handled by a bubbling key handler behind the window's capture phase. It is low

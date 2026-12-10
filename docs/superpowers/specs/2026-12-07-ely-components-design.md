@@ -402,7 +402,8 @@ outcomes. Where this document says otherwise above, these hold:
   drag and by the pointer on the bar), because Ely's `Scrollbar::auto` flashed the bar each time its list came back. Its
   hover strip now lies over Ely's track. The sidebar line of "What the user sees change" no longer holds.
 - **Menus pick on click.** Every row and button of an Ely menu, `MenuPanel`'s and the ones Ely hosts, runs on the click,
-  not the press; the press stays the menu's. Only Ely's pie menu, which Sirio does not draw, still runs on the press. A host's outside-press box must cover the whole panel, since it sees the
+  not the press; the press stays the menu's. The rows of Ely's forms option list (Select's, in the Font setting and the merge method) pick on the click too. Only
+  Ely's pie menu, which Sirio does not draw, still runs on the press. A host's outside-press box must cover the whole panel, since it sees the
   press in the capture phase. "`MenuPanel` rows run `on_click` on press" and "they pick on press" above no longer hold.
 - **The CI log clears Ely's track.** While it overflows sideways, the log ends with blank rows that cover the track, so its
   last row lies above it when scrolled to the end.

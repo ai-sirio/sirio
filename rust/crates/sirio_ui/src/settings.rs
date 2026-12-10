@@ -7869,8 +7869,8 @@ mod tests {
 
     /// The Font list picks on a click, as every menu does: a press on a row that slides off and
     /// lets go elsewhere, or over another row, picks nothing and leaves the list open, and the
-    /// same row clicked, at the list's right edge (past the trigger when the list is the wider),
-    /// picks.
+    /// same row clicked near the list's right edge picks. (The list closes on an outside press
+    /// through its own painted box, so no host box narrower than the list can steal that click.)
     #[gpui::test]
     async fn a_font_picks_on_a_click_not_on_a_press(cx: &mut gpui::TestAppContext) {
         cx.update(Theme::init);
