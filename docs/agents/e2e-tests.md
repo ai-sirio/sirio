@@ -1045,7 +1045,14 @@ Scripts/Tests/test-zed-layout-e2e.sh   # -> prints "ZED LAYOUT E2E OK"
 # a vertical run of 30 px or more of one colour that is not the strip's ground
 # (the thumb), the faded frame (2.2 s later) holds no 30 px run of it in that column, and
 # the list body is the same in both (it fails when no bar is drawn, or when the bar
-# is drawn only in the faded frame). Step 12 sets the interface font to 18 (the app
+# is drawn only in the faded frame). The view is then switched to Sessions and back through the
+# title menu, and the click on the Projects row is followed at once by a burst of captures
+# spanning 3.5 s: every frame of it that shows the Projects list again, at the offset the wheel
+# left it at, holds no 30 px run of the thumb's colour in the thumb's column (the bar does not
+# flash when its list comes back, as Ely's Scrollbar::auto did for about 1.2 s; a burst with no
+# such frame fails as inconclusive). The pointer then rests on the thumb for 2.2 s with no wheel
+# turn: the strip still holds a run of 30 px or more off the faded frame's ground (the bar stays
+# up under the pointer), no hover card has opened and the list has not moved. Step 12 sets the interface font to 18 (the app
 # is quit, appearance.uiFontSize written to its database, and relaunched), adds a
 # fourth project of 40 worktrees, checks that a card is 36 px high, and turns the
 # wheel until the list is scrolled past where the old row-height sum (a card counted
