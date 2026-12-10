@@ -22920,6 +22920,57 @@ two"
         );
     }
 
+    /// A row runs on a click, not on a release over it: a press on one row let go over another
+    /// runs neither, and the menu stays open for the click that follows.
+    #[gpui::test]
+    async fn a_press_on_one_composer_context_row_let_go_over_another_runs_neither(
+        cx: &mut TestAppContext,
+    ) {
+        let (chat, cx) = chat_view(cx, &["plain"]);
+        pump_chat_until(cx, &chat, |chat| chat.client.is_some());
+        chat.update(cx, |chat, _| configure_test_chat(chat));
+        refresh_frame(cx);
+        cx.cx
+            .write_to_clipboard(ClipboardItem::new_string("pasted text".into()));
+        let input = cx
+            .debug_bounds("composer-input")
+            .expect("the field is drawn");
+        right_click(cx, input.center());
+        let centre = |cx: &mut VisualTestContext, selector: &'static str| {
+            cx.debug_bounds(selector)
+                .unwrap_or_else(|| panic!("{selector} is offered"))
+                .center()
+        };
+        let (copy, paste) = (
+            centre(cx, "composer-context-copy"),
+            centre(cx, "composer-context-paste"),
+        );
+
+        press_and_release(cx, copy, paste);
+        assert_eq!(
+            chat.read_with(&cx.cx, |chat, _| chat.draft_text()),
+            "",
+            "a press on Copy let go over Paste pasted"
+        );
+        press_and_release(cx, paste, copy);
+        assert_eq!(
+            chat.read_with(&cx.cx, |chat, _| chat.draft_text()),
+            "",
+            "a press on Paste let go over Copy pasted"
+        );
+        assert!(
+            cx.debug_bounds("composer-context-menu").is_some(),
+            "a press let go over another row leaves the menu open"
+        );
+
+        press_and_release(cx, paste, paste);
+        assert_eq!(
+            chat.read_with(&cx.cx, |chat, _| chat.draft_text()),
+            "pasted text",
+            "the click that follows still pastes"
+        );
+    }
+
     /// Paste with a picture on the clipboard attaches it exactly like the
     /// "+" picker does, and Send carries that attachment to the agent as an
     /// ACP image block — the fixture names every block it received back.
