@@ -7844,4 +7844,93 @@ mod tests {
             first_provider.origin.y
         );
     }
+
+    /// Presses at `press`, moves to `release` and lets go there, drawing a frame after each
+    /// step as a display does: a list that shut on the press shows so before the release.
+    fn press_and_release(
+        cx: &mut VisualTestContext,
+        press: gpui::Point<gpui::Pixels>,
+        release: gpui::Point<gpui::Pixels>,
+    ) {
+        let frame = |cx: &mut VisualTestContext| {
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            cx.run_until_parked();
+        };
+        cx.simulate_mouse_move(press, None, Modifiers::none());
+        cx.simulate_mouse_down(press, gpui::MouseButton::Left, Modifiers::none());
+        frame(cx);
+        if release != press {
+            cx.simulate_mouse_move(release, gpui::MouseButton::Left, Modifiers::none());
+            frame(cx);
+        }
+        cx.simulate_mouse_up(release, gpui::MouseButton::Left, Modifiers::none());
+        frame(cx);
+    }
+
+    /// The Font list picks on a click, as every menu does: a press on a row that slides off and
+    /// lets go elsewhere, or over another row, picks nothing and leaves the list open, and the
+    /// same row clicked, at the list's right edge (past the trigger when the list is the wider),
+    /// picks.
+    #[gpui::test]
+    async fn a_font_picks_on_a_click_not_on_a_press(cx: &mut gpui::TestAppContext) {
+        cx.update(Theme::init);
+        cx.update(crate::ely::init);
+        let window =
+            cx.add_window(|_window, cx| Settings::with_snapshot(cx, SettingsSnapshot::default()));
+        let settings = window.root(cx).expect("the settings view");
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        cx.simulate_resize(gpui::size(px(1100.0), px(600.0)));
+        cx.run_until_parked();
+        let appearance = cx
+            .debug_bounds("settings-category-Appearance")
+            .expect("Appearance category is offered");
+        cx.simulate_click(appearance.center(), Modifiers::none());
+        cx.run_until_parked();
+
+        let trigger = cx
+            .debug_bounds("appearance-font")
+            .expect("the Font select is drawn");
+        press_and_release(&mut cx, trigger.center(), trigger.center());
+        let list = cx
+            .debug_bounds("option-list")
+            .expect("a click on the trigger opens the list");
+        let last = *FontPair::ALL.last().expect("the pairs");
+        assert_ne!(last, FontPair::DEFAULT, "the last row is a change of font");
+        let row = gpui::point(list.right() - px(6.0), list.bottom() - px(10.0));
+        let corner = gpui::point(px(1090.0), px(590.0));
+
+        press_and_release(&mut cx, row, corner);
+        assert_eq!(
+            settings.read_with(&cx, |settings, _| settings.font_pair),
+            FontPair::DEFAULT,
+            "a press that let go away from the row picked it"
+        );
+        assert!(
+            cx.debug_bounds("option-list").is_some(),
+            "the list stays open after a press that let go elsewhere"
+        );
+
+        let middle = gpui::point(list.right() - px(6.0), list.center().y);
+        press_and_release(&mut cx, row, middle);
+        assert_eq!(
+            settings.read_with(&cx, |settings, _| settings.font_pair),
+            FontPair::DEFAULT,
+            "a press on one row that let go over another picked one of them"
+        );
+        assert!(
+            cx.debug_bounds("option-list").is_some(),
+            "the list stays open after a press that let go over another row"
+        );
+
+        press_and_release(&mut cx, row, row);
+        assert_eq!(
+            settings.read_with(&cx, |settings, _| settings.font_pair),
+            last,
+            "a click on the row picks it"
+        );
+        assert!(
+            cx.debug_bounds("option-list").is_none(),
+            "the list closes on the pick"
+        );
+    }
 }

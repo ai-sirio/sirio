@@ -46,7 +46,9 @@ describes is a review by hand.
 - `crates/ely-core/icons/shield-off.svg`
 - `crates/ely-core/src/feedback/messages.rs`
 - `crates/ely-core/src/forms/input.rs`
+- `crates/ely-core/src/forms/mention.rs`
 - `crates/ely-core/src/forms/mod.rs`
+- `crates/ely-core/src/forms/options.rs`
 - `crates/ely-core/src/forms/text/actions.rs`
 - `crates/ely-core/src/forms/text/edit.rs`
 - `crates/ely-core/src/forms/text/element.rs`
@@ -419,6 +421,21 @@ Outcomes:
     row now at that index.
   - A hosted submenu's opening slide (`NUDGE`, 4 px over `FAST`, 120 ms, `menu.rs`) can move a row's
     edge from under a very fast click.
+- Click, not press, the option list: `forms/options.rs` `Popup`, the floating list that `Select` (the
+  font in Settings, the merge method of a change request), `Combobox`, `MultiSelect`, `TagInput`,
+  `MaskedInput`, `Suggestions` and `SearchInput`'s recent searches all draw
+  (`forms/{select,combobox,multi,tags,masked,mention,search}.rs`), picks a row when the left button is
+  pressed and released over it, not when it goes down: Enzo's rule of 2026-12-10 again, in the menus'
+  shape. The row keeps its `on_mouse_down(MouseButton::Left, ..)` with `prevent_default` and
+  `stop_propagation` (focus stays where it was, and the trigger's press handler under the list does not
+  run) and the pick moves to `.on_click(..)` on the same element. The row now publishes an accessibility
+  Click, as the menu rows do. The list closes on an outside press through `on_mouse_down_out` on its own
+  element, the box it paints, so there is no wrapper narrower than the list and the box mismatch of the
+  chat context menus (above) cannot arise here; a press that lets go away from a row leaves the list
+  open. Untouched: the trigger, which still toggles on its press, and the keyboard. `forms/options.rs`
+  differs from upstream here, and `forms/mention.rs` in one doc line ("Enter or a click picks"). Already
+  on a click, so unchanged: `ListBox`, the list select of `lists/select.rs`, the editor's
+  `CompletionMenu` and Sirio's own summarizer picker.
 
 Outcomes:
 
@@ -446,6 +463,16 @@ Outcomes:
   `chat::tests::a_press_on_one_composer_context_row_let_go_over_another_runs_neither` (a press on one
   row let go over another runs neither; red when `MenuPanel`'s `on_click` is swapped for
   `on_mouse_up`).
+- Click, not press, the option list: re-decided against upstream. Proof (ran): `sirio_ui`
+  `settings::tests::a_font_picks_on_a_click_not_on_a_press`, the Font select through the Settings window
+  (`cd rust && cargo nextest run -p sirio_ui a_font_picks_on_a_click_not_on_a_press`): a press on the last
+  row let go in the window's corner, and one let go over another row, pick nothing and leave the list
+  open, and a click on the last row, at the list's right edge, picks and closes it. Red on the press-pick
+  code at the first assertion (the press picked Geist), and red when `on_click` is swapped for
+  `on_mouse_up` at the second (the release picked RedHat). The existing tests that open a list and click a
+  row (`forms/tests/choices.rs`, `press_the_foot` for `Select`, `Combobox` and `MultiSelect`) stayed
+  green unchanged. The merge method select has no test of its own: no fixture draws the merge strip, and
+  its handler is this one.
 
 ### Tabs (row 84)
 
@@ -1343,7 +1370,8 @@ All 24 verified against the vendored sources (this directory), not against the c
 - Row 188 (submenu hover intent, flip left, occlusion): taken (`menus/aim.rs`, `mod aim`).
 - Row 189 (`Menu::buttons` rows): taken (`menus/model.rs:195`); Sirio builds none.
 - Row 190 (the manual `ContextMenu` mode, its `Styled` impl): taken (`menus/hosts.rs:293,305`).
-- Row 191 (the floating option list occludes the wheel): taken (`forms/options.rs:204`).
+- Row 191 (the floating option list occludes the wheel): taken (`forms/options.rs:204`); the file differs
+  from upstream since the list picks on a click (see Menus).
 - Row 192 (comments only): taken.
 - Row 193 (code colours per language): taken (`forms/syntax.rs`).
 - Row 194 (i18n, documents, git, typewriter, `BlockEditor`, `Retired`, `Held`): all vendored, none used.
