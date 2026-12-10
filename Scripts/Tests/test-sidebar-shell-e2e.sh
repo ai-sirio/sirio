@@ -1304,11 +1304,11 @@ ctl project add "$BIG" >/dev/null
 wait_for 11 "the third project is listed (after the repo and the plain folder)" "len(P) == 3" 30
 # 44 cards of 31 px do not fit in a 1000 px window. The scrollbar is judged on idle frames only,
 # with the pointer off the list (no hover wash in the crops): one taken right after the wheel
-# stopped, one 2.2 s later (the bar holds 900 ms, then fades over 320 ms: Ely's Scrollbar::auto).
-# The list body must be the same in both (it had stopped moving), and it must differ from a frame
-# taken before the wheel (the list overflowed and moved). The bar itself is judged by direction,
-# not by a difference (which a bar drawn only in the faded frame, or a status bloom turning in the
-# strip, would also make): in the visible frame the strip holds a vertical run of at least 30 px of one colour that
+# stopped, one 2.2 s later (the bar holds 900 ms, then fades over 300 ms). The list body must be
+# the same in both (it had stopped moving), and it must differ from a frame taken before the wheel
+# (the list overflowed and moved). The bar itself is judged by direction, not by a difference
+# (which a bar drawn only in the faded frame, or a status bloom turning in the strip, would also
+# make): in the visible frame the strip holds a vertical run of at least 30 px of one colour that
 # is not the strip's ground (the faded frame's most common colour): the thumb, where a bloom is
 # short; and in the faded frame the same column holds no run of 30 px of that colour. The run is
 # found in the visible frame and then asked of the faded one, never the other way round.
@@ -1336,9 +1336,9 @@ for attempt in 1 2 3; do
   # A burst of bare captures right after the wheel, with no work between them: under load the
   # first can still be mid-move, and judging (or counting colours) between captures pushed the
   # settled frame past the bar's hold. The visible frame is the first one the next one matches
-  # in the list body: the list had stopped, inside the bar's 900 ms hold (Ely's idle rule in
-  # Scrollbar::auto, counted from the last frame that moved). Three notches a turn: less for a
-  # loaded debug build to catch up on, and three turns never reach the list's end.
+  # in the list body: the list had stopped, inside the bar's 900 ms hold (scroll::BAR_IDLE,
+  # counted from the last frame that moved). Three notches a turn: less for a loaded debug build
+  # to catch up on, and three turns never reach the list's end.
   window=$(app_window)
   for i in 1 2 3 4; do
     timeout -k 5 20 import -display "$DISPLAY_TARGET" -window "$window" "$OUT_DIR/frames/scrollbar-burst-$i-$TAG.png" \

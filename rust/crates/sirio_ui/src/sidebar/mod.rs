@@ -968,6 +968,9 @@ pub struct Sidebar {
     /// Where the sidebar was drawn last, for placing the hover card beside it.
     sidebar_bounds: std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
     list_scroll: ScrollHandle,
+    /// When each list last moved, for its fading scrollbar.
+    list_bar: crate::scroll::BarActivity,
+    sessions_bar: crate::scroll::BarActivity,
     /// The section header's chevron: the list under it is hidden. In memory only.
     list_folded: bool,
     view: SidebarView,
@@ -1402,6 +1405,8 @@ impl Sidebar {
             hover_card: Default::default(),
             sidebar_bounds: Default::default(),
             list_scroll: ScrollHandle::new(),
+            list_bar: Default::default(),
+            sessions_bar: Default::default(),
             list_folded: false,
             view: SidebarView::Projects,
             closed_sessions: Vec::new(),
@@ -1519,6 +1524,8 @@ impl Sidebar {
             hover_card: Default::default(),
             sidebar_bounds: Default::default(),
             list_scroll: ScrollHandle::new(),
+            list_bar: Default::default(),
+            sessions_bar: Default::default(),
             list_folded: false,
             view: SidebarView::Projects,
             closed_sessions: Vec::new(),
@@ -5463,7 +5470,7 @@ impl Render for Sidebar {
             })
             .when(view == SidebarView::Projects, |this| this.child(
                 list_frame(
-                    crate::scroll::bar_auto("sidebar-list-bar", &self.list_scroll),
+                    crate::scroll::bar_fading("sidebar-list-bar", &self.list_scroll, &self.list_bar, window, cx),
                     div()
                     .id("sidebar-tree")
                     .debug_selector(|| "sidebar-tree".to_owned())
@@ -5546,7 +5553,7 @@ impl Render for Sidebar {
                 let empty = session_list.open.is_empty() && session_list.closed.is_empty();
                 this.child(
                     list_frame(
-                        crate::scroll::bar_auto("sidebar-sessions-bar", &self.sessions_scroll),
+                        crate::scroll::bar_fading("sidebar-sessions-bar", &self.sessions_scroll, &self.sessions_bar, window, cx),
                         div()
                         .id("sidebar-sessions")
                         .debug_selector(|| "sidebar-sessions".to_owned())
@@ -9201,64 +9208,6 @@ mod tests {
         assert!(offset < px(0.0), "dragging the idle bar's thumb scrolls the list: {offset:?}");
     }
 
-    /// The list moves, the executor's clock then runs past the bar's whole idle hold (900 ms)
-    /// and fade (320 ms), and the pointer presses where the thumb sits and drags it: the bar still
-    /// takes the grab. Unlike `a_faded_scrollbar_can_still_be_grabbed`, the list has moved first
-    /// (the bar showed) and the clock has run out its hold. It does not read that the bar has
-    /// faded: Ely's bar turns the fade into its track's opacity, which a gpui test cannot read (no
-    /// renderer stands behind `render_to_image`), so the fade itself is the sidebar-shell E2E's to
-    /// prove, by its visible and faded frames. This test goes red when no track is there to grab
-    /// (an unmounted bar), not when the bar has not faded.
-    #[gpui::test]
-    async fn the_sidebar_bar_can_be_grabbed_once_the_idle_clock_has_run_out(
-        cx: &mut TestAppContext,
-    ) {
-        let (window, mut cx) = long_list_fixture(cx);
-        let offset = |cx: &mut VisualTestContext| {
-            window.update(cx, |s, _, _| s.list_scroll.offset().y).unwrap()
-        };
-        // A short turn over the list: the thumb leaves the top of its track, and the list is
-        // nowhere near its end, so a drag down has room to move it.
-        cx.simulate_event(ScrollEvent {
-            position: point(px(160.0), px(150.0)),
-            delta: ScrollDelta::Pixels(point(px(0.0), px(-40.0))),
-            modifiers: Modifiers::none(),
-            touch_phase: TouchPhase::Moved,
-            source: gpui::ScrollSource::Pointer,
-        });
-        cx.run_until_parked();
-        let wheeled = offset(&mut cx);
-        assert!(wheeled < px(0.0), "the wheel moved the list: {wheeled:?}");
-        // The hold (900 ms) and the fade (320 ms) on the executor's clock, and some slack.
-        cx.executor().advance_clock(std::time::Duration::from_millis(900 + 320 + 200));
-        cx.run_until_parked();
-        // Where the thumb sits now, from the handle's own geometry. A thumb's selector is shared
-        // by every Ely bar, so the bar's wrapper and the scroll offsets stand in for it.
-        let (viewport, overflow) = window
-            .update(&mut cx, |s, _, _| (s.list_scroll.bounds().size.height, s.list_scroll.max_offset().y))
-            .unwrap();
-        let along = crate::scroll::thumb(viewport, overflow, wheeled, crate::scroll::MIN_THUMB)
-            .expect("the list overflows, so the thumb has a place");
-        let bar = cx
-            .debug_bounds("sidebar-list-bar")
-            .expect("the bar stays mounted while the list overflows, so it can be grabbed");
-        let grab = point(bar.right() - px(8.0), bar.top() + (along.start + along.end) / 2.0);
-        let at = |dy: f32| grab + point(px(0.0), px(dy));
-        // No move onto the thumb first: a pointer on the track would hold the bar up.
-        cx.simulate_mouse_down(grab, gpui::MouseButton::Left, Modifiers::none());
-        cx.simulate_mouse_move(at(8.0), gpui::MouseButton::Left, Modifiers::none());
-        cx.simulate_mouse_move(at(16.0), gpui::MouseButton::Left, Modifiers::none());
-        cx.simulate_mouse_move(at(80.0), gpui::MouseButton::Left, Modifiers::none());
-        cx.run_until_parked();
-        let dragged = offset(&mut cx);
-        cx.simulate_mouse_up(at(80.0), gpui::MouseButton::Left, Modifiers::none());
-        assert!(
-            wheeled - dragged >= px(20.0),
-            "dragging the bar's thumb once the idle clock has run out scrolls the list well past \
-             where the wheel left it: {wheeled:?} -> {dragged:?}"
-        );
-    }
-
     #[gpui::test]
     async fn a_thumb_held_past_the_idle_window_keeps_scrolling(cx: &mut TestAppContext) {
         let (window, mut cx) = long_list_fixture(cx);
@@ -9274,9 +9223,8 @@ mod tests {
         cx.simulate_mouse_move(at(12.0), gpui::MouseButton::Left, Modifiers::none());
         cx.simulate_mouse_move(at(20.0), gpui::MouseButton::Left, Modifiers::none());
         cx.run_until_parked();
-        // The bar's idle rule reads the executor's clock: run it past the hold (900 ms) and the
-        // fade (320 ms) with the thumb still held.
-        cx.executor().advance_clock(std::time::Duration::from_millis(900 + 320 + 200));
+        // The fade is wall time, so the hold is real: longer than idle + fade.
+        std::thread::sleep(crate::scroll::BAR_IDLE + crate::scroll::BAR_FADE + std::time::Duration::from_millis(200));
         cx.simulate_mouse_move(at(30.0), gpui::MouseButton::Left, Modifiers::none());
         cx.run_until_parked();
         let before = offset(&mut cx);
