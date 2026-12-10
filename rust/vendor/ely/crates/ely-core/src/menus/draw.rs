@@ -174,13 +174,14 @@ pub(super) fn button(
         .when(item.disabled, |button| button.unavailable(cx))
         .when(!item.disabled, |button| {
             let read = press.clone();
+            // The press is the menu's; the button runs on the click.
             button
                 .cursor_pointer()
-                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                .on_mouse_down(MouseButton::Left, |_, window, cx| {
                     window.prevent_default();
                     cx.stop_propagation();
-                    press(window, cx);
                 })
+                .on_click(move |_, window, cx| press(window, cx))
                 .on_a11y_action(Action::Click, move |_, window, cx| read(window, cx))
         })
         .child(Icon::new(icon).size(IconSize::Sm).color(fg))
@@ -294,14 +295,14 @@ pub(super) fn panel(
                                 aim::leave(&left, (depth, (ix, 0)), cx);
                             }
                         })
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            move |_, window, cx| {
-                                window.prevent_default();
-                                cx.stop_propagation();
-                                choose(&click, &menu, depth, (ix, 0), &close, window, cx);
-                            },
-                        )
+                        // The press is the menu's; the row runs on the click.
+                        .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                            window.prevent_default();
+                            cx.stop_propagation();
+                        })
+                        .on_click(move |_, window, cx| {
+                            choose(&click, &menu, depth, (ix, 0), &close, window, cx)
+                        })
                     })
                     .when(marked && sub, |row| {
                         row.child(measure(state.clone(), move |open, bounds| {

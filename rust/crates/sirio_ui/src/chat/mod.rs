@@ -848,7 +848,7 @@ pub enum EffortListAction {
     Open,
     /// Closes it, as Esc does.
     Close,
-    /// Picks the level with this wire value, by the path a press on its row takes.
+    /// Picks the level with this wire value, by the path a click on its row takes.
     Choose(String),
 }
 
@@ -16873,7 +16873,7 @@ two"
         );
     }
 
-    /// A press on a row picks its level and closes the list, where the slider
+    /// A click on a row picks its level and closes the list, where the slider
     /// stayed open because moving a knob is something you do more than once.
     #[gpui::test]
     async fn choosing_an_effort_row_selects_it_and_closes_the_list(cx: &mut TestAppContext) {
@@ -22774,6 +22774,29 @@ two"
         refresh_frame(cx);
     }
 
+    /// A left click as a display delivers it: the press, a frame drawn before the pointer
+    /// moves on to `release` (which is the press's own place for a plain click), and the
+    /// release. A menu that closes on the press shows in that frame, and the release finds
+    /// it gone.
+    pub(super) fn press_and_release(
+        cx: &mut VisualTestContext,
+        press: gpui::Point<Pixels>,
+        release: gpui::Point<Pixels>,
+    ) {
+        cx.simulate_mouse_move(press, None, Modifiers::none());
+        cx.simulate_mouse_down(press, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+        refresh_frame(cx);
+        if release != press {
+            cx.simulate_mouse_move(release, MouseButton::Left, Modifiers::none());
+            cx.run_until_parked();
+            refresh_frame(cx);
+        }
+        cx.simulate_mouse_up(release, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+        refresh_frame(cx);
+    }
+
     /// The composer's secondary-click menu carries Cut / Copy / Paste, and
     /// each acts on the field: Copy writes the selection, Cut removes it
     /// after writing it, Paste inserts the clipboard at the caret.
@@ -22864,6 +22887,87 @@ two"
             chat.read_with(&cx.cx, |chat, _| chat.draft_text()),
             "pasted text",
             "Paste inserts the clipboard text into the draft"
+        );
+    }
+
+    /// A click runs a row of the composer's menu wherever on the row it lands, the right-hand
+    /// end included: the host counts the whole panel as inside, so a press there is not
+    /// an outside press that closes the menu before the release.
+    #[gpui::test]
+    async fn a_click_near_the_right_edge_of_a_composer_context_row_runs_it(
+        cx: &mut TestAppContext,
+    ) {
+        let (chat, cx) = chat_view(cx, &["plain"]);
+        pump_chat_until(cx, &chat, |chat| chat.client.is_some());
+        chat.update(cx, |chat, _| configure_test_chat(chat));
+        refresh_frame(cx);
+        cx.cx
+            .write_to_clipboard(ClipboardItem::new_string("pasted text".into()));
+        let input = cx
+            .debug_bounds("composer-input")
+            .expect("the field is drawn");
+        right_click(cx, input.center());
+        let row = cx
+            .debug_bounds("composer-context-paste")
+            .expect("Paste is offered");
+        let at = point(row.right() - px(8.0), row.center().y);
+        press_and_release(cx, at, at);
+
+        assert_eq!(
+            chat.read_with(&cx.cx, |chat, _| chat.draft_text()),
+            "pasted text",
+            "a click at the right-hand end of the Paste row pasted"
+        );
+    }
+
+    /// A row runs on a click, not on a release over it: a press on one row let go over another
+    /// runs neither, and the menu stays open for the click that follows.
+    #[gpui::test]
+    async fn a_press_on_one_composer_context_row_let_go_over_another_runs_neither(
+        cx: &mut TestAppContext,
+    ) {
+        let (chat, cx) = chat_view(cx, &["plain"]);
+        pump_chat_until(cx, &chat, |chat| chat.client.is_some());
+        chat.update(cx, |chat, _| configure_test_chat(chat));
+        refresh_frame(cx);
+        cx.cx
+            .write_to_clipboard(ClipboardItem::new_string("pasted text".into()));
+        let input = cx
+            .debug_bounds("composer-input")
+            .expect("the field is drawn");
+        right_click(cx, input.center());
+        let centre = |cx: &mut VisualTestContext, selector: &'static str| {
+            cx.debug_bounds(selector)
+                .unwrap_or_else(|| panic!("{selector} is offered"))
+                .center()
+        };
+        let (copy, paste) = (
+            centre(cx, "composer-context-copy"),
+            centre(cx, "composer-context-paste"),
+        );
+
+        press_and_release(cx, copy, paste);
+        assert_eq!(
+            chat.read_with(&cx.cx, |chat, _| chat.draft_text()),
+            "",
+            "a press on Copy let go over Paste pasted"
+        );
+        press_and_release(cx, paste, copy);
+        assert_eq!(
+            chat.read_with(&cx.cx, |chat, _| chat.draft_text()),
+            "",
+            "a press on Paste let go over Copy pasted"
+        );
+        assert!(
+            cx.debug_bounds("composer-context-menu").is_some(),
+            "a press let go over another row leaves the menu open"
+        );
+
+        press_and_release(cx, paste, paste);
+        assert_eq!(
+            chat.read_with(&cx.cx, |chat, _| chat.draft_text()),
+            "pasted text",
+            "the click that follows still pastes"
         );
     }
 

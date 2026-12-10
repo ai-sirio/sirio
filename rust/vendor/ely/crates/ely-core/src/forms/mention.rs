@@ -127,7 +127,7 @@ fn move_cursor(picking: &Entity<Picking>, rows: &[Choice], by: isize, cx: &mut A
     });
 }
 
-/// Rows offered at a trigger in a field's text, and what a pick does: arrows choose past disabled rows, the cursor stays in view, Enter or a press picks, Escape dismisses until the trigger ends.
+/// Rows offered at a trigger in a field's text, and what a pick does: arrows choose past disabled rows, the cursor stays in view, Enter or a click picks, Escape dismisses until the trigger ends.
 #[doc(hidden)]
 pub struct Suggestions {
     pub id: ElementId,

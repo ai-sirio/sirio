@@ -6,6 +6,16 @@ use super::composer_row::MenuRow;
 use super::controls::{OverflowRow, PickerRow, background_tasks_label, popup_width};
 use super::*;
 use ely_gpui_component::menus::{Hang, Menu, MenuItem, MenuPanel, layer};
+use ely_gpui_component::theme::ActiveTheme as _;
+
+/// The box a context menu's panel sits in, which is also what an outside press is measured
+/// against: at least as wide as the panel itself (`MenuPanel`'s own minimum), so that a press on
+/// any part of the panel is a press inside it, and the layer keeps the width it draws inside the window.
+fn context_menu_box(theme: &Theme, cx: &App) -> gpui::Div {
+    div()
+        .w(popup_width(theme, 160.0))
+        .min_w(cx.theme().menu_width())
+}
 
 impl Chat {
     pub(super) fn render_composer_context_menu(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -32,10 +42,9 @@ impl Chat {
         layer(
             "composer-context-menu-layer",
             Hang::At(position),
-            div()
+            context_menu_box(&theme, cx)
                 .id("composer-context-menu")
                 .debug_selector(|| "composer-context-menu".into())
-                .w(popup_width(&theme, 160.0))
                 .on_mouse_down_out(cx.listener(|chat, _, _, cx| {
                     chat.close_composer_context_menu(cx);
                 }))
@@ -79,10 +88,9 @@ impl Chat {
         layer(
             "transcript-context-menu-layer",
             Hang::At(position),
-            div()
+            context_menu_box(&theme, cx)
                 .id("transcript-context-menu")
                 .debug_selector(|| "transcript-context-menu".into())
-                .w(popup_width(&theme, 160.0))
                 .on_mouse_down_out(cx.listener(|chat, _, _, cx| {
                     chat.close_transcript_context_menu(cx);
                 }))

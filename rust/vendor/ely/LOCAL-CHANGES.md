@@ -46,7 +46,9 @@ describes is a review by hand.
 - `crates/ely-core/icons/shield-off.svg`
 - `crates/ely-core/src/feedback/messages.rs`
 - `crates/ely-core/src/forms/input.rs`
+- `crates/ely-core/src/forms/mention.rs`
 - `crates/ely-core/src/forms/mod.rs`
+- `crates/ely-core/src/forms/options.rs`
 - `crates/ely-core/src/forms/text/actions.rs`
 - `crates/ely-core/src/forms/text/edit.rs`
 - `crates/ely-core/src/forms/text/element.rs`
@@ -377,19 +379,72 @@ Outcomes:
 
 - `crates/ely-core/src/menus/panel.rs` (new): `MenuPanel`, `layer`, `Hang` (`Above`, `AboveEnd`,
   `At(point)`) and `panel_surface`, as in the old crate: a host that owns open state, anchor, keys and
-  closing draws a menu's rows and surface with Ely's own look; a press runs the row's `on_click` and
-  leaves the menu open. `layer` floats a panel over its parent's top edge or at a window point, kept in
-  the window, occluding, fading in. A button row (`Menu::buttons`, new upstream) draws with
-  `draw::button`, each button running its `on_click`.
+  closing draws a menu's rows and surface with Ely's own look; a click (the left button pressed and
+  released over the row) runs the row's `on_click` and leaves the menu open, and a press alone runs
+  nothing (see "Click, not press" below). `layer` floats a panel over its parent's top edge or at a
+  window point, kept in the window, occluding, fading in. A button row (`Menu::buttons`, new upstream)
+  draws with `draw::button`, each button running its `on_click` on the click.
 - `crates/ely-core/src/menus/model.rs`: `MenuItem::{note, tooltip, selectors, trailing, muted}` and
   the readers `row_selector`, `is_disabled`, `tooltip_text`; `Menu::{step, run, items}` public
-  (`run` presses an item entry, not a button row; `items` walks item entries only).
+  (`run` runs an item entry as a click would, not a button row; `items` walks item entries only).
 - `crates/ely-core/src/menus/draw.rs`: `row_frame(id, current, disabled, cx)` (public) is the frame of
   `draw::row`, which builds on it; `row` is `pub(super)` for `MenuPanel`; it draws the note, then
   `trailing` (in a `flex_none` wrapper) before the keys, a muted label in `fg_muted`, the debug
   selectors and the tooltip.
 - `crates/ely-core/src/menus/mod.rs`: `mod panel`, `pub use draw::row_frame`,
   `pub use panel::{Hang, MenuPanel, layer, panel_surface}`.
+- Click, not press: every row and every button of an Ely menu runs when the left button is pressed and
+  released over it, not when it goes down. The pie menu (`menus/pie.rs`), which Sirio does not draw, still runs on
+  the press. Three handlers changed, each keeping its
+  `on_mouse_down(MouseButton::Left, ..)` with `prevent_default` and `stop_propagation` (no focus
+  move, and no bubble-phase press handler of the host under it runs; the host's capture-phase handlers
+  still see the press, see below) and moving the action to `.on_click(..)` on the same element:
+  `menus/panel.rs` (`MenuPanel`'s item rows run the item's `on_click`), `menus/draw.rs` `button` (a
+  button row's buttons, in `MenuPanel` and in the hosted panels) and `menus/draw.rs` `panel` (the
+  hosted panels' item rows call `choose`, the worktree picker's `SearchableMenu` among them). Untouched: the panel surface's own press swallow, the keyboard
+  paths, hover and aim, `choose` and `button`'s `on_a11y_action(Action::Click, ..)`. Why: Enzo's call
+  of 2026-12-10, one rule for every menu. A press can be cancelled by sliding off the row, as the old
+  combobox and the "+" menu already allowed. `draw.rs` now differs from upstream here: upstream runs a
+  hosted row and a button on the press. What follows from a click:
+  - A host that closes its `MenuPanel` on an outside press (`on_mouse_down_out`, a capture-phase
+    listener) still sees the press, so the box it measures must cover the whole panel. A box narrower
+    than the panel closes the menu on the press, the next frame has no menu and the release runs
+    nothing. `chat/menus.rs` drew the composer and transcript menus in a 160 px box around a 200 px
+    panel (`MenuPanel`'s `min_w`); it now gives the box the same minimum (`context_menu_box`). The
+    hosted panels check the panel's own measured bounds and have no such box.
+  - Rows now publish an accessibility Click: gpui adds accesskit's Click to an element with click
+    listeners and answers it with a synthetic press and release at the node's centre (`window.rs`,
+    `handle_a11y_action`). The centre of a row scrolled out of a picker's viewport can lie outside it.
+  - A submenu row opens on the click, not the press.
+  - Row ids are by index (`draw.rs` `row`, `("row", ix)`), so the row that runs is the one at that
+    index in the frame drawn at the release: a list rebuilt between the press and the release runs the
+    row now at that index.
+  - A hosted submenu's opening slide (`NUDGE`, 4 px over `FAST`, 120 ms, `menu.rs`) can move a row's
+    edge from under a very fast click.
+- Click, not press, the option list: `forms/options.rs` `Popup`, the floating list that `Select` (the
+  font in Settings, the merge method of a change request), `Combobox`, `MultiSelect`, `TagInput`,
+  `MaskedInput`, `Suggestions` (drawn by ely-chat's `PromptInput` and ely-documents' `suggest::offers`) and
+  `SearchInput`'s recent searches all draw (`forms/{select,combobox,multi,tags,masked,mention,search}.rs`), and
+  that `listing()` also gives `TreeSelect` (`lists/tree/select.rs`), the tab overflow menu (`navigation/overflow.rs`
+  `list_button`, used by `EditorTabs`) and `Breadcrumb` (`navigation/breadcrumb.rs`), picks a row when the left button is
+  pressed and released over it, not when it goes down. Enzo's call of 2026-12-10 named Ely's menus; this
+  list, which Sirio draws as one (the Font, the merge method), follows it by the controller's call, in the
+  menus' shape. The row keeps its `on_mouse_down(MouseButton::Left, ..)` with `prevent_default` and
+  `stop_propagation` (focus stays where it was, and no bubbling handler under the list, the trigger's
+  among them, runs; capture-phase listeners such as an outside-press test still see the press) and the
+  pick moves to `.on_click(..)` on the same element. Of these Sirio draws only `Select`. The row now publishes an accessibility
+  Click, as the menu rows do. The list closes on an outside press through `on_mouse_down_out` on its own
+  element, the box it paints, so there is no wrapper narrower than the list and the box mismatch of the
+  chat context menus (above) cannot arise here; a press that lets go away from a row leaves the list
+  open. Untouched: the trigger, which still toggles on its press, and the keyboard. `forms/options.rs`
+  differs from upstream here, and `forms/mention.rs` in one doc line ("Enter or a click picks"). Already
+  on a click, so unchanged: `ListBox`, the list select of `lists/select.rs`, the editor's
+  `CompletionMenu` and Sirio's own summarizer picker. As for the menus: row ids are by index
+  (`("option", ix)`), so a list refiltered between the press and the release (a `Combobox`, a `TagInput`
+  or mentions while typing) picks the row now at that index; the list's opening slide (`NUDGE`, 4 px over
+  120 ms) can move a row's edge from under a very fast click; and the accessibility Click presses the node's
+  centre, which for a row scrolled out of a long list lies outside it, so the list closes and nothing is
+  picked. None of these reaches Sirio's two lists, fixed at 7 and 3 rows.
 
 Outcomes:
 
@@ -400,6 +455,33 @@ Outcomes:
 - Rows 172 to 175: re-applied (the four readers). Proof: runs at Task 8, `band_tests.rs` (`a_blocked_fast_row_is_disabled`; `sirio_ui/src/chat/menus.rs` reads `Menu::items`).
 - The old crate's `menus` code had `Menu::item_at(ix)`; upstream's now takes a column for button rows,
   so `run` matches `Entry::Item` itself. No local API was renamed.
+- Click, not press: re-decided against upstream. Proof (ran): three tests, one per handler, each red on
+  the press-run code (the pressed row or button ran) and green on the click: `ely-core`
+  `menus::tests::buttons::a_button_pressed_and_released_elsewhere_runs_nothing` (`draw::button`, in a
+  hosted panel; `cd rust && cargo nextest run -p ely-core --features test-support -E
+  'test(a_button_pressed_and_released_elsewhere_runs_nothing)'`), `sirio_ui`
+  `tab_bar::tests::a_tab_command_pressed_and_released_elsewhere_runs_nothing` (`MenuPanel`'s item rows)
+  and `sirio_ui` `worktree_picker::tests::a_row_pressed_and_released_elsewhere_picks_nothing` (a hosted
+  panel's item rows; the menu stays open). The positive case is every existing test that clicks a row
+  (`simulate_click`, down and up on one point), which stayed green unchanged. One test pressed a button
+  and expected it to run, `menus::tests::buttons::a_move_after_a_button_closed_the_menu_does_nothing`;
+  it now clicks the button (down, up, then the move, all before a repaint). Fix round 1 adds, in
+  `sirio_ui`, `chat::tests::a_click_near_the_right_edge_of_a_composer_context_row_runs_it` and
+  `chat::markdown_tests::a_click_near_the_right_edge_of_a_transcript_context_row_runs_it` (a frame is
+  drawn between the press and the release, as on a display; each was red on the 160 px box), and
+  `chat::tests::a_press_on_one_composer_context_row_let_go_over_another_runs_neither` (a press on one
+  row let go over another runs neither; red when `MenuPanel`'s `on_click` is swapped for
+  `on_mouse_up`).
+- Click, not press, the option list: re-decided against upstream. Proof (ran): `sirio_ui`
+  `settings::tests::a_font_picks_on_a_click_not_on_a_press`, the Font select through the Settings window
+  (`cd rust && cargo nextest run -p sirio_ui a_font_picks_on_a_click_not_on_a_press`): a press on the last
+  row let go in the window's corner, and one let go over another row, pick nothing and leave the list
+  open, and a click on the last row, at the list's right edge, picks and closes it. Red on the press-pick
+  code at the first assertion (the press picked Geist), and red when `on_click` is swapped for
+  `on_mouse_up` at the second (the release picked RedHat). The existing tests that open a list and click a
+  row (`forms/tests/choices.rs`, `press_the_foot` for `Select`, `Combobox` and `MultiSelect`) stayed
+  green unchanged. No test clicks the merge method select: no `#[test]` fixture draws the merge strip, and
+  the forge E2E draws it but picks the method through the control socket. Its handler is this one.
 
 ### Tabs (row 84)
 
@@ -1297,7 +1379,8 @@ All 24 verified against the vendored sources (this directory), not against the c
 - Row 188 (submenu hover intent, flip left, occlusion): taken (`menus/aim.rs`, `mod aim`).
 - Row 189 (`Menu::buttons` rows): taken (`menus/model.rs:195`); Sirio builds none.
 - Row 190 (the manual `ContextMenu` mode, its `Styled` impl): taken (`menus/hosts.rs:293,305`).
-- Row 191 (the floating option list occludes the wheel): taken (`forms/options.rs:204`).
+- Row 191 (the floating option list occludes the wheel): taken (`forms/options.rs:204`); the file differs
+  from upstream since the list picks on a click (see Menus).
 - Row 192 (comments only): taken.
 - Row 193 (code colours per language): taken (`forms/syntax.rs`).
 - Row 194 (i18n, documents, git, typewriter, `BlockEditor`, `Retired`, `Held`): all vendored, none used.

@@ -1729,4 +1729,42 @@ mod tests {
             assert_eq!(actions.borrow().last().copied(), Some(expected));
         }
     }
+
+    /// A tab command runs when the left button is pressed and released over its row. A press
+    /// that slides off the row and is let go elsewhere runs nothing, as on the "+" menu.
+    #[gpui::test]
+    async fn a_tab_command_pressed_and_released_elsewhere_runs_nothing(cx: &mut TestAppContext) {
+        cx.update(Theme::init);
+        cx.update(crate::ely::init);
+        let actions = Rc::new(RefCell::new(Vec::new()));
+        let window = cx.add_window(|_window, _cx| TabContextMenuFixture {
+            actions: actions.clone(),
+            items: vec![
+                TabContextItem::enabled("Rename", "rename", TabContextAction::Rename),
+                TabContextItem::enabled("Close", "close", TabContextAction::Close),
+            ],
+        });
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        cx.run_until_parked();
+
+        let row = cx
+            .debug_bounds("tab-command-rename")
+            .expect("the tab command is drawn")
+            .center();
+        let menu = cx
+            .debug_bounds("tab-context-menu")
+            .expect("the tab context menu is drawn");
+        let off = gpui::point(menu.right() + px(40.0), row.y);
+        cx.simulate_mouse_move(row, None, Modifiers::none());
+        cx.simulate_mouse_down(row, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(off, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(off, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+
+        assert!(
+            actions.borrow().is_empty(),
+            "a press let go off its row ran {:?}",
+            actions.borrow()
+        );
+    }
 }

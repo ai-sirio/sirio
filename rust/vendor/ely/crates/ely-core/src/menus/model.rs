@@ -214,7 +214,7 @@ impl Menu {
         })
     }
 
-    /// Runs row `at` as a press would, unless it is disabled or opens a submenu.
+    /// Runs row `at` as a click would, unless it is disabled or opens a submenu.
     pub fn run(&self, at: usize, window: &mut Window, cx: &mut App) -> bool {
         let Some(Entry::Item(item)) = self.entries.get(at) else {
             return false;

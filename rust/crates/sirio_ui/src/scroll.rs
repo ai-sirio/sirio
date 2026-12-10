@@ -5,9 +5,8 @@
 //! to the end of content that grows under it.
 //!
 //! The bars the app puts over a tracked surface are built here: [`bar`], Ely's
-//! vertical bar, [`bar_auto`], the same bar left to Ely's own idle rule (it shows while the
-//! surface moves or the pointer is on it, then fades), and [`horizontal_bar`], its horizontal
-//! one, each with the canvas that stands in for it until the content first overflows. The
+//! vertical bar, and [`horizontal_bar`], its horizontal one, each with
+//! the canvas that stands in for it until the content first overflows. The
 //! terminal's and the transcript's are drawn elsewhere; what all of them have
 //! in common is here: where a thumb sits in its track, which scroll offset a
 //! dragged thumb asks for, and the payload that tells one bar's drag from
@@ -125,6 +124,92 @@ pub(crate) fn request_frame_when_geometry_moves(
     .into_any_element()
 }
 
+/// How long a fading bar stays full after the surface last moved.
+pub(crate) const BAR_IDLE: std::time::Duration = std::time::Duration::from_millis(900);
+/// How long a fading bar takes to go from full to gone.
+pub(crate) const BAR_FADE: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// A fading bar's visibility, 0..=1, from the time since its surface last moved.
+pub(crate) fn fade_presence(since_moved: Option<std::time::Duration>) -> f32 {
+    let Some(since) = since_moved else {
+        return 0.0;
+    };
+    let quiet = since.saturating_sub(BAR_IDLE);
+    1.0 - (quiet.as_secs_f32() / BAR_FADE.as_secs_f32()).min(1.0)
+}
+
+/// What keeps a fading bar up: when its surface last moved, and whether the
+/// pointer is on the bar. Kept by whoever owns the surface.
+#[derive(Default)]
+pub(crate) struct BarActivity {
+    offset: Cell<gpui::Point<gpui::Pixels>>,
+    moved_at: Rc<Cell<Option<std::time::Instant>>>,
+    hovered: Rc<Cell<bool>>,
+}
+
+/// The least presence a mounted bar gets. Ely's thumb unmounts at zero, and
+/// with it the track that takes the drag, so an idle bar is drawn at this
+/// instead: invisible, but still there to be grabbed.
+const REST_PRESENCE: f32 = 0.001;
+/// How wide a strip along the bar's edge counts as the pointer being on it.
+const BAR_HOVER_STRIP: f32 = 14.0;
+
+/// [`bar`] for a surface whose bar should not sit on it while it is idle:
+/// the thumb shows while the surface moves, holds for [`BAR_IDLE`], then fades
+/// over [`BAR_FADE`]. It stays up while the pointer is on the bar's edge or a
+/// drag is in progress, and an idle bar stays mounted at [`REST_PRESENCE`] so
+/// the thumb can still be grabbed. Frames are asked for only while the
+/// presence is changing or a drag is held.
+pub(crate) fn bar_fading(
+    id: impl Into<SharedString>,
+    handle: &ScrollHandle,
+    activity: &BarActivity,
+    window: &mut gpui::Window,
+    cx: &gpui::App,
+) -> AnyElement {
+    let now = std::time::Instant::now();
+    let offset = handle.offset();
+    if activity.offset.get() != offset {
+        activity.offset.set(offset);
+        activity.moved_at.set(Some(now));
+    }
+    let dragging = cx.has_active_drag();
+    let held = activity.hovered.get() || dragging;
+    if held {
+        activity.moved_at.set(Some(now));
+    }
+    let presence = fade_presence(activity.moved_at.get().map(|at| at.elapsed()));
+    if dragging || (presence > 0.0 && !held) {
+        window.request_animation_frame();
+    }
+    let hovered = activity.hovered.clone();
+    let moved_at = activity.moved_at.clone();
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .child(bar_with(id, handle, presence.max(REST_PRESENCE)))
+        // Over the track, not under it: Ely's track blocks the pointer for what lies beneath
+        // it, so a strip under it would see the pointer only on the 2 px it sticks out by, and
+        // the bar would fade under a pointer resting on the thumb. The strip takes no press.
+        .child(
+            div()
+                .id("bar-hover-strip")
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .right_0()
+                .w(px(BAR_HOVER_STRIP))
+                .on_hover(move |over, window, _| {
+                    hovered.set(*over);
+                    moved_at.set(Some(std::time::Instant::now()));
+                    window.refresh();
+                }),
+        )
+        .into_any_element()
+}
+
 /// Ely's vertical bar over one tracked surface, under a selector the
 /// drawn-frame tests can find. Ely's track carries no selector of its own, so
 /// the tag goes on a full-surface overlay that exists only while there is
@@ -142,19 +227,10 @@ pub(crate) fn request_frame_when_geometry_moves(
 /// While the bar is up, [`request_frame_when_geometry_moves`] does the same
 /// for a viewport that resizes or content that grows or shrinks under it.
 pub(crate) fn bar(id: impl Into<SharedString>, handle: &ScrollHandle) -> AnyElement {
-    bar_with(id, handle, false)
+    bar_with(id, handle, 1.0)
 }
 
-/// [`bar`] for a surface whose bar should not sit on it while it is idle: Ely's `Scrollbar::auto`
-/// shows the thumb while the surface moves or the pointer is on the bar, holds it for 900 ms,
-/// then fades it over 320 ms; under reduced motion the fade is 1 ms, so the bar vanishes at once
-/// (Sirio sets Ely's `reduced_motion` in `ely::init`). The faded track stays mounted, so a press
-/// where the thumb was still grabs it.
-pub(crate) fn bar_auto(id: impl Into<SharedString>, handle: &ScrollHandle) -> AnyElement {
-    bar_with(id, handle, true)
-}
-
-fn bar_with(id: impl Into<SharedString>, handle: &ScrollHandle, fades: bool) -> AnyElement {
+fn bar_with(id: impl Into<SharedString>, handle: &ScrollHandle, presence: f32) -> AnyElement {
     let id: SharedString = id.into();
     if !overflows(handle, Axis::Vertical) {
         let watched = handle.clone();
@@ -183,7 +259,7 @@ fn bar_with(id: impl Into<SharedString>, handle: &ScrollHandle, fades: bool) -> 
         .right_0()
         .bottom_0()
         .left_0()
-        .child(if fades { track.auto() } else { track })
+        .child(track.presence(presence))
         .child(request_frame_when_geometry_moves(handle, Axis::Vertical))
         .into_any_element()
 }
@@ -215,6 +291,10 @@ enum Along {
 /// bar is up, [`request_frame_when_geometry_moves`] does the same for a box that resizes or
 /// content that grows under it. A scroll the owner keeps has no box to watch: its owner's own
 /// frames draw the bar, and Ely's bar asks for one more when the model moves under it.
+///
+/// The track takes a press in its whole height, so a row of the surface's content that lies under
+/// it is clickable only above it. A list of equal rows whose last row must stay clear of the track
+/// ends with the blank rows [`rows_below_for_horizontal_bar`] counts.
 #[derive(IntoElement)]
 pub(crate) struct HorizontalBar {
     id: SharedString,
@@ -240,6 +320,36 @@ pub(crate) fn horizontal_bar_over(
     }
 }
 
+/// How tall a [`HorizontalBar`]'s track is: twice the theme's scrollbar thickness.
+fn horizontal_track(window: &Window, cx: &App) -> Pixels {
+    cx.theme()
+        .scrollbar_thickness()
+        .to_pixels(window.rem_size())
+        * 2.0
+}
+
+/// How many blank rows of `row_height` a list of equal rows must end with so that its last real
+/// row ends above the track of a [`horizontal_bar`] over `handle` when the list is scrolled to
+/// its end: the rows that cover the track's height, one while a row is at least as tall as the
+/// track, and none while the content does not overflow sideways, when no bar is drawn.
+///
+/// The rows are part of what scrolls, so every real row is drawn like any other at every offset
+/// (a padding on the list would leave out the rows that start in its strip). It reads the handle
+/// as the bar does, from the geometry the previous frame left, so the rows and a bar built in one
+/// render come and go together.
+pub(crate) fn rows_below_for_horizontal_bar(
+    handle: &ScrollHandle,
+    row_height: Pixels,
+    window: &Window,
+    cx: &App,
+) -> usize {
+    if !overflows(handle, Axis::Horizontal) {
+        return 0;
+    }
+    let rows = horizontal_track(window, cx) / row_height.max(px(1.0));
+    (rows.ceil() as usize).max(1)
+}
+
 impl RenderOnce for HorizontalBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (source, watched) = match self.along {
@@ -262,11 +372,7 @@ impl RenderOnce for HorizontalBar {
             }
             Along::Model(model) => (ScrollSource::Model(model), None),
         };
-        let track = cx
-            .theme()
-            .scrollbar_thickness()
-            .to_pixels(window.rem_size())
-            * 2.0;
+        let track = horizontal_track(window, cx);
         let selector = format!("{}-track", self.id);
         div()
             .debug_selector(move || selector.clone())
@@ -500,5 +606,25 @@ mod tests {
             0,
             "a horizontal bar asks for nothing when only the box's height changes"
         );
+    }
+}
+
+#[cfg(test)]
+mod fade_tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn a_fading_bar_is_absent_before_any_movement_and_after_the_fade() {
+        assert_eq!(fade_presence(None), 0.0, "never moved: nothing drawn");
+        assert_eq!(fade_presence(Some(Duration::ZERO)), 1.0, "just moved: full");
+        assert_eq!(
+            fade_presence(Some(BAR_IDLE)),
+            1.0,
+            "the idle delay holds it full"
+        );
+        let mid = fade_presence(Some(BAR_IDLE + BAR_FADE / 2));
+        assert!(mid > 0.0 && mid < 1.0, "mid fade is partial: {mid}");
+        assert_eq!(fade_presence(Some(BAR_IDLE + BAR_FADE)), 0.0, "faded out");
     }
 }

@@ -798,12 +798,19 @@ pub(crate) mod testing {
 
     /// One wheel gesture over `over`, far longer than any content, then the frames a scrolling
     /// list needs to settle: it leaves a list scrolled to its end, its last row against the
-    /// viewport's bottom edge, which is where a horizontal bar's track lies.
+    /// viewport's bottom edge (or, for a list that ends with blank rows to keep its last row clear
+    /// of a horizontal bar's track, above those rows).
     pub(crate) fn wheel_to_end(cx: &mut VisualTestContext, over: Point<Pixels>) {
+        wheel(cx, over, px(-100_000.0));
+    }
+
+    /// One wheel gesture over `over` that moves the content by `dy` (negative scrolls down), then
+    /// the frames a scrolling list needs to settle.
+    pub(crate) fn wheel(cx: &mut VisualTestContext, over: Point<Pixels>, dy: Pixels) {
         cx.simulate_mouse_move(over, None, Modifiers::none());
         cx.simulate_event(gpui::ScrollEvent {
             position: over,
-            delta: gpui::ScrollDelta::Pixels(point(px(0.0), px(-100_000.0))),
+            delta: gpui::ScrollDelta::Pixels(point(px(0.0), dy)),
             modifiers: Modifiers::none(),
             touch_phase: gpui::TouchPhase::Moved,
             source: gpui::ScrollSource::Pointer,

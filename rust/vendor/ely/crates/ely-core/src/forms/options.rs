@@ -306,7 +306,7 @@ pub fn reveal<T: 'static>(
     })
 }
 
-/// A list floating under `anchor`, at least as wide. Rows leave focus where it was.
+/// A list floating under `anchor`, at least as wide. Rows leave focus where it was, and a row picks on a click.
 pub(crate) struct Popup<'a> {
     pub id: ElementId,
     pub anchor: Bounds<Pixels>,
@@ -335,11 +335,15 @@ impl Popup<'_> {
                 cx,
             )
             .when(!choice.disabled, |row| {
-                row.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                // The press is the list's in the bubble phase: focus stays where it was and no
+                // bubbling handler under it runs (capture-phase listeners, such as an outside-press
+                // test, still see it). The pick waits for the click, press and release over this
+                // row; a press that lets go elsewhere picks nothing.
+                row.on_mouse_down(MouseButton::Left, |_, window, cx| {
                     window.prevent_default();
                     cx.stop_propagation();
-                    pick(ix, window, cx);
                 })
+                .on_click(move |_, window, cx| pick(ix, window, cx))
             })
         });
         let list = surface(self.id.clone(), cx)

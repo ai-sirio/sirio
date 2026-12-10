@@ -214,7 +214,7 @@ A match on a frame that should differ would mean its surface was not reached. No
 | 1-2 | Horizontal bars: the file view's Preview, the CI log, the scroll drag probe's pane 3, the Changes diff (unified, split left and right) | Swapped to Ely's `Scrollbar`. `horizontal_scroll.rs` is gone. The Changes bar scrolls through a small `DiffBarModel` | `changes-*`, `file-preview-sideways`. The file view, the CI log and the Changes diff (unified, split left and split right) each have a test that a press on the thumb, and a drag that wanders over the text, scroll and select nothing; each of those five goes red when the paint order is mutated. The probe's pane 3 has no such test: `test-scroll-drag-probe.sh` proves its thumb follows the pointer, not that no text is selected. The CI log's bar has no pixel frame: its gpui test covers it, and the probe's pane 3 draws the same kind of bar |
 | 3 | Markdown sideways bar (fences, tables) | **Kept** | `chat-sideways-*` match |
 | 4 | Chat transcript bar | **Kept** | `chat-scrollbar-*` match |
-| 5 | Sidebar fading bars | Swapped to `Scrollbar::auto()` | `sidebar-scrollbar-drag` matches (timing only); a gpui test and `test-sidebar-shell-e2e.sh` |
+| 5 | Sidebar fading bars | Swapped to `Scrollbar::auto()`, then undone after the merge: Sirio's fade is back (see Known behaviour differences) | `sidebar-scrollbar-drag` matches (timing only); a gpui test and `test-sidebar-shell-e2e.sh` |
 | 6 | Thinking block | Dead code deleted (`thought_header_label`, its test); the body stays Sirio's (selection, the 160 px well, the pin) | `chat-thought-open` matches |
 | 7 | Settings empty state | Swapped to Ely's `EmptyState` in a wrapper that keeps the selector | `settings-agents-empty`, `settings-git-hosting` differ |
 | 8 | Settings page header | The count arm deleted; Ely's `Page` is not adopted | `settings-agents`, `settings-language-servers` match |
@@ -290,39 +290,60 @@ frames above.
 - **The converted menus**: a 22 px lead slot on every row (the view menu's check lives in it), a minimum width of 200 px,
   the worktree-close menu's header in Ely's heading style, Ely's panel shadow, and the hovered or key-marked row is Ely's.
   Frames: `sidebar-view-menu`, `sidebar-add-project-menu`, `sidebar-worktree-close-menu`, `tab-context-menu`.
-- **Pick on press**: a row of a converted menu runs when the button goes down, not when it comes up.
+- **Pick on click**: as merged, a row of a converted menu ran when the button went down. After the merge every Ely menu
+  and option list Sirio draws picks on click, the chat's menus and pickers and the Select of the Font setting and of the
+  merge method too, which picked on press before this project (see Known behaviour differences).
 - **Menus close at once**, with no 100 ms fade, and near the window's edge they shift to stay inside instead of opening the
   other way. A still frame cannot show either.
 
 ## Known behaviour differences
 
 These change what a user sees or does and are not in the frames. The final review of the whole branch sent four product
-calls to Enzo (the sidebar's bar, the picker's pick on press, the tab strip, the 12 px track strip); they are marked
-**Awaiting Enzo's decision**, and so is the reduced-motion entry, which goes with the sidebar bar's call. Nothing in the
-code was changed for them.
+calls to Enzo (the sidebar's bar, the picker's pick on press, the tab strip, the 12 px track strip). He decided them after
+the merge, and the follow-up branch `fix/ely-product-calls` carries the outcomes; each entry says what was decided.
 
-- **The sidebar's bar** flashes for about 1.2 s when its list reappears (switching Projects and Sessions, showing the
-  sidebar again), because Ely's activity lives per element and frame. It vanishes at once, with no fade, when the pointer
-  leaves its track after more than 1.22 s idle. A drag that is not the bar's (a card being reordered) no longer holds it up.
-  Its hover zone is 12 px, not 14. Awaiting Enzo's decision.
-- **Under reduced motion the sidebar's bar vanishes in 1 ms.** Sirio sets Ely's `reduced_motion` (`ely::init`), and Ely's fade
-  then lasts 1 ms; the old bar always faded over 300 ms. Awaiting Enzo's decision.
-- **The worktree picker picks on press.** A row of Ely's menu runs when the button goes down; the old combobox picked on
-  click. Enter still picks on release. Awaiting Enzo's decision.
-- **On the tab strip the two menus pick differently.** The tab context menu's rows act on press, Close, Close Others and
-  Close to the Right among them, so a press can no longer be cancelled by sliding off the row (a tab with a live terminal, a
-  streaming chat or unsaved changes still asks before it closes), while the "+" menu on the same strip still picks on
-  release. Awaiting Enzo's decision.
+- **The sidebar's bar is Sirio's again.** As merged, the bar flashed for about 1.2 s when its list reappeared (switching
+  Projects and Sessions, showing the sidebar again), because Ely's activity lives per element and frame. It vanished at
+  once, with no fade, when the pointer left its track after more than 1.22 s idle; a card being reordered no longer held
+  it up; its hover zone was 12 px, not 14; and under reduced motion it vanished in 1 ms. Enzo's call: Sirio's fade.
+  `0618e3373` brings back `bar_fading` and `BarActivity` as they were before `d53de06e1`: a 900 ms hold and a 300 ms fade,
+  held up by any drag and by the pointer on the bar, mounted at a presence of 0.001 so that an idle thumb is still grabbed,
+  and the same under reduced motion. `114d8e519` lays the 14 px hover strip over Ely's track: under it, the strip saw the
+  pointer on only 2 of its 14 px, so the bar faded under a pointer resting on its thumb (before this project too). Step 11
+  of `test-sidebar-shell-e2e.sh` checks both (`9c97d3bc2`, `ca5904f81`): no flash when the list comes back after a view
+  switch, red on this project's `bin-after` (built at `b397ecc4e`, whose bar code is the merged one: 5 of 20 frames hold
+  the bar, from +172 to +887 ms after the click); and the bar still up 2.2 s after the pointer came to rest on its thumb,
+  red on `bin-before` (the binaries from before this project), shown with a scratch copy of the script that skips step 4's
+  three checks of the view menu's leading slot, which the old menu cannot pass.
+- **Every Ely menu and option list Sirio draws picks on click.** As merged, a row of Ely's menus ran when the button went down: the worktree picker's
+  (the old combobox picked on click) and the tab context menu's, Close, Close Others and Close to the Right among them,
+  while the "+" menu on the same strip picked on release; the chat's menus and pickers already picked on press. Enzo's
+  call: one rule, the click. `bc31beca2` moves the action of `MenuPanel`'s rows, of the rows Ely hosts (the worktree
+  picker's among them) and of menu buttons to the click, and keeps the press the menu's: a press slid off a row and let go
+  elsewhere, or over another row, runs nothing. Enter is unchanged. A host's outside-press listener runs in the capture
+  phase, so its box must cover the whole panel: the chat's composer and transcript menus measured 160 px around a 200 px
+  panel and lost the click on a row's right 40 px, and `4e179034f` widens their box. `17de663dc` does the same for the
+  option list of Ely's Select (the Font in Settings → Appearance, a change request's merge method), whose rows picked
+  on the press; `test-font-setting-e2e.sh` was not run on it, since it runs `sirioctl` out of `rust/target`. Tests, each red before its change:
+  `tab_bar::tests::a_tab_command_pressed_and_released_elsewhere_runs_nothing`,
+  `worktree_picker::tests::a_row_pressed_and_released_elsewhere_picks_nothing`, ely-core's
+  `a_button_pressed_and_released_elsewhere_runs_nothing`, `a_click_near_the_right_edge_of_a_composer_context_row_runs_it`
+  and `a_click_near_the_right_edge_of_a_transcript_context_row_runs_it`; and
+  `a_press_on_one_composer_context_row_let_go_over_another_runs_neither`, which goes red with a run on the release, and
+  `settings::tests::a_font_picks_on_a_click_not_on_a_press`, red on the press and on a run on the release.
+  `rust/vendor/ely/LOCAL-CHANGES.md` ("Click, not press") lists what else the click brings with it.
 - **Ctrl+N and Ctrl+P** no longer move between the rows of the worktree picker (they were the old combobox's bindings).
 - **Escape in the worktree picker** is now handled by a bubbling key handler behind the window's capture phase. It is low
   risk and was not run.
-- **Ely's track takes presses in its bottom 12 px strip** of a surface that overflows sideways. The design waived a gate on the
-  premise that the text "scrolls clear of the strip". That holds for the Preview (24 px of padding under its text) and not for
-  the CI log: scrolled to its end, the log's last row lies under the track, and 6 px of its 18 px row stay clickable (a drag
-  that starts above the strip still selects into it). The Changes diff's bars start to the right of its gutter; its bottom
-  padding was not read. The track's corner also covers the last 12 px of the vertical thumb, as the vertical bars Sirio
-  already drew with Ely do at the right edge. Awaiting Enzo's decision: accept it, or pad the log's bottom by the track's
-  height while it overflows.
+- **The CI log's last row clears Ely's track.** Ely's track takes presses in its bottom 12 px strip of a surface that
+  overflows sideways. The design waived a gate on the premise that the text "scrolls clear of the strip". That held for the
+  Preview (24 px of padding under its text) and, as merged, not for the CI log: scrolled to its end, the log's last row lay
+  under the track, and 6 px of its 18 px row stayed clickable. Enzo's call: clear it. `d19b1be70` ends the log, while it
+  overflows sideways, with blank rows of its row height, as many as cover the track, so at its end the last row lies above
+  the track; a log already at its end stays there when the bar comes in, and one read in the middle is not moved
+  (`f1766e700`). The Changes diff's bars start to the right of its gutter; its bottom padding was not read. The track's
+  corner also covers the last 12 px of the vertical thumb, as the vertical bars Sirio already drew with Ely do at the
+  right edge.
 - **The Changes sideways drag** leaves the code about 108 px away from where Sirio's bar left it for the same 40 px drag
   (`changes-sideways-drag`). It is Ely's geometry, not a defect of the diff model: the thumb slid 27 px (Sirio's: 28 px),
   the track is 64 px of travel (Sirio's: 63 px), the content agrees with the thumb in both builds, and both bars lag the
@@ -333,12 +354,13 @@ code was changed for them.
 
 ## The terminal guard
 
-The converted menus pick on press and close at once, so the lone left release of that press landed on the terminal pane
-under the menu. The pane then sent a Release report to a guest that had asked for mouse tracking, though the guest never
+As merged, the converted menus picked on press and closed at once, so the lone left release of that press landed on the
+terminal pane under the menu. The pane then sent a Release report to a guest that had asked for mouse tracking, though the guest never
 heard of the press. That breaks Sirio's own rule that a release follows its press. It was found by the review of the tab
 context menu, and the fix is in `sirio_terminal`, not in the menu: `left_press_seen` is set by a press the pane saw,
 consumed by the release, and cleared by a release outside the pane. A release the pane saw no press of is not the guest's.
-It covers every cause: the pick-on-press menus over a terminal, and a drag that began elsewhere and ended over the pane.
+It covers every cause: the pick-on-press menus over a terminal as merged, a press on a menu row slid off and let go over
+the pane now that menus pick on click, and a drag that began elsewhere and ended over the pane.
 
 Two tests in `rust/crates/sirio_terminal/src/lib.rs` pin it, each red before the guard:
 `a_left_release_with_no_press_before_it_is_not_reported_to_the_guest` and
@@ -405,11 +427,35 @@ updated for the bar's 320 ms fade. The comparison of success lines is therefore 
 once more at `42c553526`; its re-run on `bin-after` (`e2e/sidebar-shell-final`) prints the same line, with 93 `OK` lines. The probe's measurements (the lines that begin with
 `bar`, `drag` and `appearance`) are the same text in both runs.
 
+### After the merge (`fix/ely-product-calls`)
+
+Since `9c97d3bc2` the sidebar-shell script's step 11 checks that the bar does not flash when its list comes back, so the
+command above on `bin-after` now fails there, by design. The four scripts that cover the follow-up ran on a copy of the
+binaries built at `0250c46b3` (`$HOME/.cache/st/ely-product-calls/bin-head`; the branch's last Rust change is
+`17de663dc`'s option list), each on its own private display, with logs under
+`$HOME/.cache/st/ely-product-calls/e2e-head/`: `SIDEBAR SHELL E2E OK (default)`, `PRIMARY RAIL E2E OK`,
+`MESSAGE ACTIONS E2E OK (100 checks)` and `CHAT RICHER MESSAGES E2E OK (123 checks)`. The same sidebar-shell script,
+whose check A is bounded by the span two grabs can lie apart (`123902031`, `0250c46b3`: under 850 ms, inside the
+900 ms Ely's bar holds in full colour), fails on `bin-after` at check A (`e2e-head/sidebar-shell-after`: 5 of 20 frames
+hold the bar, from +166 ms to +871 ms after the click). An earlier round ran the same four, with the same four lines, on
+binaries built at `a9e3031c0`, before the option list changed (`bin-final`, logs under `e2e-final/`).
+
+The suites the option list reaches ran at `0250c46b3` under nextest. `-p sirio -p sirio_ui -p ely-core -p ely-chat
+-p ely-documents -p ely-editor -p ely-collab` featureless, as `Scripts/ci.sh` runs them: 3,194 passed and 1 timed out
+of 3,195, 13 skipped. The five Ely crates with `--features test-support`: 1,350 passed and 1 failed of 1,351. Both
+misses are wall-clock tests that ran under the load of the whole run and pass alone:
+`markdown::stream::stream_tests::showcase_matches_a_full_build_at_every_cut` (its 180 s timeout; alone, 34 s) and
+ely-documents' `references_and_long_runs_read_as_a_browser_reads_them` (2.1 s against its budget; alone, 0.6 s), the one
+`LOCAL-CHANGES.md` already records as red under load. The counts match the earlier runs crate by crate; ely-collab (8
+featureless, 13 with `test-support`) had not run on this branch before.
+
 ### Not run, and why
 
 - `Scripts/Tests/test-surfaces-probe.sh` was **not run**: it executes the probe out of `rust/target`, which this project
   forbids. Its tab-menu frame is expected to change (the tab context menu is now Ely's `MenuPanel`); its own checks
   (at least 200 colours, the window's size) should hold.
+- `Scripts/Tests/test-font-setting-e2e.sh`, the one script that clicks the Font list with real X events, was **not run**
+  on the option list's change: it runs `sirioctl` out of `rust/target`. The merge method's list is clicked by no test.
 - `Scripts/visual-sweep.sh` and `Scripts/Tests/test-theme-sweep.sh` use the real `$HOME`, and `Scripts/ci.sh` and
   `Scripts/ci-linux.sh` are the user's gate: none was run.
 - Every frame is Linux, X11 and lavapipe. macOS, the release platform, and Windows were not captured. The translucent
