@@ -4,7 +4,10 @@
 
 use gpui::{Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, point, px, size};
 
-use super::tests::{composer_is_focused, focus_composer, offline_chat_view, refresh_frame, right_click};
+use super::tests::{
+    composer_is_focused, focus_composer, offline_chat_view, press_and_release, refresh_frame,
+    right_click,
+};
 use super::*;
 
 pub(super) const SHOWCASE: &str = include_str!(concat!(
@@ -567,6 +570,28 @@ async fn the_transcript_menu_offers_link_items_over_a_link(cx: &mut TestAppConte
     assert!(cx.debug_bounds("transcript-context-copy").is_some());
     assert!(cx.debug_bounds("transcript-context-open-link").is_none());
     assert!(cx.debug_bounds("transcript-context-copy-link").is_none());
+}
+
+/// A click runs a row of the transcript's menu wherever on the row it lands, the right-hand end
+/// included: the host counts the whole panel as inside, so a press there is not an outside press
+/// that closes the menu before the release.
+#[gpui::test]
+async fn a_click_near_the_right_edge_of_a_transcript_context_row_runs_it(cx: &mut TestAppContext) {
+    let (chat, cx) = chat_with(cx, &["see [the docs](https://x.test/docs) now"]);
+    let (on_link, _) = link_point(&chat, cx, "the docs");
+    right_click(cx, on_link);
+    refresh_frame(cx);
+    let row = cx
+        .debug_bounds("transcript-context-copy-link")
+        .expect("Copy link address is offered over a link");
+    let at = point(row.right() - px(8.0), row.center().y);
+    press_and_release(cx, at, at);
+
+    assert_eq!(
+        cx.cx.read_from_clipboard().and_then(|item| item.text()).as_deref(),
+        Some("https://x.test/docs"),
+        "a click at the right-hand end of the row copied the address"
+    );
 }
 
 /// A drag that starts in the user's prose and ends in the reply is one selection.
