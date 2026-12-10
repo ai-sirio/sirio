@@ -431,17 +431,31 @@ once more at `42c553526`; its re-run on `bin-after` (`e2e/sidebar-shell-final`) 
 
 Since `9c97d3bc2` the sidebar-shell script's step 11 checks that the bar does not flash when its list comes back, so the
 command above on `bin-after` now fails there, by design. The four scripts that cover the follow-up ran on a copy of the
-binaries built at `a9e3031c0` (`$HOME/.cache/st/ely-product-calls/bin-final`; the commits after it change no Rust), each
-on its own private display, with logs under `$HOME/.cache/st/ely-product-calls/e2e-final/`:
-`SIDEBAR SHELL E2E OK (default)`, `PRIMARY RAIL E2E OK`, `MESSAGE ACTIONS E2E OK (100 checks)` and
-`CHAT RICHER MESSAGES E2E OK (123 checks)`. The sidebar-shell script as of `ca5904f81` ran again on the same binaries
-(`e2e-fix/head`, `SIDEBAR SHELL E2E OK (default)`) and on `bin-after` (`e2e-fix/after`, failing at check A).
+binaries built at `0250c46b3` (`$HOME/.cache/st/ely-product-calls/bin-head`; the branch's last Rust change is
+`17de663dc`'s option list), each on its own private display, with logs under
+`$HOME/.cache/st/ely-product-calls/e2e-head/`: `SIDEBAR SHELL E2E OK (default)`, `PRIMARY RAIL E2E OK`,
+`MESSAGE ACTIONS E2E OK (100 checks)` and `CHAT RICHER MESSAGES E2E OK (123 checks)`. The same sidebar-shell script,
+whose check A is bounded by the span two grabs can lie apart (`123902031`, `0250c46b3`: under 850 ms, inside the
+900 ms Ely's bar holds in full colour), fails on `bin-after` at check A (`e2e-head/sidebar-shell-after`: 5 of 20 frames
+hold the bar, from +166 ms to +871 ms after the click). An earlier round ran the same four, with the same four lines, on
+binaries built at `a9e3031c0`, before the option list changed (`bin-final`, logs under `e2e-final/`).
+
+The suites the option list reaches ran at `0250c46b3` under nextest. `-p sirio -p sirio_ui -p ely-core -p ely-chat
+-p ely-documents -p ely-editor -p ely-collab` featureless, as `Scripts/ci.sh` runs them: 3,194 passed and 1 timed out
+of 3,195, 13 skipped. The five Ely crates with `--features test-support`: 1,350 passed and 1 failed of 1,351. Both
+misses are wall-clock tests that ran under the load of the whole run and pass alone:
+`markdown::stream::stream_tests::showcase_matches_a_full_build_at_every_cut` (its 180 s timeout; alone, 34 s) and
+ely-documents' `references_and_long_runs_read_as_a_browser_reads_them` (2.1 s against its budget; alone, 0.6 s), the one
+`LOCAL-CHANGES.md` already records as red under load. The counts match the earlier runs crate by crate; ely-collab (8
+featureless, 13 with `test-support`) had not run on this branch before.
 
 ### Not run, and why
 
 - `Scripts/Tests/test-surfaces-probe.sh` was **not run**: it executes the probe out of `rust/target`, which this project
   forbids. Its tab-menu frame is expected to change (the tab context menu is now Ely's `MenuPanel`); its own checks
   (at least 200 colours, the window's size) should hold.
+- `Scripts/Tests/test-font-setting-e2e.sh`, the one script that clicks the Font list with real X events, was **not run**
+  on the option list's change: it runs `sirioctl` out of `rust/target`. The merge method's list is clicked by no test.
 - `Scripts/visual-sweep.sh` and `Scripts/Tests/test-theme-sweep.sh` use the real `$HOME`, and `Scripts/ci.sh` and
   `Scripts/ci-linux.sh` are the user's gate: none was run.
 - Every frame is Linux, X11 and lavapipe. macOS, the release platform, and Windows were not captured. The translucent
