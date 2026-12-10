@@ -79,14 +79,19 @@ set -eEuo pipefail
 #       all. The body differs from the rest frame (the list overflowed and moved).
 #       Two judgements follow on the same bar. The view is switched to Sessions and
 #       back through the title menu, and the click on the Projects row is followed at
-#       once by a burst of captures spanning 3.5 s: in every frame of it that shows the
-#       Projects list again, at the offset the wheel left it at, the thumb's column holds
-#       no 30 px run of the thumb's colour (the bar does not flash when its list comes
-#       back, as Ely's Scrollbar::auto did for about 1.2 s); a burst with no such frame
-#       fails as inconclusive. Then the pointer rests on the thumb for 2.2 s (longer than
-#       the bar's hold and fade), no wheel turned: the strip still holds a run of 30 px or
-#       more off the faded frame's ground (the bar stays up under the pointer), no hover
-#       card has opened (the bar's track takes the pointer) and the list has not moved
+#       once by a burst of bare captures, ended by the first one that finishes 3.5 s
+#       after the click once there are 6, or by the 30th: in every frame of it the
+#       thumb's column holds no 30 px run of the thumb's colour (the bar does not flash
+#       when its list comes back, as Ely's Scrollbar::auto did for about 1.2 s), and the
+#       run fails if a frame's scan finds another thumb than the wheel's. The check also
+#       fails as inconclusive, and never passes, when no frame shows the Projects list again
+#       at the offset the wheel left it at, or when a capture from the click up to the
+#       first such frame took 400 ms or more (a flash could fall between two grabs; the
+#       slowest of them is in the row). Then the pointer rests on the thumb for 2.2 s
+#       (longer than the bar's hold and fade), no wheel turned: the strip still holds a
+#       run of 30 px or more off the faded frame's ground (the bar stays up under the
+#       pointer), no hover card has opened (the bar's track takes the pointer) and the
+#       list has not moved
 #   12  the sticky project header at interface font 18 (there is no live setting
 #       verb: the app is quit, appearance.uiFontSize=18 is written to its database
 #       and it is relaunched). A fourth project, a second repository of 40
@@ -1404,16 +1409,27 @@ expect_frames_differ 11 "the wheel moved the list (it overflows)" scroll-rest sc
 # and frame, so the bar was drawn for about 1.2 s each time its list reappeared (the sidebar's view switched
 # Projects -> Sessions -> Projects); Sirio's own fade (scroll::bar) draws it only when the list moves, and a
 # view switch moves nothing. The view is switched through the title menu as step 4 does, and the click on the
-# Projects row is followed at once by a burst of bare captures that spans at least 3.5 s (click_window_now: the
-# trailing second of click_window would be most of a 1.2 s flash; no wait or judging between the captures, and
-# the window is looked up before the click; the list can take a second to come back on a loaded machine, and the
-# flash is to be seen after it does). A burst frame counts when its list body is the faded frame's: the
-# Projects list is drawn again, at the offset the wheel left it at (a frame still on Sessions, or on a list that
-# is half drawn, differs). In a counting frame the thumb's column (run_x of the visible frame) must hold no
-# 30 px run of the thumb's colour: strip_runs of the visible frame and the burst frame gives that run as its
-# faded_len. With no counting frame the check is inconclusive and fails; it never passes on nothing. Nor does
-# it pass when the first counting frame came 600 ms or more after the frame before it (0 ms for the first
-# one, the click): the list could then have come back and been past a 1.2 s flash before a capture saw it.
+# Projects row is followed at once by a burst of bare captures (click_window_now: the trailing second of
+# click_window would be most of a 1.2 s flash; no wait or judging between the captures, and the window is looked
+# up before the click). The burst ends at the first capture that finishes 3.5 s or more after the click, once it
+# holds 6, or at 30 captures, whichever comes first: the list can take a second to come back on a loaded machine,
+# and the flash is to be seen after it does.
+# Every frame of the burst is judged, not only the ones that show the Projects list: the thumb's column (run_x of
+# the visible frame) must hold no 30 px run of the thumb's colour, as strip_runs of the visible frame and the burst
+# frame reports it (its faded_len). A frame of the Sessions view or of the open menu holds no such run in that
+# column on this branch's build (the Sessions list does not overflow, the menu hangs at the sidebar's top left), so
+# judging it costs nothing, and a flash that fell on a half-drawn or washed Projects frame, whose body differs from
+# the faded frame's, is not skipped. The scan must find the visible frame's thumb (same column, same colour) in
+# every burst frame, or the run fails.
+# What the burst proves is bounded, and the check fails as inconclusive, never passes, when it cannot prove it:
+#  - at least one frame shows the Projects list again, its body the faded frame's (the offset the wheel left it at);
+#  - every capture from the click up to and including the first such frame took less than 400 ms (the time between
+#    that capture's end and the one before it, the click for the first; the end of an import is all that is stamped,
+#    and the grab can sit anywhere in a capture, so two captures under 400 ms leave under 800 ms between two grabs,
+#    less than the 900 ms the bar holds in full colour, which is what the run scan needs: a bar mid-fade is no
+#    run). A list that came back after the previous grab was therefore grabbed within 800 ms, and a flash cannot
+#    have passed unseen. The slowest of these captures goes to the row.
+# A flash seen is a failure whatever else the burst did.
 list_scrolled() { get "round(SL['scrolled']) if SL is not None and SL['scrolled'] is not None else -1"; }
 scrolled_before=$(list_scrolled)
 click_rect sidebarTitle
@@ -1439,50 +1455,57 @@ done
 wait_for 11 "the Projects list is drawn again, at the offset the wheel left it at ($scrolled_before px; -1: not reported)" \
   "R['sidebarCard'] is not None and (SL is None or SL['scrolled'] is None or round(SL['scrolled']) == $scrolled_before)"
 flash_shown=0
-flash_worst=0
+flash_first_i=""
 flash_first=""
-flash_first_gap=""
 flash_last=""
+flash_worst=0
 flash_hits=0
 flash_hit_first=""
 flash_hit_last=""
 for i in $(seq 1 "$flash_n"); do
   # Assigned first: a failed comparison then stops the run instead of reading as "differs".
   flash_body=$(frame_diff scrollbar-faded "scrollbar-flash-$i" "$BODY")
-  if [ "$flash_body" -ne 0 ]; then
-    echo "  burst frame $i (+${flash_at[$i]} ms): not the Projects list as the wheel left it (the body differs by $flash_body)"
-    continue
-  fi
   runs=$(strip_runs scrollbar-visible "scrollbar-flash-$i" 2>/dev/null)
   read -r f_run_len f_run_x f_run_y f_run_colour f_faded_len f_faded_any f_ground <<<"$runs"
   { [ "$f_run_x" = "$run_x" ] && [ "$f_run_colour" = "$run_colour" ]; } \
     || fail "the scan of burst frame $i found another thumb than the visible frame's: x $f_run_x of #$f_run_colour, not x $run_x of #$run_colour"
-  echo "  burst frame $i (+${flash_at[$i]} ms): the Projects list; the thumb's column holds $f_faded_len px of #$run_colour ($f_faded_any in any column)"
-  flash_shown=$((flash_shown + 1))
+  if [ "$flash_body" -eq 0 ]; then
+    flash_kind="the Projects list"
+    flash_shown=$((flash_shown + 1))
+    [ -n "$flash_first" ] || { flash_first_i=$i; flash_first=${flash_at[$i]}; }
+    flash_last=${flash_at[$i]}
+  else
+    flash_kind="not the Projects list as the wheel left it (the body differs by $flash_body)"
+  fi
+  echo "  burst frame $i (+${flash_at[$i]} ms): $flash_kind; the thumb's column holds $f_faded_len px of #$run_colour ($f_faded_any in any column)"
   [ "$f_faded_len" -le "$flash_worst" ] || flash_worst=$f_faded_len
   if [ "$f_faded_len" -ge 30 ]; then
     flash_hits=$((flash_hits + 1))
     [ -n "$flash_hit_first" ] || flash_hit_first=${flash_at[$i]}
     flash_hit_last=${flash_at[$i]}
   fi
-  [ -n "$flash_first" ] || { flash_first=${flash_at[$i]}; flash_first_gap=$((flash_at[i] - flash_at[i - 1])); }
-  flash_last=${flash_at[$i]}
 done
+if [ "$flash_worst" -ge 30 ]; then
+  tsv_row 11 "no burst frame holds a run of the thumb's colour in the thumb's column: the bar does not flash when its list comes back" "< 30 px of #$run_colour in every frame" "$flash_hits of $flash_n frames hold the bar (at most $flash_worst px at x $run_x; $flash_shown of the frames show the Projects list), from +$flash_hit_first ms to +$flash_hit_last ms after the click" FAIL
+  fail "the bar flashed when the Projects list came back: $flash_hits of $flash_n burst frames hold up to $flash_worst px of #$run_colour in the thumb's column (x $run_x), from +$flash_hit_first ms to +$flash_hit_last ms after the click"
+fi
 if [ "$flash_shown" -eq 0 ]; then
   tsv_row 11 "the burst after the view switch shows the Projects list in at least one frame (else inconclusive)" ">= 1 frame" "0 of $flash_n frames" FAIL
   fail "no frame of the $flash_n captured after the click on the Projects row shows the Projects list: the check is inconclusive"
 fi
 tsv_row 11 "the burst after the view switch shows the Projects list in at least one frame (else inconclusive)" ">= 1 frame" "$flash_shown of $flash_n frames, from +$flash_first ms to +$flash_last ms after the click (burst ended +${flash_at[$flash_n]} ms)" ok
-if [ "$flash_worst" -ge 30 ]; then
-  tsv_row 11 "no burst frame holds a run of the thumb's colour in the thumb's column: the bar does not flash when its list comes back" "< 30 px of #$run_colour in every frame" "$flash_hits of $flash_shown frames of the Projects list hold the bar (at most $flash_worst px at x $run_x), from +$flash_hit_first ms to +$flash_hit_last ms after the click" FAIL
-  fail "the bar flashed when the Projects list came back: $flash_hits of $flash_shown burst frames of it hold up to $flash_worst px of #$run_colour in the thumb's column (x $run_x), from +$flash_hit_first ms to +$flash_hit_last ms after the click"
+flash_slowest=0
+flash_slowest_i=1
+for i in $(seq 1 "$flash_first_i"); do
+  flash_took=$((flash_at[i] - flash_at[i - 1]))
+  [ "$flash_took" -le "$flash_slowest" ] || { flash_slowest=$flash_took; flash_slowest_i=$i; }
+done
+if [ "$flash_slowest" -ge 400 ]; then
+  tsv_row 11 "every capture from the click up to the first frame of the Projects list took less than 400 ms: no 900 ms flash can fall between two grabs (else inconclusive)" "< 400 ms" "slowest $flash_slowest ms (capture $flash_slowest_i of the first $flash_first_i)" FAIL
+  fail "no flash was seen, but capture $flash_slowest_i of the $flash_first_i up to the first frame of the Projects list took $flash_slowest ms: a flash could have fallen between two grabs, the check is inconclusive (a loaded machine?)"
 fi
-if [ "$flash_first_gap" -ge 600 ]; then
-  tsv_row 11 "the first frame of the Projects list came less than 600 ms after the frame before it: a 1.2 s flash cannot have passed unseen" "< 600 ms" "$flash_first_gap ms (+$flash_first ms after the click)" FAIL
-  fail "no flash was seen, but the first frame of the Projects list came $flash_first_gap ms after the frame before it (+$flash_first ms after the click): the captures were too slow to see one, the check is inconclusive (a loaded machine?)"
-fi
-tsv_row 11 "the first frame of the Projects list came less than 600 ms after the frame before it: a 1.2 s flash cannot have passed unseen" "< 600 ms" "$flash_first_gap ms (+$flash_first ms after the click)" ok
-tsv_row 11 "no burst frame holds a run of the thumb's colour in the thumb's column: the bar does not flash when its list comes back" "< 30 px of #$run_colour in every frame" "at most $flash_worst px at x $run_x over $flash_shown frames of the Projects list" ok
+tsv_row 11 "every capture from the click up to the first frame of the Projects list took less than 400 ms: no 900 ms flash can fall between two grabs (else inconclusive)" "< 400 ms" "slowest $flash_slowest ms (capture $flash_slowest_i of the first $flash_first_i; the Projects list first at +$flash_first ms)" ok
+tsv_row 11 "no burst frame holds a run of the thumb's colour in the thumb's column: the bar does not flash when its list comes back" "< 30 px of #$run_colour in every frame" "at most $flash_worst px at x $run_x over $flash_n frames ($flash_shown of them the Projects list)" ok
 
 # B: the bar stays up while the pointer rests on it (the 14 px hover strip over the bar's right edge, drawn over
 # Ely's track: with the strip under the track the bar faded with the pointer resting on it). The pointer goes onto
