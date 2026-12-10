@@ -291,8 +291,8 @@ frames above.
   the worktree-close menu's header in Ely's heading style, Ely's panel shadow, and the hovered or key-marked row is Ely's.
   Frames: `sidebar-view-menu`, `sidebar-add-project-menu`, `sidebar-worktree-close-menu`, `tab-context-menu`.
 - **Pick on click**: as merged, a row of a converted menu ran when the button went down. After the merge every Ely menu
-  picks on click, the chat's menus and pickers too, which picked on press before this project (see Known behaviour
-  differences).
+  Sirio draws picks on click, the chat's menus and pickers too, which picked on press before this project (see Known
+  behaviour differences).
 - **Menus close at once**, with no 100 ms fade, and near the window's edge they shift to stay inside instead of opening the
   other way. A still frame cannot show either.
 
@@ -310,10 +310,12 @@ the merge, and the follow-up branch `fix/ely-product-calls` carries the outcomes
   held up by any drag and by the pointer on the bar, mounted at a presence of 0.001 so that an idle thumb is still grabbed,
   and the same under reduced motion. `114d8e519` lays the 14 px hover strip over Ely's track: under it, the strip saw the
   pointer on only 2 of its 14 px, so the bar faded under a pointer resting on its thumb (before this project too). Step 11
-  of `test-sidebar-shell-e2e.sh` checks both (`9c97d3bc2`): no flash when the list comes back after a view switch (red on
-  the merged binaries), and the bar still up 2.2 s after the pointer came to rest on its thumb (red on the binaries from
-  before this project).
-- **Every Ely menu picks on click.** As merged, a row of Ely's menus ran when the button went down: the worktree picker's
+  of `test-sidebar-shell-e2e.sh` checks both (`9c97d3bc2`, `ca5904f81`): no flash when the list comes back after a view
+  switch, red on this project's `bin-after` (built at `b397ecc4e`, whose bar code is the merged one: 5 of 20 frames hold
+  the bar, from +172 to +887 ms after the click); and the bar still up 2.2 s after the pointer came to rest on its thumb,
+  red on `bin-before` (the binaries from before this project), shown with a scratch copy of the script that skips step 4's
+  three checks of the view menu's leading slot, which the old menu cannot pass.
+- **Every Ely menu Sirio draws picks on click.** As merged, a row of Ely's menus ran when the button went down: the worktree picker's
   (the old combobox picked on click) and the tab context menu's, Close, Close Others and Close to the Right among them,
   while the "+" menu on the same strip picked on release; the chat's menus and pickers already picked on press. Enzo's
   call: one rule, the click. `bc31beca2` moves the action of `MenuPanel`'s rows, of the rows Ely hosts (the worktree
@@ -421,6 +423,16 @@ updated for the bar's 320 ms fade. The comparison of success lines is therefore 
 `bin-after` (the product of `b397ecc4e`) against the first scripts on `bin-before`. The sidebar-shell script changed
 once more at `42c553526`; its re-run on `bin-after` (`e2e/sidebar-shell-final`) prints the same line, with 93 `OK` lines. The probe's measurements (the lines that begin with
 `bar`, `drag` and `appearance`) are the same text in both runs.
+
+### After the merge (`fix/ely-product-calls`)
+
+Since `9c97d3bc2` the sidebar-shell script's step 11 checks that the bar does not flash when its list comes back, so the
+command above on `bin-after` now fails there, by design. The four scripts that cover the follow-up ran on a copy of the
+binaries built at `a9e3031c0` (`$HOME/.cache/st/ely-product-calls/bin-final`; the commits after it change no Rust), each
+on its own private display, with logs under `$HOME/.cache/st/ely-product-calls/e2e-final/`:
+`SIDEBAR SHELL E2E OK (default)`, `PRIMARY RAIL E2E OK`, `MESSAGE ACTIONS E2E OK (100 checks)` and
+`CHAT RICHER MESSAGES E2E OK (123 checks)`. The sidebar-shell script as of `ca5904f81` ran again on the same binaries
+(`e2e-fix/head`, `SIDEBAR SHELL E2E OK (default)`) and on `bin-after` (`e2e-fix/after`, failing at check A).
 
 ### Not run, and why
 

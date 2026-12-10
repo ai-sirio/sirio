@@ -392,7 +392,8 @@ Outcomes:
 - `crates/ely-core/src/menus/mod.rs`: `mod panel`, `pub use draw::row_frame`,
   `pub use panel::{Hang, MenuPanel, layer, panel_surface}`.
 - Click, not press: every row and every button of an Ely menu runs when the left button is pressed and
-  released over it, not when it goes down. Three handlers changed, each keeping its
+  released over it, not when it goes down. The pie menu (`menus/pie.rs`), which Sirio does not draw, still runs on
+  the press. Three handlers changed, each keeping its
   `on_mouse_down(MouseButton::Left, ..)` with `prevent_default` and `stop_propagation` (no focus
   move, and no bubble-phase press handler of the host under it runs; the host's capture-phase handlers
   still see the press, see below) and moving the action to `.on_click(..)` on the same element:
