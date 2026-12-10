@@ -335,9 +335,10 @@ impl Popup<'_> {
                 cx,
             )
             .when(!choice.disabled, |row| {
-                // The press is the list's: focus stays where it was and nothing below it or
-                // around it sees the press. The pick waits for the click, press and release
-                // over this row; a press that lets go elsewhere picks nothing.
+                // The press is the list's in the bubble phase: focus stays where it was and no
+                // bubbling handler under it runs (capture-phase listeners, such as an outside-press
+                // test, still see it). The pick waits for the click, press and release over this
+                // row; a press that lets go elsewhere picks nothing.
                 row.on_mouse_down(MouseButton::Left, |_, window, cx| {
                     window.prevent_default();
                     cx.stop_propagation();
