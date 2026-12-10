@@ -236,6 +236,44 @@ mod tests {
         );
     }
 
+    /// A row is picked when the left button is pressed and released over it. A press that slides
+    /// off the row and is let go elsewhere picks nothing and leaves the menu open.
+    #[gpui::test]
+    async fn a_row_pressed_and_released_elsewhere_picks_nothing(cx: &mut TestAppContext) {
+        let (_, seen, cx) = mount(
+            vec![
+                choice("sirio", "main", "/repos/sirio"),
+                choice("sirio", "feature", "/repos/sirio-feature"),
+            ],
+            cx,
+        );
+
+        open(cx);
+        let row = cx
+            .debug_bounds("worktree-picker-row-/repos/sirio-feature")
+            .expect("the row is drawn")
+            .center();
+        let panel = cx
+            .debug_bounds("menu-panel-0")
+            .expect("the menu panel is drawn");
+        let off = gpui::point(panel.right() + gpui::px(40.0), row.y);
+        cx.simulate_mouse_move(row, None, Modifiers::none());
+        cx.simulate_mouse_down(row, gpui::MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(off, gpui::MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(off, gpui::MouseButton::Left, Modifiers::none());
+        settle(cx);
+
+        assert!(
+            seen.borrow().is_empty(),
+            "a press let go off its row picked {:?}",
+            seen.borrow()
+        );
+        assert!(
+            drawn("worktree-picker-row-/repos/sirio-feature", cx),
+            "the menu is still open"
+        );
+    }
+
     #[gpui::test]
     fn set_choices_notifies_only_when_the_list_changed(cx: &mut TestAppContext) {
         let first = vec![choice("sirio", "main", "/repos/sirio")];

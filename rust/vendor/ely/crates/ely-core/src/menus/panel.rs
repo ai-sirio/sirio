@@ -81,8 +81,9 @@ pub fn layer(
 }
 
 /// A menu's rows drawn the way Ely draws them, for a host that owns the rest: whether the menu is
-/// open, where it hangs, which row the keys mark and what closes it. A press on a row runs its
-/// `on_click` and leaves the menu to the host, which may keep it open for a toggle.
+/// open, where it hangs, which row the keys mark and what closes it. A click on a row (the left button
+/// pressed and released over it) runs its `on_click` and leaves the menu to the host, which may keep
+/// it open for a toggle.
 #[derive(IntoElement)]
 pub struct MenuPanel {
     id: ElementId,
@@ -186,16 +187,19 @@ impl RenderOnce for MenuPanel {
                     let (run, hover) = (item.on_click.clone(), colors.hover);
                     row(item, ix, self.current == Some(ix), cx)
                         .when(!item.disabled, |row| {
-                            row.hover(move |style| style.bg(hover)).on_mouse_down(
-                                MouseButton::Left,
-                                move |_, window, cx| {
+                            // The press is the menu's (no focus move, nothing for the host
+                            // under it); the row runs on the click, so a press let go
+                            // elsewhere runs nothing.
+                            row.hover(move |style| style.bg(hover))
+                                .on_mouse_down(MouseButton::Left, |_, window, cx| {
                                     window.prevent_default();
                                     cx.stop_propagation();
+                                })
+                                .on_click(move |_, window, cx| {
                                     if let Some(run) = &run {
                                         run(window, cx);
                                     }
-                                },
-                            )
+                                })
                         })
                         .into_any_element()
                 }

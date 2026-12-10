@@ -377,19 +377,32 @@ Outcomes:
 
 - `crates/ely-core/src/menus/panel.rs` (new): `MenuPanel`, `layer`, `Hang` (`Above`, `AboveEnd`,
   `At(point)`) and `panel_surface`, as in the old crate: a host that owns open state, anchor, keys and
-  closing draws a menu's rows and surface with Ely's own look; a press runs the row's `on_click` and
-  leaves the menu open. `layer` floats a panel over its parent's top edge or at a window point, kept in
-  the window, occluding, fading in. A button row (`Menu::buttons`, new upstream) draws with
-  `draw::button`, each button running its `on_click`.
+  closing draws a menu's rows and surface with Ely's own look; a click (the left button pressed and
+  released over the row) runs the row's `on_click` and leaves the menu open, and a press alone runs
+  nothing (see "Click, not press" below). `layer` floats a panel over its parent's top edge or at a
+  window point, kept in the window, occluding, fading in. A button row (`Menu::buttons`, new upstream)
+  draws with `draw::button`, each button running its `on_click` on the click.
 - `crates/ely-core/src/menus/model.rs`: `MenuItem::{note, tooltip, selectors, trailing, muted}` and
   the readers `row_selector`, `is_disabled`, `tooltip_text`; `Menu::{step, run, items}` public
-  (`run` presses an item entry, not a button row; `items` walks item entries only).
+  (`run` runs an item entry as a click would, not a button row; `items` walks item entries only).
 - `crates/ely-core/src/menus/draw.rs`: `row_frame(id, current, disabled, cx)` (public) is the frame of
   `draw::row`, which builds on it; `row` is `pub(super)` for `MenuPanel`; it draws the note, then
   `trailing` (in a `flex_none` wrapper) before the keys, a muted label in `fg_muted`, the debug
   selectors and the tooltip.
 - `crates/ely-core/src/menus/mod.rs`: `mod panel`, `pub use draw::row_frame`,
   `pub use panel::{Hang, MenuPanel, layer, panel_surface}`.
+- Click, not press: every row and every button of an Ely menu runs when the left button is pressed and
+  released over it, not when it goes down. Three handlers changed, each keeping its
+  `on_mouse_down(MouseButton::Left, ..)` with `prevent_default` and `stop_propagation` (the press is
+  still the menu's: no focus move, nothing for the host under it) and moving the action to
+  `.on_click(..)` on the same element: `menus/panel.rs` (`MenuPanel`'s item rows run the item's
+  `on_click`), `menus/draw.rs` `button` (a button row's buttons, in `MenuPanel` and in the hosted
+  panels) and `menus/draw.rs` `panel` (the hosted panels' item rows call `choose`, the worktree
+  picker's `SearchableMenu` among them). Untouched: the panel surface's own press swallow, the keyboard
+  paths, hover and aim, `choose` and `button`'s `on_a11y_action(Action::Click, ..)`. Why: Enzo's call
+  of 2026-12-10, one rule for every menu. A press can be cancelled by sliding off the row, as the old
+  combobox and the "+" menu already allowed. `draw.rs` now differs from upstream here: upstream runs a
+  hosted row and a button on the press.
 
 Outcomes:
 
@@ -400,6 +413,17 @@ Outcomes:
 - Rows 172 to 175: re-applied (the four readers). Proof: runs at Task 8, `band_tests.rs` (`a_blocked_fast_row_is_disabled`; `sirio_ui/src/chat/menus.rs` reads `Menu::items`).
 - The old crate's `menus` code had `Menu::item_at(ix)`; upstream's now takes a column for button rows,
   so `run` matches `Entry::Item` itself. No local API was renamed.
+- Click, not press: re-decided against upstream. Proof (ran): three tests, one per handler, each red on
+  the press-run code (the pressed row or button ran) and green on the click: `ely-core`
+  `menus::tests::buttons::a_button_pressed_and_released_elsewhere_runs_nothing` (`draw::button`, in a
+  hosted panel; `cd rust && cargo nextest run -p ely-core --features test-support -E
+  'test(a_button_pressed_and_released_elsewhere_runs_nothing)'`), `sirio_ui`
+  `tab_bar::tests::a_tab_command_pressed_and_released_elsewhere_runs_nothing` (`MenuPanel`'s item rows)
+  and `sirio_ui` `worktree_picker::tests::a_row_pressed_and_released_elsewhere_picks_nothing` (a hosted
+  panel's item rows; the menu stays open). The positive case is every existing test that clicks a row
+  (`simulate_click`, down and up on one point), which stayed green unchanged. One test pressed a button
+  and expected it to run, `menus::tests::buttons::a_move_after_a_button_closed_the_menu_does_nothing`;
+  it now clicks the button (down, up, then the move, all before a repaint).
 
 ### Tabs (row 84)
 

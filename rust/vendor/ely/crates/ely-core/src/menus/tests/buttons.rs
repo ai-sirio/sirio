@@ -137,12 +137,33 @@ fn a_pressed_button_runs_and_a_disabled_one_does_not(cx: &mut TestAppContext) {
     );
 }
 
+/// A button runs when the left button is pressed and released over it. A press that slides off
+/// the button and is let go elsewhere runs nothing and leaves the menu open.
+#[gpui::test]
+fn a_button_pressed_and_released_elsewhere_runs_nothing(cx: &mut TestAppContext) {
+    let (view, cx) = clip(cx);
+    right_click(cx);
+    let at = cx.debug_bounds("menu-button-0-2").expect("paste").center();
+    let panel = cx.debug_bounds("menu-panel-0").expect("the panel");
+    let off = point(panel.right() + px(40.0), at.y);
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(off, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(off, MouseButton::Left, Modifiers::none());
+    settle(cx);
+    assert!(ran(&view, cx).is_empty(), "ran: {:?}", ran(&view, cx));
+    assert!(
+        cx.debug_bounds("menu-button-0-2").is_some(),
+        "the menu is still open"
+    );
+}
+
 #[gpui::test]
 fn a_move_after_a_button_closed_the_menu_does_nothing(cx: &mut TestAppContext) {
     let (view, cx) = clip(cx);
     right_click(cx);
     let at = cx.debug_bounds("menu-button-0-2").expect("paste").center();
-    // Both events land before any repaint.
+    // The click and the move land before any repaint: the click runs the button on its release.
     cx.update(|window, cx| {
         let down = gpui::MouseDownEvent {
             position: at,
@@ -151,12 +172,19 @@ fn a_move_after_a_button_closed_the_menu_does_nothing(cx: &mut TestAppContext) {
             click_count: 1,
             first_mouse: false,
         };
+        let up = gpui::MouseUpEvent {
+            position: at,
+            button: MouseButton::Left,
+            modifiers: Modifiers::none(),
+            click_count: 1,
+        };
         let moved = gpui::MouseMoveEvent {
             position: at + point(px(1.0), px(0.0)),
-            pressed_button: Some(MouseButton::Left),
+            pressed_button: None,
             modifiers: Modifiers::none(),
         };
         window.dispatch_event(gpui::PlatformInput::MouseDown(down), cx);
+        window.dispatch_event(gpui::PlatformInput::MouseUp(up), cx);
         window.dispatch_event(gpui::PlatformInput::MouseMove(moved), cx);
     });
     settle(cx);
