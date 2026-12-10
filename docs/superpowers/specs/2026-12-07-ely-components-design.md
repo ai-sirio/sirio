@@ -392,3 +392,17 @@ the caret pickers.
   frames, and how the E2E replaces the `menuTerminal` rectangle if the "+" menu's rows move to
   `MenuPanel`.
 - The order of the tasks after the captures. The two keep/swap checks come before their swaps.
+
+## Decided after the merge (2026-12-10)
+
+The final review sent Enzo four product calls; he decided them after #862 merged, and `fix/ely-product-calls` carries the
+outcomes. Where this document says otherwise above, these hold:
+
+- **Surface 5 is undone.** The sidebar's bars are Sirio's `bar_fading` again (900 ms hold, 300 ms fade, held up by any
+  drag and by the pointer on the bar), because Ely's `Scrollbar::auto` flashed the bar each time its list came back. Its
+  hover strip now lies over Ely's track. The sidebar line of "What the user sees change" no longer holds.
+- **Menus pick on click.** Every row and button of an Ely menu, `MenuPanel`'s and the ones Ely hosts, runs on the click,
+  not the press; the press stays the menu's. A host's outside-press box must cover the whole panel, since it sees the
+  press in the capture phase. "`MenuPanel` rows run `on_click` on press" and "they pick on press" above no longer hold.
+- **The CI log clears Ely's track.** While it overflows sideways, the log ends with blank rows that cover the track, so its
+  last row lies above it when scrolled to the end.
