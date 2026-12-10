@@ -187,9 +187,11 @@ impl RenderOnce for MenuPanel {
                     let (run, hover) = (item.on_click.clone(), colors.hover);
                     row(item, ix, self.current == Some(ix), cx)
                         .when(!item.disabled, |row| {
-                            // The press is the menu's (no focus move, nothing for the host
-                            // under it); the row runs on the click, so a press let go
-                            // elsewhere runs nothing.
+                            // The press is the menu's in the bubble phase (no focus move, no
+                            // bubbling handler under it runs), though a host's capture-phase
+                            // listeners such as `on_mouse_down_out` still see it, so a host's
+                            // box must cover the whole panel. The row runs on the click, so a
+                            // press let go elsewhere runs nothing.
                             row.hover(move |style| style.bg(hover))
                                 .on_mouse_down(MouseButton::Left, |_, window, cx| {
                                     window.prevent_default();

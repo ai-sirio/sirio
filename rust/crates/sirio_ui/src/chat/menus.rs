@@ -10,7 +10,7 @@ use ely_gpui_component::theme::ActiveTheme as _;
 
 /// The box a context menu's panel sits in, which is also what an outside press is measured
 /// against: at least as wide as the panel itself (`MenuPanel`'s own minimum), so that a press on
-/// any part of the panel is a press inside it, and the layer snaps and flips the width it draws.
+/// any part of the panel is a press inside it, and the layer keeps the width it draws inside the window.
 fn context_menu_box(theme: &Theme, cx: &App) -> gpui::Div {
     div()
         .w(popup_width(theme, 160.0))
