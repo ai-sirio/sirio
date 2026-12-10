@@ -1053,7 +1053,7 @@ Scripts/Tests/test-zed-layout-e2e.sh   # -> prints "ZED LAYOUT E2E OK"
 # fails if a frame's scan reads the visible frame's thumb differently (its strip's ground changed, or
 # the crop failed). The check also fails as inconclusive, and never passes, when no frame shows the
 # Projects list again at the offset the wheel left it at, or when two grabs from the click up to the
-# first such frame may lie 900 ms or more apart (two consecutive captures took that long together; a
+# first such frame may lie 850 ms or more apart (two consecutive captures took that long together; a
 # flash could fall between them; the longest span is in the row). The pointer then rests
 # on the thumb for 2.2 s with no wheel turn: the strip still holds a run of 30 px or more off the
 # faded frame's ground (the bar stays up under the pointer), no hover card has opened and the list

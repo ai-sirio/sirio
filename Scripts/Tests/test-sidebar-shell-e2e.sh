@@ -87,7 +87,7 @@ set -eEuo pipefail
 #       strip's ground changed, or the crop failed). The check also
 #       fails as inconclusive, and never passes, when no frame shows the Projects list again
 #       at the offset the wheel left it at, or when two grabs from the click up to the
-#       first such frame may lie 900 ms or more apart (two consecutive captures took that
+#       first such frame may lie 850 ms or more apart (two consecutive captures took that
 #       long together; a flash could fall between them; the longest span is in the row). Then the pointer rests on the thumb for 2.2 s
 #       (longer than the bar's hold and fade), no wheel turned: the strip still holds a
 #       run of 30 px or more off the faded frame's ground (the bar stays up under the
@@ -1425,12 +1425,13 @@ expect_frames_differ 11 "the wheel moved the list (it overflows)" scroll-rest sc
 # strip's ground unchanged, the crop read), and the run fails without it.
 # What the burst proves is bounded, and the check fails as inconclusive, never passes, when it cannot prove it:
 #  - at least one frame shows the Projects list again, its body the faded frame's (the offset the wheel left it at);
-#  - from the click up to and including the first such frame, no two consecutive grabs can lie 900 ms or more apart.
+#  - from the click up to and including the first such frame, no two consecutive grabs can lie 850 ms or more apart.
 #    Only the end of an import is stamped and its grab can sit anywhere in it, so the most two grabs can be apart is
 #    the span from the end of the capture before the earlier one to the end of the later one (from the click, for
-#    the first capture): flash_at[i] - flash_at[i - 2]. Under 900 ms, the time the bar holds in full colour (what
-#    the run scan needs: a bar mid-fade is no run), a list that came back after one grab was grabbed again while a
-#    flash would still be full, so it cannot have passed unseen. The longest of these spans goes to the row.
+#    the first capture): flash_at[i] - flash_at[i - 2]. Ely's bar holds in full colour for 900 ms from the first frame
+#    that draws the list again (what the run scan needs: a bar mid-fade is no run), so under 850 ms, 50 ms short of
+#    it for the stamps' own slack, a list that came back after one grab was grabbed again while a flash would still
+#    be full, and it cannot have passed unseen. The longest of these spans goes to the row.
 # A flash seen is a failure whatever else the burst did.
 list_scrolled() { get "round(SL['scrolled']) if SL is not None and SL['scrolled'] is not None else -1"; }
 scrolled_before=$(list_scrolled)
@@ -1505,11 +1506,11 @@ for i in $(seq 1 "$flash_first_i"); do
   flash_took=$((flash_at[i] - flash_from))
   [ "$flash_took" -le "$flash_span" ] || { flash_span=$flash_took; flash_span_i=$i; }
 done
-if [ "$flash_span" -ge 900 ]; then
-  tsv_row 11 "from the click up to the first frame of the Projects list no two grabs can lie 900 ms apart: no full-colour flash can fall between them (else inconclusive)" "< 900 ms" "longest span $flash_span ms (up to capture $flash_span_i of the first $flash_first_i)" FAIL
+if [ "$flash_span" -ge 850 ]; then
+  tsv_row 11 "from the click up to the first frame of the Projects list no two grabs can lie 850 ms apart: no full-colour flash can fall between them (else inconclusive)" "< 850 ms" "longest span $flash_span ms (up to capture $flash_span_i of the first $flash_first_i)" FAIL
   fail "no flash was seen, but grab $flash_span_i of the $flash_first_i up to the first frame of the Projects list may lie $flash_span ms after the grab before it: a flash could have fallen between them, the check is inconclusive (a loaded machine?)"
 fi
-tsv_row 11 "from the click up to the first frame of the Projects list no two grabs can lie 900 ms apart: no full-colour flash can fall between them (else inconclusive)" "< 900 ms" "longest span $flash_span ms (up to capture $flash_span_i of the first $flash_first_i; the Projects list first at +$flash_first ms)" ok
+tsv_row 11 "from the click up to the first frame of the Projects list no two grabs can lie 850 ms apart: no full-colour flash can fall between them (else inconclusive)" "< 850 ms" "longest span $flash_span ms (up to capture $flash_span_i of the first $flash_first_i; the Projects list first at +$flash_first ms)" ok
 tsv_row 11 "no burst frame holds a run of the thumb's colour in the thumb's column: the bar does not flash when its list comes back" "< 30 px of #$run_colour in every frame" "at most $flash_worst px at x $run_x over $flash_n frames ($flash_shown of them the Projects list)" ok
 
 # B: the bar stays up while the pointer rests on it (the 14 px hover strip over the bar's right edge, drawn over

@@ -427,8 +427,9 @@ Outcomes:
   `SearchInput`'s recent searches all draw (`forms/{select,combobox,multi,tags,masked,mention,search}.rs`), and
   that `listing()` also gives `TreeSelect` (`lists/tree/select.rs`), the tab overflow menu (`navigation/overflow.rs`
   `list_button`, used by `EditorTabs`) and `Breadcrumb` (`navigation/breadcrumb.rs`), picks a row when the left button is
-  pressed and released over it, not when it goes down: Enzo's rule of 2026-12-10 again, in the menus'
-  shape. The row keeps its `on_mouse_down(MouseButton::Left, ..)` with `prevent_default` and
+  pressed and released over it, not when it goes down. Enzo's call of 2026-12-10 named Ely's menus; this
+  list, which Sirio draws as one (the Font, the merge method), follows it by the controller's call, in the
+  menus' shape. The row keeps its `on_mouse_down(MouseButton::Left, ..)` with `prevent_default` and
   `stop_propagation` (focus stays where it was, and no bubbling handler under the list, the trigger's
   among them, runs; capture-phase listeners such as an outside-press test still see the press) and the
   pick moves to `.on_click(..)` on the same element. Of these Sirio draws only `Select`. The row now publishes an accessibility
