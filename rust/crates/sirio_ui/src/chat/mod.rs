@@ -848,7 +848,7 @@ pub enum EffortListAction {
     Open,
     /// Closes it, as Esc does.
     Close,
-    /// Picks the level with this wire value, by the path a press on its row takes.
+    /// Picks the level with this wire value, by the path a click on its row takes.
     Choose(String),
 }
 
@@ -16873,7 +16873,7 @@ two"
         );
     }
 
-    /// A press on a row picks its level and closes the list, where the slider
+    /// A click on a row picks its level and closes the list, where the slider
     /// stayed open because moving a knob is something you do more than once.
     #[gpui::test]
     async fn choosing_an_effort_row_selects_it_and_closes_the_list(cx: &mut TestAppContext) {

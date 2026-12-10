@@ -393,16 +393,31 @@ Outcomes:
   `pub use panel::{Hang, MenuPanel, layer, panel_surface}`.
 - Click, not press: every row and every button of an Ely menu runs when the left button is pressed and
   released over it, not when it goes down. Three handlers changed, each keeping its
-  `on_mouse_down(MouseButton::Left, ..)` with `prevent_default` and `stop_propagation` (the press is
-  still the menu's: no focus move, nothing for the host under it) and moving the action to
-  `.on_click(..)` on the same element: `menus/panel.rs` (`MenuPanel`'s item rows run the item's
-  `on_click`), `menus/draw.rs` `button` (a button row's buttons, in `MenuPanel` and in the hosted
-  panels) and `menus/draw.rs` `panel` (the hosted panels' item rows call `choose`, the worktree
-  picker's `SearchableMenu` among them). Untouched: the panel surface's own press swallow, the keyboard
+  `on_mouse_down(MouseButton::Left, ..)` with `prevent_default` and `stop_propagation` (no focus
+  move, and no bubble-phase press handler of the host under it runs; the host's capture-phase handlers
+  still see the press, see below) and moving the action to `.on_click(..)` on the same element:
+  `menus/panel.rs` (`MenuPanel`'s item rows run the item's `on_click`), `menus/draw.rs` `button` (a
+  button row's buttons, in `MenuPanel` and in the hosted panels) and `menus/draw.rs` `panel` (the
+  hosted panels' item rows call `choose`, the worktree picker's `SearchableMenu` among them). Untouched: the panel surface's own press swallow, the keyboard
   paths, hover and aim, `choose` and `button`'s `on_a11y_action(Action::Click, ..)`. Why: Enzo's call
   of 2026-12-10, one rule for every menu. A press can be cancelled by sliding off the row, as the old
   combobox and the "+" menu already allowed. `draw.rs` now differs from upstream here: upstream runs a
-  hosted row and a button on the press.
+  hosted row and a button on the press. What follows from a click:
+  - A host that closes its `MenuPanel` on an outside press (`on_mouse_down_out`, a capture-phase
+    listener) still sees the press, so the box it measures must cover the whole panel. A box narrower
+    than the panel closes the menu on the press, the next frame has no menu and the release runs
+    nothing. `chat/menus.rs` drew the composer and transcript menus in a 160 px box around a 200 px
+    panel (`MenuPanel`'s `min_w`); it now gives the box the same minimum (`context_menu_box`). The
+    hosted panels check the panel's own measured bounds and have no such box.
+  - Rows now publish an accessibility Click: gpui adds accesskit's Click to an element with click
+    listeners and answers it with a synthetic press and release at the node's centre (`window.rs`,
+    `handle_a11y_action`). The centre of a row scrolled out of a picker's viewport can lie outside it.
+  - A submenu row opens on the click, not the press.
+  - Row ids are by index (`draw.rs` `row`, `("row", ix)`), so the row that runs is the one at that
+    index in the frame drawn at the release: a list rebuilt between the press and the release runs the
+    row now at that index.
+  - A hosted submenu's opening slide (`NUDGE`, 4 px over `FAST`, 120 ms, `menu.rs`) can move a row's
+    edge from under a very fast click.
 
 Outcomes:
 
@@ -423,7 +438,13 @@ Outcomes:
   panel's item rows; the menu stays open). The positive case is every existing test that clicks a row
   (`simulate_click`, down and up on one point), which stayed green unchanged. One test pressed a button
   and expected it to run, `menus::tests::buttons::a_move_after_a_button_closed_the_menu_does_nothing`;
-  it now clicks the button (down, up, then the move, all before a repaint).
+  it now clicks the button (down, up, then the move, all before a repaint). Fix round 1 adds, in
+  `sirio_ui`, `chat::tests::a_click_near_the_right_edge_of_a_composer_context_row_runs_it` and
+  `chat::markdown_tests::a_click_near_the_right_edge_of_a_transcript_context_row_runs_it` (a frame is
+  drawn between the press and the release, as on a display; each was red on the 160 px box), and
+  `chat::tests::a_press_on_one_composer_context_row_let_go_over_another_runs_neither` (a press on one
+  row let go over another runs neither; red when `MenuPanel`'s `on_click` is swapped for
+  `on_mouse_up`).
 
 ### Tabs (row 84)
 

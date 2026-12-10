@@ -208,7 +208,7 @@ pub(super) fn choose(
         .cloned()
     else {
         log::debug!(
-            "menu: a press from an older frame found row {at}:{column} of level {depth} gone"
+            "menu: a click from an older frame found row {at}:{column} of level {depth} gone"
         );
         return;
     };
